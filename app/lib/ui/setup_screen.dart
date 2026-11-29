@@ -12,6 +12,7 @@ import 'app_state.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'import_screen.dart';
+import 'settings_screen.dart' show restoreBackup;
 
 /// First-time setup (also reached from Settings to change answers). One screen, no account.
 class SetupScreen extends StatefulWidget {
@@ -101,6 +102,24 @@ class _SetupScreenState extends State<SetupScreen> {
     if (!widget.firstRun) Navigator.pop(context);
   }
 
+  /// "Skip": a 4-day plan for the gym kinds most have (barbell, dumbbells, machines, cables), in
+  /// the phone's own units. Everything can be changed later (Settings → Your setup).
+  Future<void> _skip() async {
+    setState(() {
+      p = Profile(goal: Goal.both, days: 4, minutes: 60, have: const {Equipment.barbell, Equipment.dumbbell, Equipment.machine, Equipment.cable}, avoid: const {}, unit: p.unit);
+      _tpl = null;
+    });
+    await _make(ai: false);
+  }
+
+  /// "I have a backup": the backup brings the setup and the plan back, so no questions are left.
+  Future<void> _backup() async {
+    final s = widget.s;
+    final hasHistory = (await s.repo.history(limit: 1)).isNotEmpty;
+    if (!mounted) return;
+    await restoreBackup(context, s, askHow: hasHistory);
+  }
+
   Future<void> _saveOnly() async {
     await widget.s.saveProfile(_withBody(p));
     if (mounted) Navigator.pop(context);
@@ -114,6 +133,15 @@ class _SetupScreenState extends State<SetupScreen> {
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
           if (widget.firstRun) const Padding(padding: EdgeInsets.only(top: 8), child: Dim('Three quick answers. Everything else has a sensible start and can be changed any time.', size: 13)),
+          // F388 / F390: no questions at all, or bring everything back from a backup
+          if (widget.firstRun && !busy)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Wrap(spacing: 8, runSpacing: 4, children: [
+                OutlinedButton.icon(key: const Key('skipSetup'), onPressed: _skip, icon: const Icon(Icons.fast_forward_outlined, size: 18), label: const Text('Skip: use the defaults')),
+                OutlinedButton.icon(key: const Key('haveBackup'), onPressed: _backup, icon: const Icon(Icons.restore, size: 18), label: const Text('I have a backup')),
+              ]),
+            ),
           const Q('Days per week'),
           Pills(values: const [1, 2, 3, 4, 5, 6, 7], label: (d) => '$d', selected: {p.days}, onTap: (d) => setState(() => p = p.copyWith(days: d, weekdays: p.weekdays.length == d ? null : const []))),
           if (s.gyms.isEmpty) ...[

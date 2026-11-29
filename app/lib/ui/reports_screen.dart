@@ -562,9 +562,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   final day = DateTime(month.year, month.month, d);
                   final trained = vol.containsKey(day);
                   final hit = match?.contains(day) ?? false;
-                  final ahead = day.isAfter(dayOf(now)) && planned.contains(day.weekday);
+                  // a planned day from today on (moved days follow); tap it to move it
+                  final ahead = !day.isBefore(dayOf(now)) && !trained && s.plannedOn(day);
                   return InkWell(
-                    onTap: trained ? () => _day(context, a, day) : null,
+                    key: ValueKey('cal-${AppState.dateKey(day)}'),
+                    onTap: trained ? () => _day(context, a, day) : (ahead ? () => _move(context, day) : null),
                     child: Container(
                       margin: const EdgeInsets.all(3),
                       decoration: BoxDecoration(
@@ -578,7 +580,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 }(),
             ],
           ),
-          const Dim('Filled: you trained (tap for the workout). Ringed: a planned day ahead.', size: 12),
+          Dim(planned.isEmpty ? 'Filled: you trained (tap for the workout). Pick training days (Setup → More choices) to see them ahead here and move them.' : 'Filled: you trained (tap for the workout). Ringed: a planned day ahead (tap to move it to another day).', size: 12),
           const SizedBox(height: 12),
           // the calendar filter (F290)
           Card(
@@ -633,6 +635,47 @@ class _CalendarScreenState extends State<CalendarScreen> {
       }),
     );
   }
+
+  /// Moves a planned day to another date in the next two weeks (today's only when no workout runs).
+  Future<void> _move(BuildContext context, DateTime day) async {
+    final s = widget.s;
+    final today = dayOf(DateTime.now());
+    if (day == today && s.session != null) return toast(context, 'A workout is going today. Finish it first.');
+    final di = s.planDayOn(day);
+    final name = di == null || s.plan == null ? 'This training day' : s.plan!.days[di].name;
+    final from = s.movedFrom(day);
+    final choices = [for (var k = 0; k < 15; k++) DateTime(today.year, today.month, today.day + k)]..removeWhere((d) => d == day || s.plannedOn(d));
+    final pick = await showModalBottomSheet<DateTime>(
+      context: context,
+      backgroundColor: C.card,
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('Move $name (${_dayText(day)})', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            if (from != null) Dim('Moved here from ${_dayText(from)}.', size: 12),
+            const SizedBox(height: 4),
+            const Dim('To:', size: 12),
+            const SizedBox(height: 6),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final d in choices) ActionChip(key: ValueKey('to-${AppState.dateKey(d)}'), label: Text(d == today ? 'Today' : _dayText(d)), onPressed: () => Navigator.pop(c, d)),
+            ]),
+            if (from != null) ...[
+              const SizedBox(height: 10),
+              OutlinedButton(onPressed: () => Navigator.pop(c, DateTime(0)), child: Text('Put it back on ${_dayText(from)}')),
+            ],
+          ]),
+        ),
+      ),
+    );
+    if (pick == null) return;
+    await s.moveDay(day, pick.year == 0 ? null : pick);
+    if (!context.mounted) return;
+    setState(() {});
+    toast(context, pick.year == 0 ? 'Put back.' : 'Moved to ${pick == today ? 'today' : _dayText(pick)}.');
+  }
+
+  static String _dayText(DateTime d) => '${const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][d.weekday - 1]} ${d.day} ${_monthNames[d.month - 1].substring(0, 3)}';
 
   Future<void> _day(BuildContext context, _All a, DateTime day) async {
     final ses = [for (final x in a.sessions) if (dayOf(x.started) == day) x];

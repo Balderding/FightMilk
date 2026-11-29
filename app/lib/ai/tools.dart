@@ -89,6 +89,8 @@ DO: setting smart_rest on|off
 DO: setting sound cute|simple|off
 DO: setting keep_awake on|off
 DO: setting left_handed on|off     (mirror the workout buttons)
+DO: setting buzz on|off            (a short buzz when a set is saved)
+DO: setting spoken_cues on|off     (the phone's offline voice says the next set and the rest)
 DO: setting dim_rest on|off        (dark screen while resting; a touch only wakes it)
 DO: setting reminders <mon,tue,...|off>
 DO: setting reminder_time <HH:MM>
@@ -706,6 +708,12 @@ AppAction _setting(String k, String v, AppState s) {
     case 'left_handed':
       final lh = _onOff(v);
       return AppAction('Left-handed layout: ${lh ? 'on' : 'off'}', (s) => s.saveSettings(s.settings.copyWith(leftHanded: lh)));
+    case 'buzz':
+      final bz = _onOff(v);
+      return AppAction('Buzz when a set is saved: ${bz ? 'on' : 'off'}', (s) => s.saveSettings(s.settings.copyWith(buzz: bz)));
+    case 'spoken_cues':
+      final sp = _onOff(v);
+      return AppAction('Spoken cues: ${sp ? 'on' : 'off'}', (s) => s.saveSettings(s.settings.copyWith(speak: sp)));
     case 'keep_awake':
       final b = _onOff(v);
       return AppAction('Screen stays on in workouts: ${b ? 'yes' : 'no'}', (s) => s.saveSettings(s.settings.copyWith(keepAwake: b)));

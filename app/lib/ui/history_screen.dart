@@ -4,6 +4,7 @@ import '../data/repo.dart';
 import '../domain/exercise.dart';
 import '../domain/units.dart';
 import 'app_state.dart';
+import 'log_screen.dart';
 import 'reports_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -151,6 +152,13 @@ class _SessionDetailState extends State<SessionDetail> {
 
   Future<String> _text(Session ses) async => workoutText(ses.day.name, ses.started, ses.finished, await s.repo.setsFor(ses.id), s.lib, s.unit, note: ses.note);
 
+  Future<void> _again(Session ses) async {
+    final why = await s.repeatSession(ses);
+    if (!mounted) return;
+    if (why != null) return toast(context, why);
+    Navigator.push(context, MaterialPageRoute(builder: (_) => LogScreen(s: s)));
+  }
+
   Future<void> _share(Session ses) async {
     final how = await showModalBottomSheet<String>(
       context: context,
@@ -189,14 +197,6 @@ class _SessionDetailState extends State<SessionDetail> {
               if (v == 'copy') {
                 await copySensitive(await _text(ses));
                 if (context.mounted) toast(context, 'Copied as text.');
-              } else if (v == 'again') {
-                if (s.session != null) {
-                  toast(context, 'A workout is going. Finish it first.');
-                  return;
-                }
-                if (s.plan == null) return;
-                await s.setToday(ses.day);
-                if (context.mounted) toast(context, 'Set as today\'s workout. Start it from Today.');
               } else if (v == 'plan' && s.plan != null) {
                 await s.savePlanEdits(s.plan!.addDay(ses.day.name).let((pl) => pl.copyWith(days: [...pl.days]..[pl.days.length - 1] = ses.day, userEdited: true)));
                 if (context.mounted) toast(context, 'Added to your plan as a new day.');
@@ -204,7 +204,6 @@ class _SessionDetailState extends State<SessionDetail> {
             },
             itemBuilder: (c) => const [
               PopupMenuItem(value: 'copy', child: Text('Copy as text')),
-              PopupMenuItem(value: 'again', child: Text('Do this again today')),
               PopupMenuItem(value: 'plan', child: Text('Add to my plan as a day')),
             ],
           ),
@@ -231,6 +230,11 @@ class _SessionDetailState extends State<SessionDetail> {
             (groups[x.exerciseId] ??= []).add(x);
           }
           return ListView(padding: const EdgeInsets.all(14), children: [
+            // one tap: the same exercises and sets, started now (today's weights)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: FilledButton.icon(key: const Key('doAgain'), onPressed: () => _again(ses), icon: const Icon(Icons.replay), label: const Text('Do this workout again')),
+            ),
             if (ses.note.isNotEmpty) Card(child: Padding(padding: const EdgeInsets.all(12), child: Text(ses.note))),
             for (final g in groups.entries)
               Card(

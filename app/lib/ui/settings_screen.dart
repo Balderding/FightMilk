@@ -69,7 +69,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final st = s.settings;
     return [
       _Section(Icons.fitness_center, 'Workout', 'Screen, warm-ups, rest, sounds, weight steps',
-          ['keep the screen on', 'warm-up help', 'rest between sets', 'smart rest', 'rest off', 'reward sounds', 'smallest weight steps', 'how was that set', 'effort chips'], _workout),
+          ['keep the screen on', 'warm-up help', 'rest between sets', 'smart rest', 'rest off', 'reward sounds', 'smallest weight steps', 'how was that set', 'effort chips', 'buzz', 'vibrate', 'spoken cues', 'voice', 'speak', 'talk'], _workout),
       _Section(Icons.notifications_none, 'Reminders', st.remindDays.isEmpty ? 'Off' : 'On ${st.remindDays.length} days', ['remind me to train', 'reminder time', 'notifications'], _reminders),
       _Section(Icons.trending_up, 'Progress', 'How weights go up, deloads, check-in', ['progression speed', 'drop the weight after', 'missed sessions', 'effort taps change the jump', 'deload week', 'how I feel', 'check-in', 'one-rep max formula', 'epley', 'brzycki'], _progress),
       _Section(Icons.store_mall_directory_outlined, 'Gyms & equipment', s.activeGym == null ? 'Set up your gym' : 'At ${s.activeGym!.name}', ['your gyms', 'machines', 'bar and plates', 'planet fitness', 'your setup', 'goal', 'days', 'units', 'kg', 'lb', 'sore joints', 'split'], _gyms),
@@ -161,6 +161,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onChanged: (v) => s.saveSettings(st.copyWith(dimRest: v)),
         title: const Text('Dark screen while resting'),
         subtitle: const Dim('Goes dark 8 seconds into a rest and shows only the timer. A touch wakes it and presses nothing, so a phone in your pocket stays put.', size: 12),
+      ),
+      SwitchListTile(
+        key: const Key('buzzSwitch'),
+        contentPadding: EdgeInsets.zero,
+        value: st.buzz,
+        onChanged: (v) => s.saveSettings(st.copyWith(buzz: v)),
+        title: const Text('Buzz when a set is saved'),
+        subtitle: const Dim('A short buzz on Done, and a longer one when the rest is over, so you know without looking.', size: 12),
+      ),
+      SwitchListTile(
+        key: const Key('speakSwitch'),
+        contentPadding: EdgeInsets.zero,
+        value: st.speak,
+        onChanged: (v) async {
+          await s.saveSettings(st.copyWith(speak: v));
+          if (!v) return;
+          // find an offline voice now, so a missing one is said here, not at the gym
+          s.speaker.reset();
+          final ok = await s.speaker.ready();
+          if (!context.mounted) return;
+          if (ok) {
+            s.cue('Set 1 of 3, 80 kilos, 8 reps.');
+          } else {
+            toast(context, s.speaker.problem ?? 'No offline voice found; the cues stay silent.');
+          }
+        },
+        title: const Text('Spoken cues'),
+        subtitle: const Dim('Says the next set ("Set 3 of 4, 80 kilos, 8 reps"), "30 seconds left" and "Rest over" while the workout is on screen. Uses your phone\'s own offline voice: the words go to the phone\'s speech app, nothing leaves the phone.', size: 12),
       ),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
@@ -665,65 +693,77 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Future<void> _import(BuildContext context) async {
-    final files = await FilePicker.pickFiles(dialogTitle: 'Pick a backup file');
-    if (files.isEmpty || !context.mounted) return;
-    // the size first: a file picked by mistake (a video, 500 MB) is never read whole (review 7, P2-4)
-    const tooBig = 'That file is too big to be a backup from this app (over 64 MB).';
-    if ((files.first.lengthSync() ?? 0) > backupMaxBytes) return toast(context, tooBig);
-    final bytes = await readCapped(files.first.readAsByteStream());
-    if (!context.mounted) return;
-    if (bytes == null) return toast(context, tooBig);
-    final text = utf8.decode(bytes, allowMalformed: true);
-    final replace = await showModalBottomSheet<bool>(
-      context: context,
-      backgroundColor: C.card,
-      builder: (c) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('Import backup', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-            if (!backupHasBody(text)) const Padding(padding: EdgeInsets.only(top: 6), child: Dim('This backup has no body data; the weigh-ins, tape and height on this phone are kept.', size: 12)),
-            const SizedBox(height: 12),
-            FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('Add to what is on this phone')),
-            const SizedBox(height: 8),
-            OutlinedButton(onPressed: () => Navigator.pop(c, true), child: const Text('Replace everything on this phone')),
-          ]),
-        ),
-      ),
-    );
-    if (replace == null) return;
-    String? pw;
-    String? problem;
-    for (var tries = 0; tries < 5; tries++) {
-      final took = Stopwatch()..start();
-      try {
-        await busyWhile(context, pw == null ? 'Restoring…' : 'Opening the locked backup…', () async {
-          await importBackup(s.repo, text, replace: replace, password: pw);
-          await s.reload();
-        });
-        if (context.mounted) toast(context, 'Backup imported.');
-        return;
-      } on BackupNeedsPassword {
-        // asked below
-      } on BackupError catch (e) {
-        if (pw == null || !e.message.startsWith('Wrong password')) {
-          if (context.mounted) toast(context, e.message);
-          return;
-        }
-        // a file this slow to open is not offered again and again (review 7, P2-2)
-        if (took.elapsed > const Duration(seconds: 15)) {
-          if (context.mounted) toast(context, 'Wrong password. This locked backup takes very long to open on this phone, so it was not tried again.');
-          return;
-        }
-        problem = e.message;
-      }
-      if (!context.mounted) return;
-      pw = await askUnlock(context, problem: problem);
-      if (pw == null) return;
-    }
-  }
+  Future<void> _import(BuildContext context) => restoreBackup(context, s);
 }
+
+/// Restore a backup file (Settings → Backup, and "I have a backup" on the first setup). [askHow]:
+/// add to or replace what is on the phone; without it (a new phone) everything is replaced.
+Future<bool> restoreBackup(BuildContext context, AppState s, {bool askHow = true}) async {
+  final files = await FilePicker.pickFiles(dialogTitle: 'Pick a backup file');
+  if (files.isEmpty || !context.mounted) return false;
+  // the size first: a file picked by mistake (a video, 500 MB) is never read whole (review 7, P2-4)
+  const tooBig = 'That file is too big to be a backup from this app (over 64 MB).';
+  if ((files.first.lengthSync() ?? 0) > backupMaxBytes) {
+    toast(context, tooBig);
+    return false;
+  }
+  final bytes = await readCapped(files.first.readAsByteStream());
+  if (!context.mounted) return false;
+  if (bytes == null) {
+    toast(context, tooBig);
+    return false;
+  }
+  final text = utf8.decode(bytes, allowMalformed: true);
+  final replace = !askHow ? true : await showModalBottomSheet<bool>(
+    context: context,
+    backgroundColor: C.card,
+    builder: (c) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('Import backup', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+          if (!backupHasBody(text)) const Padding(padding: EdgeInsets.only(top: 6), child: Dim('This backup has no body data; the weigh-ins, tape and height on this phone are kept.', size: 12)),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('Add to what is on this phone')),
+          const SizedBox(height: 8),
+          OutlinedButton(onPressed: () => Navigator.pop(c, true), child: const Text('Replace everything on this phone')),
+        ]),
+      ),
+    ),
+  );
+  if (replace == null) return false;
+  String? pw;
+  String? problem;
+  for (var tries = 0; tries < 5; tries++) {
+    final took = Stopwatch()..start();
+    try {
+      await busyWhile(context, pw == null ? 'Restoring…' : 'Opening the locked backup…', () async {
+        await importBackup(s.repo, text, replace: replace, password: pw);
+        await s.reload();
+      });
+      if (context.mounted) toast(context, 'Backup imported.');
+      return true;
+    } on BackupNeedsPassword {
+      // asked below
+    } on BackupError catch (e) {
+      if (pw == null || !e.message.startsWith('Wrong password')) {
+        if (context.mounted) toast(context, e.message);
+        return false;
+      }
+      // a file this slow to open is not offered again and again (review 7, P2-2)
+      if (took.elapsed > const Duration(seconds: 15)) {
+        if (context.mounted) toast(context, 'Wrong password. This locked backup takes very long to open on this phone, so it was not tried again.');
+        return false;
+      }
+      problem = e.message;
+    }
+    if (!context.mounted) return false;
+    pw = await askUnlock(context, problem: problem);
+    if (pw == null) return false;
+  }
+  return false;
+}
+
 
 class _AiCard extends StatefulWidget {
   final AppState s;

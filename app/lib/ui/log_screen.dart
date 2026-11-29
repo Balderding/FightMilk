@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../domain/coach.dart';
+import '../domain/cues.dart';
 import '../domain/exercise.dart';
 import '../domain/plates.dart';
 import '../domain/warmup_text.dart';
@@ -57,6 +58,7 @@ class _LogScreenState extends State<LogScreen> {
   double _bestE1rm = 0; // records before today, for the live record flash
   double _bestKg = 0;
   Map<int, int> _bestRepsAt = {}; // weight (rounded to 0.1 kg) -> most reps ever
+  Map<int, (int, DateTime?)> _lastAt = {}; // weight (0.1 kg) -> reps and day, the last workout at it
 
   PlanDay get day => s.session!.day;
   PlanItem get item => day.items[ex];
@@ -132,11 +134,13 @@ class _LogScreenState extends State<LogScreen> {
   void _tick() {
     if (!mounted) return;
     final left = s.restLeft;
-    if (left != null && left.inMilliseconds > 9500 && left.inMilliseconds <= 10000) HapticFeedback.lightImpact(); // 10 s to go
+    if (left != null && left.inMilliseconds > 9500 && left.inMilliseconds <= 10000) s.buzz(25); // 10 s to go
+    if (left != null && sayThirtyNow(left, s.restTotal)) s.cue(thirtyLeftCue);
     if (left != null && left == Duration.zero && !_beeped) {
       _beeped = true;
-      HapticFeedback.heavyImpact();
+      s.buzz(250);
       s.sounds.play(Reward.restOver);
+      s.cue(restOverCue(_nextCue()));
     }
     // "Rest over" counts up for a while, then goes away by itself (nothing to tap away)
     if (left == Duration.zero && (s.restOver?.inMinutes ?? 0) >= 3) s.stopRest();
@@ -170,14 +174,24 @@ class _LogScreenState extends State<LogScreen> {
     _bestE1rm = hist.fold<double>(0, (a, x) => e1rm(x.kg, x.reps) > a ? e1rm(x.kg, x.reps) : a);
     _bestKg = hist.fold<double>(0, (a, x) => x.kg > a ? x.kg : a);
     _bestRepsAt = {};
+    _lastAt = {};
+    String? lastSes;
     for (final x in hist) {
       final k = (x.kg * 10).round();
       if (x.reps > (_bestRepsAt[k] ?? 0)) _bestRepsAt[k] = x.reps;
+      // oldest first: a later workout replaces an earlier one; within one workout the best set
+      final prev = _lastAt[k];
+      _lastAt[k] = prev != null && lastSes == x.sessionId && prev.$1 >= x.reps ? prev : (x.reps, x.at);
+      lastSes = x.sessionId;
     }
     _type = _defaultType();
     final m = counted;
     final ps = item.perSet;
-    if (ps != null && m.length < ps.length) {
+    final fill = s.fillsFor(liftKey(item))[m.length];
+    if (fill != null) {
+      kg = fill.$1;
+      reps = fill.$2;
+    } else if (ps != null && m.length < ps.length) {
       // programs: each set has its own target; a set with no weight yet keeps the last one
       kg = target?.perSet?[m.length] ?? (m.isNotEmpty ? m.last.kg : (target?.kg ?? 0));
       reps = ps[m.length].reps;
@@ -211,13 +225,18 @@ class _LogScreenState extends State<LogScreen> {
   void _go(int i) {
     if (i < 0 || i >= day.items.length) return;
     ex = i;
-    _load();
+    _load().then((_) {
+      final left = s.restLeft;
+      if (mounted && (left == null || left == Duration.zero)) s.cue(_nextCue());
+    });
   }
 
   double get _step => stepKg(e.step, s.unit);
 
   /// The weight shown on a set row not done yet (programs: that set's own weight).
   String _plannedKg(int i) {
+    final f = s.fillsFor(liftKey(item))[i];
+    if (f != null) return e.bodyweight && f.$1 == 0 ? '–' : '${fmtWeight(f.$1, s.unit)} ${unitLabel(s.unit)}';
     final ps = target?.perSet;
     if (ps == null || i >= ps.length) return target?.kg == null ? '–' : '${fmtWeight(target!.kg!, s.unit)} ${unitLabel(s.unit)}';
     final w = ps[i];
@@ -225,6 +244,8 @@ class _LogScreenState extends State<LogScreen> {
   }
 
   String _plannedReps(int i) {
+    final f = s.fillsFor(liftKey(item))[i];
+    if (f != null) return '${f.$2} ${e.timed ? 's' : 'reps'}';
     final ps = item.perSet;
     if (ps != null && i < ps.length) return '${ps[i].reps}${ps[i].amrap ? '+' : ''} ${e.timed ? 's' : 'reps'}';
     return '$reps ${e.timed ? 's' : 'reps'}';
@@ -245,7 +266,7 @@ class _LogScreenState extends State<LogScreen> {
     _saving = true;
     setState(() {});
     try {
-      HapticFeedback.mediumImpact();
+      s.buzz();
       final ex0 = this.ex;
       final it = item, ex = e;
       final type = _type;
@@ -268,6 +289,7 @@ class _LogScreenState extends State<LogScreen> {
         _dropOffered = true;
       }
       s.sounds.play(allDone ? Reward.workout : (exerciseDone ? Reward.exercise : Reward.set));
+      if (allDone) s.cue(workoutDoneCue);
       _beeped = false;
       _setAt = DateTime.now();
       _lastReps = reps;
@@ -352,6 +374,32 @@ class _LogScreenState extends State<LogScreen> {
     await _load();
   }
 
+  /// "Same as last time": every set not done yet gets last time's weight and reps, set by set
+  /// (a heavy top set and lighter ones after stay that way). Nothing is logged; Done still logs each.
+  void _sameAsLast() {
+    final lt = [for (final x in last) if (x.counts) x];
+    final from = counted.length;
+    final to = item.sets < lt.length ? item.sets : lt.length;
+    if (from >= to) return;
+    s.setFills(liftKey(item), {...s.fillsFor(liftKey(item)), for (var i = from; i < to; i++) i: (lt[i].kg, lt[i].reps)});
+    setState(() {
+      kg = lt[from].kg;
+      reps = lt[from].reps;
+    });
+    s.buzz(25);
+    toast(context, lt.length > item.sets ? 'Filled from last time. Last time had ${lt.length} sets: "Add a set" for more.' : 'Every set filled from last time.');
+  }
+
+  /// "Set 3 of 4, 80 kilos, 8 reps" for the set coming up (with the exercise's name when it is a
+  /// new one), or "Workout done".
+  String _nextCue() {
+    if (day.items.every((x) => _countedFor(x) >= x.sets)) return workoutDoneCue;
+    final m = counted;
+    if (m.length >= item.sets) return '';
+    final w = kg > 0 && !e.bodyweight ? spokenWeight(fmtWeight(kg, s.unit), s.unit) : null;
+    return setCue(name: m.isEmpty ? e.name : null, setNo: m.length + 1, sets: item.sets, weight: w, reps: '$reps', timed: e.timed);
+  }
+
   /// Log the rest of this exercise's planned sets with the numbers on screen.
   Future<void> _fillRest() async {
     final left = item.sets - counted.length;
@@ -364,6 +412,8 @@ class _LogScreenState extends State<LogScreen> {
     await _load();
   }
 
+  static const _dragBase = 10000000; // the overview's answer for a drag: -(base + from * 1000 + to)
+
   /// Every exercise of the workout with its progress; tap one to go there.
   Future<void> _overview() async {
     final i = await showModalBottomSheet<int>(
@@ -371,12 +421,26 @@ class _LogScreenState extends State<LogScreen> {
       backgroundColor: C.card,
       isScrollControlled: true,
       builder: (c) => SafeArea(
-        child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(12), children: [
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Padding(padding: EdgeInsets.all(4), child: Text('This workout', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+          if (day.items.length > 1) const Padding(padding: EdgeInsets.fromLTRB(4, 0, 4, 4), child: Dim('Drag a handle to change the order (a machine is busy?).', size: 12)),
+          Flexible(
+            child: ReorderableListView(
+            shrinkWrap: true,
+            buildDefaultDragHandles: false,
+            // a drag: the sheet closes with the move and opens again in the new order
+            onReorderItem: (a, b) => Navigator.pop(c, -(_dragBase + a * 1000 + b)),
+            children: [
           for (var k = 0; k < day.items.length; k++)
             ListTile(
+              key: ValueKey('ov-${liftKey(day.items[k])}-$k'),
               selected: k == ex,
-              leading: Text('${k + 1}', style: const TextStyle(fontWeight: FontWeight.w700)),
+              leading: Row(mainAxisSize: MainAxisSize.min, children: [
+                ReorderableDragStartListener(index: k, child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.drag_handle, color: C.dim, semanticLabel: 'Drag to move'))),
+                Text('${k + 1}', style: const TextStyle(fontWeight: FontWeight.w700)),
+              ]),
               title: Text(s.lib.byId(day.items[k].exerciseId)?.name ?? day.items[k].exerciseId),
               subtitle: Dim('${_countedFor(day.items[k])} of ${day.items[k].sets} sets', size: 12),
               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -391,14 +455,21 @@ class _LogScreenState extends State<LogScreen> {
               ]),
               onTap: () => Navigator.pop(c, k),
             ),
+            ]),
+          ),
         ]),
+        ),
       ),
     );
     if (i == null) return;
     if (i >= 0) return _go(i);
-    final k = (-i) % 1000, op = (-i) ~/ 1000;
     final l = [...day.items];
     final cur = day.items[ex].exerciseId;
+    if (-i >= _dragBase) {
+      final from = (-i - _dragBase) ~/ 1000, to = (-i - _dragBase) % 1000;
+      if (from < l.length) { final x = l.removeAt(from); l.insert(to.clamp(0, l.length), x); }
+    }
+    final k = (-i) % 1000, op = -i >= _dragBase ? 0 : (-i) ~/ 1000;
     if (op == 1 && k > 0) l.insert(k - 1, l.removeAt(k));
     if (op == 2 && k < l.length - 1) l.insert(k + 1, l.removeAt(k));
     if (op == 3) l.removeAt(k);
@@ -999,6 +1070,17 @@ class _LogScreenState extends State<LogScreen> {
     return 'Last time ${last.map((x) => e.bodyweight && x.kg == 0 ? '${x.reps}' : '${fmtWeight(x.kg, s.unit)}×${x.reps}').join(', ')}';
   }
 
+  /// "today", "yesterday", "5 days ago", "12 Nov".
+  static String _ago(DateTime t) {
+    final n = DateTime.now();
+    final d = DateTime(n.year, n.month, n.day).difference(DateTime(t.year, t.month, t.day)).inDays;
+    if (d <= 0) return 'today';
+    if (d == 1) return 'yesterday';
+    if (d < 14) return '$d days ago';
+    const mo = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return '${t.day} ${mo[t.month - 1]}${t.year == n.year ? '' : ' ${t.year}'}';
+  }
+
   String _mmss(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
   /// Always at the bottom, in thumb reach: the rest timer, Undo, Done set and Finish.
@@ -1240,6 +1322,16 @@ class _LogScreenState extends State<LogScreen> {
                 label: Text(_lastText(), overflow: TextOverflow.ellipsis),
               ),
             ),
+            if (lt.isNotEmpty && m.length < item.sets && m.length < lt.length)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  key: const Key('sameAsLast'),
+                  onPressed: _sameAsLast,
+                  icon: const Icon(Icons.replay, size: 18),
+                  label: const Text('Same as last time'),
+                ),
+              ),
             if (_firstTimeLift)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
@@ -1270,6 +1362,15 @@ class _LogScreenState extends State<LogScreen> {
                   for (final d in _jumps)
                     ActionChip(label: Text('${d > 0 ? '+' : '−'}${fmtNum(d.abs())}'), onPressed: () => _jump(d)),
                 ]),
+              ),
+            if (!e.bodyweight && kg > 0 && _lastAt[(kg * 10).round()] != null)
+              Padding(
+                key: const Key('lastAtWeight'),
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Last time at ${fmtWeight(kg, s.unit)} ${unitLabel(s.unit)}: ${repsWord(_lastAt[(kg * 10).round()]!.$1)}${_lastAt[(kg * 10).round()]!.$2 == null ? '' : ' (${_ago(_lastAt[(kg * 10).round()]!.$2!)})'}',
+                  style: const TextStyle(color: C.sky, fontSize: 13),
+                ),
               ),
             if (!simple && !e.bodyweight && kg > 0 && (_bestRepsAt[(kg * 10).round()] ?? 0) > 0)
               Padding(

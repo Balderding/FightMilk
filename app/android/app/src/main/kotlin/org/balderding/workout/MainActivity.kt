@@ -16,6 +16,10 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
 import android.view.WindowManager
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -186,6 +190,49 @@ class MainActivity : FlutterActivity() {
     // A plan someone sent (batch 20): a fightmilk://plan link, or a shared .json / text. Kept here
     // until the app asks ("workout/incoming" take) and checks it; nothing is fetched from anywhere.
     private var incoming: Intent? = null
+
+    // Spoken cues (F370): the phone's own speech app, started only when the switch is on and a
+    // workout asks for a voice. The app picks an offline voice; nothing is sent from this app.
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private val ttsWaiting = mutableListOf<MethodChannel.Result>()
+
+    private fun voiceList(): List<Map<String, Any?>> = try {
+        (tts?.voices ?: emptySet<Voice>()).map {
+            mapOf("name" to it.name, "lang" to it.locale.toLanguageTag(), "network" to it.isNetworkConnectionRequired,
+                "installed" to !it.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED), "quality" to it.quality)
+        }
+    } catch (_: Exception) { emptyList() }
+
+    private fun withTts(r: MethodChannel.Result) {
+        if (ttsReady) return r.success(voiceList())
+        ttsWaiting.add(r)
+        if (tts != null) return
+        tts = TextToSpeech(this) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+            val l = if (ttsReady) voiceList() else null
+            if (!ttsReady) { tts?.shutdown(); tts = null }
+            val w = ttsWaiting.toList(); ttsWaiting.clear()
+            runOnUiThread { for (x in w) x.success(l) }
+        }
+    }
+
+    private fun buzz(ms: Long) {
+        try {
+            @Suppress("DEPRECATION")
+            val v = getSystemService(VIBRATOR_SERVICE) as? Vibrator ?: return
+            if (!v.hasVibrator()) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
+            else v.vibrate(ms)
+        } catch (_: Exception) {}
+    }
+
+    override fun onDestroy() {
+        tts?.shutdown()
+        tts = null
+        ttsReady = false
+        super.onDestroy()
+    }
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
@@ -368,6 +415,20 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "workout/system").setMethodCallHandler { call, result ->
             when (call.method) {
                 "abi" -> result.success(Build.SUPPORTED_ABIS.firstOrNull() ?: "")
+                // a short buzz when a set is saved or a rest ends (Settings → Workout, its own switch)
+                "buzz" -> { buzz((call.argument<Int>("ms") ?: 40).toLong().coerceIn(10, 600)); result.success(true) }
+                // spoken cues: the voices on this phone (the app picks an offline one), then speak
+                "voices" -> withTts(result)
+                "say" -> {
+                    val t = tts
+                    val v = t?.voices?.firstOrNull { it.name == call.argument<String>("voice") }
+                    // only a voice that needs no network is ever used (the app also checks)
+                    if (t == null || !ttsReady || v == null || v.isNetworkConnectionRequired) { result.success(false); return@setMethodCallHandler }
+                    t.voice = v
+                    t.speak(call.argument<String>("text") ?: "", TextToSpeech.QUEUE_FLUSH, null, "fm")
+                    result.success(true)
+                }
+                "quiet" -> { tts?.stop(); result.success(true) }
                 // the home-screen widget's lines (batch 23, F351); kept only while a widget is placed
                 "widget" -> result.success(FmWidget.save(this, call.argument<String>("next") ?: "", call.argument<String>("week") ?: ""))
                 // Hide the app in the recent-apps view and block screenshots (Settings, off by default).

@@ -40,6 +40,7 @@ import '../packs/pack.dart';
 import '../services/notify.dart';
 import '../services/secrets.dart';
 import '../services/sounds.dart';
+import '../services/voice.dart';
 import '../update/updater.dart';
 import 'widgets.dart' show leftHandedLayout;
 import '../data/import_store.dart';
@@ -82,6 +83,8 @@ class Settings {
   final bool warmups; // warm-up rows worked out for the first big lift of each muscle
   final bool hideRecents; // blank thumbnail in recent apps, no screenshots
   final bool aiAuto; // Ask AI: true = the AI just makes the changes (undo stays), false = ask first
+  final bool buzz; // a short buzz when a set is saved and when a rest ends (its own switch)
+  final bool speak; // F370: spoken cues in a workout, with the phone's own offline voice (off unless turned on)
 
   const Settings({
     this.aiOn = false,
@@ -118,9 +121,11 @@ class Settings {
     this.weighAt = -1,
     this.leftHanded = false,
     this.dimRest = false,
+    this.buzz = true,
+    this.speak = false,
   });
 
-  Settings copyWith({bool? aiOn, AiConfig? ai, bool? preview, bool? autoPacks, bool? keepAwake, int? rest, bool planRest = false, Map<String, double>? steps, bool? chatProject, bool? smartRest, String? sound, List<int>? remindDays, int? remindAt, bool? autoUpdate, bool? aiAuto, bool? hideRecents, bool? warmups, bool? restOff, bool? checkin, bool? effortChips, bool? simple, int? deloadEvery, String? formula, bool? effortDrives, int? dropPct, int? missesToDrop, String? progSpeed, bool? climb, bool? tips, bool? chartSmooth, bool? chartDots, bool? badges, int? weighAt, bool? leftHanded, bool? dimRest}) => Settings(
+  Settings copyWith({bool? aiOn, AiConfig? ai, bool? preview, bool? autoPacks, bool? keepAwake, int? rest, bool planRest = false, Map<String, double>? steps, bool? chatProject, bool? smartRest, String? sound, List<int>? remindDays, int? remindAt, bool? autoUpdate, bool? aiAuto, bool? hideRecents, bool? warmups, bool? restOff, bool? checkin, bool? effortChips, bool? simple, int? deloadEvery, String? formula, bool? effortDrives, int? dropPct, int? missesToDrop, String? progSpeed, bool? climb, bool? tips, bool? chartSmooth, bool? chartDots, bool? badges, int? weighAt, bool? leftHanded, bool? dimRest, bool? buzz, bool? speak}) => Settings(
         aiOn: aiOn ?? this.aiOn,
         ai: ai ?? this.ai,
         preview: preview ?? this.preview,
@@ -155,9 +160,11 @@ class Settings {
         weighAt: weighAt ?? this.weighAt,
         leftHanded: leftHanded ?? this.leftHanded,
         dimRest: dimRest ?? this.dimRest,
+        buzz: buzz ?? this.buzz,
+        speak: speak ?? this.speak,
       );
 
-  Map<String, dynamic> toJson() => {'aiOn': aiOn, 'ai': ai.toJson(), 'preview': preview, 'autoPacks': autoPacks, 'keepAwake': keepAwake, 'rest': rest, 'steps': steps, 'chatProject': chatProject, 'smartRest': smartRest, 'sound': sound, 'remindDays': remindDays, 'remindAt': remindAt, 'autoUpdate': autoUpdate, 'aiAuto': aiAuto, 'hideRecents': hideRecents, 'warmups': warmups, 'restOff': restOff, 'checkIn': checkin, 'effortChips': effortChips, 'simple': simple, 'deloadEvery': deloadEvery, 'formula': formula, 'effortDrives': effortDrives, 'dropPct': dropPct, 'missesToDrop': missesToDrop, 'progSpeed': progSpeed, 'climb': climb, 'tips': tips, 'chartSmooth': chartSmooth, 'chartDots': chartDots, 'badges': badges, 'weighAt': weighAt, 'leftHanded': leftHanded, 'dimRest': dimRest};
+  Map<String, dynamic> toJson() => {'aiOn': aiOn, 'ai': ai.toJson(), 'preview': preview, 'autoPacks': autoPacks, 'keepAwake': keepAwake, 'rest': rest, 'steps': steps, 'chatProject': chatProject, 'smartRest': smartRest, 'sound': sound, 'remindDays': remindDays, 'remindAt': remindAt, 'autoUpdate': autoUpdate, 'aiAuto': aiAuto, 'hideRecents': hideRecents, 'warmups': warmups, 'restOff': restOff, 'checkIn': checkin, 'effortChips': effortChips, 'simple': simple, 'deloadEvery': deloadEvery, 'formula': formula, 'effortDrives': effortDrives, 'dropPct': dropPct, 'missesToDrop': missesToDrop, 'progSpeed': progSpeed, 'climb': climb, 'tips': tips, 'chartSmooth': chartSmooth, 'chartDots': chartDots, 'badges': badges, 'weighAt': weighAt, 'leftHanded': leftHanded, 'dimRest': dimRest, 'buzz': buzz, 'speak': speak};
 
   factory Settings.fromJson(Map<String, dynamic> j) => Settings(
         aiOn: (j['aiOn'] ?? false) as bool,
@@ -194,6 +201,8 @@ class Settings {
         weighAt: (j['weighAt'] ?? -1) as int,
         leftHanded: (j['leftHanded'] ?? false) as bool,
         dimRest: (j['dimRest'] ?? false) as bool,
+        buzz: (j['buzz'] ?? true) as bool,
+        speak: (j['speak'] ?? false) as bool,
       );
 }
 
@@ -262,6 +271,7 @@ class AppState extends ChangeNotifier {
   final Secrets secrets;
   final Notifier notifier;
   final Sounds sounds = Sounds();
+  final Speaker speaker = Speaker(); // F370: spoken cues (off unless turned on)
   final ModelStore models;
   double? modelProgress; // 0..1 while a model downloads
   String? modelNote; // last download message
@@ -300,14 +310,47 @@ class AppState extends ChangeNotifier {
   /// Name of the next exercise, for the rest notice.
   String restNext = '';
 
+  /// How long the running rest was when it started (the "30 seconds left" cue needs it).
+  Duration restTotal = Duration.zero;
+
   void startRest(Duration d) {
     if (settings.restOff) return;
     restEnd = DateTime.now().add(d);
+    restTotal = d;
     if (_background) {
       notifier.restDone(d);
       notifier.restOngoing(restEnd!, restNext);
     }
     notifyListeners();
+  }
+
+  /// A short buzz (a set saved: 40 ms; a rest over: longer), only with its switch on. The phone's own
+  /// vibrator, so it works even with Android's touch vibration turned off.
+  void buzz([int ms = 40]) {
+    if (!settings.buzz) return;
+    _sys.invokeMethod('buzz', {'ms': ms}).catchError((_) => null);
+  }
+
+  /// Says a cue when spoken cues are on and the app is on screen (F370).
+  void cue(String text) {
+    if (!settings.speak || _background) return;
+    speaker.say(text).ignore();
+  }
+
+  // "Same as last time" (one tap fills every set of an exercise from last time): today's workout
+  // only, kept here so it survives leaving the workout screen. Key: the plan slot, value: set -> numbers.
+  String? _fillSession;
+  final Map<String, Map<int, (double, int)>> _fills = {};
+
+  Map<int, (double, int)> fillsFor(String slot) => session != null && _fillSession == session!.id ? (_fills[slot] ?? const {}) : const {};
+
+  void setFills(String slot, Map<int, (double, int)> m) {
+    if (session == null) return;
+    if (_fillSession != session!.id) {
+      _fills.clear();
+      _fillSession = session!.id;
+    }
+    _fills[slot] = m;
   }
 
   void stopRest() {
@@ -544,6 +587,15 @@ class AppState extends ChangeNotifier {
         _loadFailed('picked day', e);
       }
     }
+    moved = {};
+    final mv = await repo.kvGet('moved');
+    if (mv != null) {
+      try {
+        moved = {for (final e in (jsonDecode(mv) as Map).entries) if (e.key is String && e.value is String) e.key as String: e.value as String};
+      } catch (e) {
+        _loadFailed('moved days', e);
+      }
+    }
     override = null;
     final o = await repo.kvGet('override');
     if (o != null && plan != null) {
@@ -574,6 +626,9 @@ class AppState extends ChangeNotifier {
     // days tied to weekdays (F197): Monday's day on Mondays, even after a missed week
     final wd = profile?.weekdays ?? const [];
     if (wd.isNotEmpty && wd.length == plan!.days.length) {
+      // a day moved to today (History → Calendar) is today's day
+      final here = movedFrom(DateTime.now());
+      if (here != null && wd.contains(here.weekday)) return wd.indexOf(here.weekday);
       final now = DateTime.now().weekday;
       for (var k = 0; k < 7; k++) {
         final i = wd.indexOf((now - 1 + k) % 7 + 1);
@@ -583,22 +638,69 @@ class AppState extends ChangeNotifier {
     return nextDayIndex(plan!, lastDay);
   }
 
-  /// Training days are set (F197) and today is not one of them.
+  /// Training days are set (F197) and today is not one of them (a day moved here counts, a day
+  /// moved away does not).
   bool get restDay {
     final wd = profile?.weekdays ?? const [];
-    return wd.isNotEmpty && !wd.contains(DateTime.now().weekday) && pickedDay == null && session == null && override == null;
+    return wd.isNotEmpty && !plannedOn(DateTime.now()) && pickedDay == null && session == null && override == null;
   }
 
   /// The next training weekday after today ("Wed"), or null without set days.
   String? get nextTrainingDay {
     final wd = profile?.weekdays ?? const [];
     if (wd.isEmpty) return null;
-    final now = DateTime.now().weekday;
-    for (var k = 1; k <= 7; k++) {
-      final d = (now - 1 + k) % 7 + 1;
-      if (wd.contains(d)) return weekdayShort[d - 1];
+    final now = DateTime.now();
+    for (var k = 1; k <= 14; k++) {
+      final d = DateTime(now.year, now.month, now.day + k);
+      if (plannedOn(d)) return weekdayShort[d.weekday - 1];
     }
     return null;
+  }
+
+  // ---------- moving a planned day (History → Calendar) ----------
+  /// Planned days moved to another date: "2026-12-02" -> "2026-12-03". Only with set weekdays.
+  Map<String, String> moved = {};
+
+  static String dateKey(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  static DateTime? _fromKey(String k) => DateTime.tryParse(k);
+
+  /// A training day falls on [d]: one of the set weekdays (not moved away), or a day moved there.
+  bool plannedOn(DateTime d) {
+    final wd = profile?.weekdays ?? const [];
+    if (wd.isEmpty) return false;
+    final k = dateKey(d);
+    if (moved.containsValue(k)) return true;
+    return wd.contains(d.weekday) && !moved.containsKey(k);
+  }
+
+  /// The plan day done on [d] (weekdays tied to days), or null.
+  int? planDayOn(DateTime d) {
+    final wd = profile?.weekdays ?? const [];
+    if (plan == null || wd.isEmpty || wd.length != plan!.days.length || !plannedOn(d)) return null;
+    final k = dateKey(d);
+    final from = moved.entries.where((e) => e.value == k).map((e) => _fromKey(e.key)).whereType<DateTime>().firstOrNull;
+    final i = wd.indexOf((from ?? d).weekday);
+    return i < 0 ? null : i;
+  }
+
+  /// The training day on [d] was moved here from this date, or null.
+  DateTime? movedFrom(DateTime d) => moved.entries.where((e) => e.value == dateKey(d)).map((e) => _fromKey(e.key)).whereType<DateTime>().firstOrNull;
+
+  /// Moves the training day on [from] to [to] (null: puts it back where it was).
+  Future<void> moveDay(DateTime from, DateTime? to) async {
+    final today = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+    final k = dateKey(from);
+    final m = {...moved};
+    // a day that was moved here: moving it again moves the original
+    final orig = m.entries.where((e) => e.value == k).map((e) => e.key).firstOrNull;
+    if (orig != null) m.remove(orig);
+    final src = orig ?? k;
+    if (to != null && dateKey(to) != src) m[src] = dateKey(to);
+    // old moves (both days past) are dropped
+    m.removeWhere((a, b) => (_fromKey(a)?.isBefore(today) ?? true) && (_fromKey(b)?.isBefore(today) ?? true));
+    moved = m;
+    await repo.kvSet('moved', jsonEncode(m));
+    notifyListeners();
   }
 
   /// A sport or long-run day today or tomorrow (F202): legs get one set fewer.
@@ -1284,6 +1386,20 @@ class AppState extends ChangeNotifier {
     if (!any) return null;
     await savePlanEdits(pl.copyWith(days: days, userEdited: true));
     return e.name;
+  }
+
+  /// "Do this workout again" (History): today becomes that workout's exercises and sets, and it
+  /// starts. The same plan day is picked when it is a day of this plan, so the rotation follows.
+  /// Returns why not, or null when it started.
+  Future<String?> repeatSession(Session past) async {
+    if (session != null) return 'A workout is going. Finish it first.';
+    if (plan == null) return 'Make a plan first (Plan tab).';
+    final items = [for (final it in past.day.items) if (lib.byId(it.exerciseId) != null) it];
+    if (items.isEmpty) return 'None of those exercises are in the app any more.';
+    if (past.planId == plan!.id && past.dayIndex >= 0 && past.dayIndex < plan!.days.length) await pickDay(past.dayIndex);
+    await setToday(past.day.copyWith(items: items));
+    await startWorkout();
+    return null;
   }
 
   Future<void> throwAwayWorkout() async {
