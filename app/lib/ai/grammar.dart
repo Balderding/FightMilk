@@ -1,3 +1,4 @@
+import '../domain/methods.dart';
 import '../domain/exercise.dart';
 import '../domain/library.dart';
 import '../domain/plan.dart';
@@ -100,7 +101,7 @@ String toolGrammar(Library lib, Profile p, int planDays, {bool mustAct = false})
   return '''
 root ::= ${mustAct ? 'act{1,6} ' : ''}"SAY: " say "\\n"
 say ::= [^\\n]{1,250}
-act ::= "DO: " (today | swap | add | remove | change | style | pick | skip | start | setting | profile | program | plans | sore | volume | stall | changes | dashboard | deload | feeling | pain | resthint | body | tape | export | importundo | progression | superset | unsuperset | day | exercise | log | fill | step | note | gym | weak | goal) "\\n"
+act ::= "DO: " (today | swap | add | remove | change | style | pick | skip | start | setting | profile | program | plans | sore | volume | stall | changes | dashboard | deload | feeling | pain | resthint | body | tape | export | importundo | progression | method | superset | unsuperset | day | exercise | log | fill | step | note | gym | weak | goal) "\\n"
 today ::= "today\\nDAY: " name "\\n" item{2,$cap}
 item ::= ex " | " sets " | " reps " | " rest "\\n"
 swap ::= "swap " ex " -> " ex " " scope
@@ -111,7 +112,7 @@ style ::= "style " ex " " ("drop" | "amrap" | "failure" | "restpause" | "normal"
 pick ::= "pick day " ($dayN)
 skip ::= "skip day"
 start ::= "start workout"
-setting ::= "setting " ("rest " (rest | "plan") | "smart_rest " onoff | "sound " ("cute" | "simple" | "off") | "keep_awake " onoff | "left_handed " onoff | "dim_rest " onoff | "reminders " ("off" | wd ("," wd){0,6}) | "reminder_time " [0-2] [0-9] ":" [0-5] [0-9] | "weigh_reminder " ("off" | [0-2] [0-9] ":" [0-5] [0-9]) | "simple " onoff | "checkin " onoff | "effort_chips " onoff | "warmups " onoff | "climb " onoff | "tips " onoff | "chart_smooth " onoff | "chart_dots " onoff | "badges " onoff)
+setting ::= "setting " ("rest " (rest | "plan") | "smart_rest " onoff | "sound " ("cute" | "simple" | "off") | "keep_awake " onoff | "left_handed " onoff | "dim_rest " onoff | "reminders " ("off" | wd ("," wd){0,6}) | "reminder_time " [0-2] [0-9] ":" [0-5] [0-9] | "weigh_reminder " ("off" | [0-2] [0-9] ":" [0-5] [0-9]) | "simple " onoff | "checkin " onoff | "effort_chips " onoff | "warmups " onoff | "climb " onoff | "tips " onoff | "chart_smooth " onoff | "chart_dots " onoff | "badges " onoff | "progression " way | "pct_of_max " [5-9] [0-9] | "weight_card " onoff)
 sore ::= "sore " ("none" | "swap" | joint ("," joint){0,4})
 joint ::= ${Joint.values.map((j) => '"${j.name.toLowerCase()}"').join(' | ')}
 volume ::= "volume fit"
@@ -127,6 +128,8 @@ importundo ::= "import undo"
 export ::= "export " (${ExportKind.values.map((k) => '"${k.name}"').join(' | ')})
 tape ::= "tape " [a-z] [a-z ]{0,20} " " [0-9] [0-9]? [0-9]? ("." [0-9])? (" cm" | " in")? (" left" | " right")?
 progression ::= "progression " ex " " ("linear" | "double")
+method ::= "method " ex " " (way | "default")
+way ::= ${methods.map((m) => '"${m.id == 'double' ? 'steady' : m.id}"').join(' | ')}
 superset ::= "superset " ("auto" | ex " " ex) " " scope
 unsuperset ::= "unsuperset " ex " " scope
 day ::= "day copy " [1-9]

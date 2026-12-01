@@ -11,11 +11,11 @@ void main() {
 
   test('machine chest fly and machine reverse fly are found by what people call them', () {
     expect(ids('chest fly'), contains('pec_deck'));
-    expect(ids('machine chest fly'), ['pec_deck']);
+    expect(ids('machine chest fly').first, 'pec_deck');
     expect(ids('machine fly'), containsAll(['pec_deck', 'reverse_pec_deck']));
     expect(ids('reverse fly'), contains('reverse_pec_deck'));
-    expect(ids('machine reverse fly'), ['reverse_pec_deck']);
-    expect(ids('rear delt fly machine'), ['reverse_pec_deck']);
+    expect(ids('machine reverse fly'), containsAll(['reverse_pec_deck', 'machine_reverse_fly_single']));
+    expect(ids('rear delt fly machine'), contains('reverse_pec_deck'));
     expect(ids('butterfly'), ['pec_deck']);
   });
 

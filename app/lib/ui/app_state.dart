@@ -21,6 +21,7 @@ import '../domain/exercise.dart';
 import '../domain/explain.dart';
 import '../domain/gym.dart';
 import '../domain/plates.dart';
+import '../domain/methods.dart';
 import '../domain/progression.dart';
 import '../domain/library.dart';
 import '../domain/plan.dart';
@@ -42,7 +43,7 @@ import '../services/secrets.dart';
 import '../services/sounds.dart';
 import '../services/voice.dart';
 import '../update/updater.dart';
-import 'widgets.dart' show leftHandedLayout;
+import 'widgets.dart' show leftHandedLayout, keyboardHidden;
 import '../data/import_store.dart';
 import '../data/auto_backup.dart';
 import '../data/webdav.dart';
@@ -84,6 +85,10 @@ class Settings {
   final bool hideRecents; // blank thumbnail in recent apps, no screenshots
   final bool aiAuto; // Ask AI: true = the AI just makes the changes (undo stays), false = ask first
   final bool buzz; // a short buzz when a set is saved and when a rest ends (its own switch)
+  final String method; // default weight method (methods.dart)
+  final int methodPct; // 'Fixed % of my max'
+  final bool askWeight; // the weight card before each exercise
+  final bool kbHidden; // keep typing hidden from the keyboard (no learning, no voice typing); off by default
   final bool speak; // F370: spoken cues in a workout, with the phone's own offline voice (off unless turned on)
 
   const Settings({
@@ -123,9 +128,13 @@ class Settings {
     this.dimRest = false,
     this.buzz = true,
     this.speak = false,
+    this.kbHidden = false,
+    this.method = 'double',
+    this.methodPct = 75,
+    this.askWeight = true,
   });
 
-  Settings copyWith({bool? aiOn, AiConfig? ai, bool? preview, bool? autoPacks, bool? keepAwake, int? rest, bool planRest = false, Map<String, double>? steps, bool? chatProject, bool? smartRest, String? sound, List<int>? remindDays, int? remindAt, bool? autoUpdate, bool? aiAuto, bool? hideRecents, bool? warmups, bool? restOff, bool? checkin, bool? effortChips, bool? simple, int? deloadEvery, String? formula, bool? effortDrives, int? dropPct, int? missesToDrop, String? progSpeed, bool? climb, bool? tips, bool? chartSmooth, bool? chartDots, bool? badges, int? weighAt, bool? leftHanded, bool? dimRest, bool? buzz, bool? speak}) => Settings(
+  Settings copyWith({bool? aiOn, AiConfig? ai, bool? preview, bool? autoPacks, bool? keepAwake, int? rest, bool planRest = false, Map<String, double>? steps, bool? chatProject, bool? smartRest, String? sound, List<int>? remindDays, int? remindAt, bool? autoUpdate, bool? aiAuto, bool? hideRecents, bool? warmups, bool? restOff, bool? checkin, bool? effortChips, bool? simple, int? deloadEvery, String? formula, bool? effortDrives, int? dropPct, int? missesToDrop, String? progSpeed, bool? climb, bool? tips, bool? chartSmooth, bool? chartDots, bool? badges, int? weighAt, bool? leftHanded, bool? dimRest, bool? buzz, bool? speak, bool? kbHidden, String? method, int? methodPct, bool? askWeight}) => Settings(
         aiOn: aiOn ?? this.aiOn,
         ai: ai ?? this.ai,
         preview: preview ?? this.preview,
@@ -162,9 +171,13 @@ class Settings {
         dimRest: dimRest ?? this.dimRest,
         buzz: buzz ?? this.buzz,
         speak: speak ?? this.speak,
+        kbHidden: kbHidden ?? this.kbHidden,
+        method: method ?? this.method,
+        methodPct: methodPct ?? this.methodPct,
+        askWeight: askWeight ?? this.askWeight,
       );
 
-  Map<String, dynamic> toJson() => {'aiOn': aiOn, 'ai': ai.toJson(), 'preview': preview, 'autoPacks': autoPacks, 'keepAwake': keepAwake, 'rest': rest, 'steps': steps, 'chatProject': chatProject, 'smartRest': smartRest, 'sound': sound, 'remindDays': remindDays, 'remindAt': remindAt, 'autoUpdate': autoUpdate, 'aiAuto': aiAuto, 'hideRecents': hideRecents, 'warmups': warmups, 'restOff': restOff, 'checkIn': checkin, 'effortChips': effortChips, 'simple': simple, 'deloadEvery': deloadEvery, 'formula': formula, 'effortDrives': effortDrives, 'dropPct': dropPct, 'missesToDrop': missesToDrop, 'progSpeed': progSpeed, 'climb': climb, 'tips': tips, 'chartSmooth': chartSmooth, 'chartDots': chartDots, 'badges': badges, 'weighAt': weighAt, 'leftHanded': leftHanded, 'dimRest': dimRest, 'buzz': buzz, 'speak': speak};
+  Map<String, dynamic> toJson() => {'aiOn': aiOn, 'ai': ai.toJson(), 'preview': preview, 'autoPacks': autoPacks, 'keepAwake': keepAwake, 'rest': rest, 'steps': steps, 'chatProject': chatProject, 'smartRest': smartRest, 'sound': sound, 'remindDays': remindDays, 'remindAt': remindAt, 'autoUpdate': autoUpdate, 'aiAuto': aiAuto, 'hideRecents': hideRecents, 'warmups': warmups, 'restOff': restOff, 'checkIn': checkin, 'effortChips': effortChips, 'simple': simple, 'deloadEvery': deloadEvery, 'formula': formula, 'effortDrives': effortDrives, 'dropPct': dropPct, 'missesToDrop': missesToDrop, 'progSpeed': progSpeed, 'climb': climb, 'tips': tips, 'chartSmooth': chartSmooth, 'chartDots': chartDots, 'badges': badges, 'weighAt': weighAt, 'leftHanded': leftHanded, 'dimRest': dimRest, 'buzz': buzz, 'speak': speak, 'kbHidden': kbHidden, 'method': method, 'methodPct': methodPct, 'askWeight': askWeight};
 
   factory Settings.fromJson(Map<String, dynamic> j) => Settings(
         aiOn: (j['aiOn'] ?? false) as bool,
@@ -203,6 +216,11 @@ class Settings {
         dimRest: (j['dimRest'] ?? false) as bool,
         buzz: (j['buzz'] ?? true) as bool,
         speak: (j['speak'] ?? false) as bool,
+        kbHidden: (j['kbHidden'] ?? false) as bool,
+        // before 0.9.5 the speed was the only choice: slow / steady / fast
+        method: (j['method'] ?? (j['progSpeed'] == 'slow' || j['progSpeed'] == 'fast' ? j['progSpeed'] : 'double')) as String,
+        methodPct: (j['methodPct'] ?? 75) as int,
+        askWeight: (j['askWeight'] ?? true) as bool,
       );
 }
 
@@ -441,7 +459,7 @@ class AppState extends ChangeNotifier {
 
   /// 'double' (default) or 'linear' for one exercise.
   Future<void> setScheme(String id, String scheme) async {
-    scheme == 'double' ? exScheme.remove(id) : exScheme[id] = scheme;
+    scheme == 'default' ? exScheme.remove(id) : exScheme[id] = scheme;
     await _savePrefs();
     applySteps();
   }
@@ -746,6 +764,7 @@ class AppState extends ChangeNotifier {
   void applySteps() {
     e1rmFormula = settings.formula;
     leftHandedLayout = settings.leftHanded;
+    keyboardHidden = settings.kbHidden;
     progressRules = ProgressRules(
       speed: settings.progSpeed,
       missesToDrop: settings.missesToDrop,
@@ -753,6 +772,8 @@ class AppState extends ChangeNotifier {
       effort: settings.effortDrives,
       scheme: exScheme,
       stepKg: exStep,
+      method: settings.method,
+      pct: settings.methodPct,
     );
     stepOverrides.clear();
     settings.steps.forEach((k, v) {
@@ -1039,13 +1060,32 @@ class AppState extends ChangeNotifier {
         final g = startGuess(e);
         if (g != null) return Target(g, it.repLow, false, why: 'A first guess from your body weight: change it if it feels wrong');
       }
+      if (lastMax != null && !e.bodyweight && ruleFor(plan?.program, it) == null) {
+        final mt = methodTarget(methodFor(e.id), null, e, it.sets, it.repLow, it.repHigh, await _bestMax(e.id), 1, unit);
+        if (mt?.kg != null) return Target(mt!.kg, mt.reps ?? it.repLow, false, why: mt.line, perSet: mt.perSet, tm: mt.tm);
+      }
       return Target(lastMax == null ? null : (e.bodyweight ? lastMax : roundToStep(lastMax, e.step, unit)), it.repLow, false);
     }
     final (f, why) = await _lighter(e, st);
-    final kg = e.bodyweight ? st.workKg : roundToStep(st.workKg * f, e.step, unit);
-    final reps = e.bodyweight ? (st.workReps ?? it.repLow).clamp(it.repLow, it.repHigh) : it.repLow;
+    var kg = e.bodyweight ? st.workKg : roundToStep(st.workKg * f, e.step, unit);
+    var reps = e.bodyweight ? (st.workReps ?? it.repLow).clamp(it.repLow, it.repHigh) : it.repLow;
+    final mt = ruleFor(plan?.program, it) != null ? null : methodTarget(methodFor(e.id), st, e, it.sets, it.repLow, it.repHigh, await _bestMax(e.id), f, unit);
+    if (mt != null) {
+      kg = mt.kg ?? kg;
+      reps = mt.reps ?? reps;
+    }
     final up = lastMax != null && (kg > lastMax + 0.01 || (e.bodyweight && last.isNotEmpty && reps > (last.map((s) => s.reps).reduce((a, b) => a < b ? a : b))));
-    return Target(kg, reps, up, why: why, reason: st.why);
+    // the max methods say their layout ("Russian 80%: 6×3 at 80% of 120 kg"); the others keep the reason from last time
+    return Target(kg, reps, up, why: why ?? (mt?.tm != null ? mt?.line : null), reason: st.why, perSet: mt?.perSet, tm: mt?.tm);
+  }
+
+  /// The best estimated max of a lift over all its counted sets (0 = none).
+  Future<double> _bestMax(String id) async {
+    var b = 0.0;
+    for (final x in await repo.setsOf(id)) {
+      if (x.counts && x.reps > 0 && e1rm(x.kg, x.reps) > b) b = e1rm(x.kg, x.reps);
+    }
+    return b;
   }
 
   /// Why today's weight is lighter than the lift's own, as one factor (1 = not lighter) and the
@@ -1183,13 +1223,30 @@ class AppState extends ChangeNotifier {
     if (session != null) return session!;
     final d = today!;
     final deload = inDeload;
-    session = await repo.startSession(plan!, todayIndex, d.copyWith(items: [for (final it in d.items) if (lib.byId(it.exerciseId) != null) it]));
+    final items = <PlanItem>[];
+    for (final it in d.items) {
+      final e = lib.byId(it.exerciseId);
+      if (e == null) continue;
+      items.add(await _byMethod(it, e));
+    }
+    session = await repo.startSession(plan!, todayIndex, d.copyWith(items: items));
     sessionDeload = deload;
     if (deload) await repo.kvSet('flags:${session!.id}', jsonEncode({'deload': true}));
     override = null;
     await repo.kvSet('override', '{}');
     notifyListeners();
     return session!;
+  }
+
+  /// Russian 80% and waves set the day's sets and reps themselves (a plain lift, no program rule).
+  Future<PlanItem> _byMethod(PlanItem it, Exercise e) async {
+    final m = methodFor(e.id);
+    if (!methodSetsReps(m) || e.bodyweight || it.perSet != null || ruleFor(plan?.program, it) != null) return it;
+    final st = await repo.lift(liftKey(it));
+    final mt = methodTarget(m, st, e, it.sets, it.repLow, it.repHigh, await _bestMax(e.id), 1, unit);
+    final r = mt?.reps;
+    if (mt?.tm == null || r == null) return it; // no max yet: today's sets find it
+    return it.copyWith(sets: m == 'russian80' ? 6 : it.sets, repLow: r, repHigh: r);
   }
 
   /// [excuse]: a bad day; misses don't count and weights don't drop. [rating]: 1-5 stars.
@@ -1889,7 +1946,7 @@ class AppState extends ChangeNotifier {
       final sets = [for (final x in done) if (x.key == liftKey(it) && x.counts) x];
       if (e == null || sets.isEmpty || ruleFor(plan?.program, it) != null) continue;
       final prev = await repo.lift(liftKey(it)) ?? LiftState(exerciseId: liftKey(it), workKg: sets.map((x) => x.kg).reduce((a, b) => a > b ? a : b), workReps: e.bodyweight ? it.repLow : null);
-      final nx = nextLift(prev, e, sets, unit, repLow: it.repLow, repHigh: it.repHigh);
+      final nx = nextLiftBy(prev, e, sets, unit, repLow: it.repLow, repHigh: it.repHigh, histBest: await _bestMax(e.id));
       final ch = nx.workKg > prev.workKg + 0.01 || (nx.workReps ?? 0) > (prev.workReps ?? 0) ? 1 : (nx.workKg < prev.workKg - 0.01 ? -1 : 0);
       if (nx.why != null) out.add(NextLine('${e.name}: ${nx.why}', ch));
     }

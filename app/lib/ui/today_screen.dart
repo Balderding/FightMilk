@@ -394,7 +394,7 @@ Future<void> adjustToday(BuildContext context, AppState s) async {
               onTap: (k) => set(() => notes.contains(k) ? notes.remove(k) : notes.add(k)),
             ),
             const SizedBox(height: 10),
-            TextField(enableIMEPersonalizedLearning: false, controller: free, decoration: const InputDecoration(hintText: 'Anything else? e.g. "no bench today"')),
+            TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: free, decoration: const InputDecoration(hintText: 'Anything else? e.g. "no bench today"')),
             const SizedBox(height: 12),
             FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Adjust today')),
           ]),

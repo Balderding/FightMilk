@@ -149,7 +149,7 @@ class _GymEditScreenState extends State<GymEditScreen> {
         child: Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 12), child: FilledButton(onPressed: _save, child: Text(widget.isNew ? 'Save and use this gym' : 'Save'))),
       ),
       body: ListView(padding: const EdgeInsets.all(12), children: [
-        TextField(enableIMEPersonalizedLearning: false, controller: name, decoration: const InputDecoration(labelText: 'Name'), textCapitalization: TextCapitalization.words),
+        TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: name, decoration: const InputDecoration(labelText: 'Name'), textCapitalization: TextCapitalization.words),
         const SizedBox(height: 8),
         const Dim('Walk round and tick what you see. Exercises that need something you leave unticked are not used here.', size: 12),
         for (final area in gymAreas.entries) ...[

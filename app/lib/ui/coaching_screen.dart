@@ -269,7 +269,7 @@ Future<void> importPlanSheet(BuildContext context, AppState s) async {
               label: const Text('Pick a file'),
             ),
             const SizedBox(height: 8),
-            TextField(enableIMEPersonalizedLearning: false, controller: text, minLines: 6, maxLines: 12, decoration: const InputDecoration(hintText: 'Push\nBench press 4x6-8\nOverhead press 3x8-10\n\nPull\nDeadlift 3x5\n...')),
+            TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: text, minLines: 6, maxLines: 12, decoration: const InputDecoration(hintText: 'Push\nBench press 4x6-8\nOverhead press 3x8-10\n\nPull\nDeadlift 3x5\n...')),
             const SizedBox(height: 10),
             FilledButton(onPressed: () => Navigator.pop(c, 'read'), child: const Text('Read it')),
           ]),

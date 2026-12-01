@@ -603,14 +603,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   Row(children: [
                     Expanded(
                         child: TextField(
-                            enableIMEPersonalizedLearning: false,
+                            enableIMEPersonalizedLearning: !keyboardHidden,
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
                             decoration: InputDecoration(labelText: 'At least', suffixText: unitLabel(s.unit), isDense: true),
                             onChanged: (v) => setState(() => filterKg = fromUnit(double.tryParse(v.replaceAll(',', '.')) ?? 0, s.unit)))),
                     const SizedBox(width: 10),
                     Expanded(
                         child: TextField(
-                            enableIMEPersonalizedLearning: false,
+                            enableIMEPersonalizedLearning: !keyboardHidden,
                             keyboardType: TextInputType.number,
                             decoration: const InputDecoration(labelText: 'for reps', isDense: true),
                             onChanged: (v) => setState(() => filterReps = int.tryParse(v) ?? 1))),
@@ -782,7 +782,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
                   onChanged: (v) => set(() => ex = v),
                 ),
               TextField(
-                enableIMEPersonalizedLearning: false,
+                enableIMEPersonalizedLearning: !keyboardHidden,
                 controller: value,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(labelText: kind == 'reps' ? 'Reps in one set' : (kind == 'volume' ? 'Tonnes a month' : 'Target'), suffixText: kind == 'reps' ? 'reps' : (kind == 'volume' ? 't' : unitLabel(s.unit))),

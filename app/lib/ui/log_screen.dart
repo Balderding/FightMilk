@@ -58,6 +58,8 @@ class _LogScreenState extends State<LogScreen> {
   double _bestE1rm = 0; // records before today, for the live record flash
   double _bestKg = 0;
   Map<int, int> _bestRepsAt = {}; // weight (rounded to 0.1 kg) -> most reps ever
+  final Set<String> _asked = {}; // the lifts whose 'Today's weight' card was answered (kept when moving between exercises)
+  bool get _askDone => _asked.contains(liftKey(item));
   Map<int, (int, DateTime?)> _lastAt = {}; // weight (0.1 kg) -> reps and day, the last workout at it
 
   PlanDay get day => s.session!.day;
@@ -195,6 +197,10 @@ class _LogScreenState extends State<LogScreen> {
       // programs: each set has its own target; a set with no weight yet keeps the last one
       kg = target?.perSet?[m.length] ?? (m.isNotEmpty ? m.last.kg : (target?.kg ?? 0));
       reps = ps[m.length].reps;
+    } else if (target?.perSet != null && m.length < target!.perSet!.length && target!.perSet![m.length] != null) {
+      // the method gives each set its own weight (pyramids, top set + back-offs)
+      kg = target!.perSet![m.length]!;
+      reps = m.isNotEmpty ? m.last.reps : (target?.reps ?? item.repLow);
     } else if (m.isNotEmpty) {
       kg = m.last.kg;
       reps = m.last.reps;
@@ -212,6 +218,51 @@ class _LogScreenState extends State<LogScreen> {
   int get _setReps {
     final ps = item.perSet;
     return ps != null && counted.length < ps.length ? ps[counted.length].reps : item.repLow;
+  }
+
+  /// The 'Today's weight' card: before the first set of a lift that has a weight worked out.
+  bool get _askCard => s.settings.askWeight && !_askDone && !e.bodyweight && counted.isEmpty && target?.kg != null && s.fillsFor(liftKey(item)).isEmpty;
+
+  Widget _weightCard() {
+    final t = target!;
+    final ps = t.perSet;
+    final w = '${fmtWeight(t.kg!, s.unit)} ${unitLabel(s.unit)}';
+    final sets = ps != null && ps.length > 1 && ps.any((x) => x != t.kg)
+        ? 'Sets: ${ps.map((x) => x == null ? '?' : fmtWeight(x, s.unit)).join(', ')} ${unitLabel(s.unit)}'
+        : '${item.sets} × ${t.reps}${e.timed ? ' s' : ''}';
+    final why = t.why ?? t.reason;
+    return Container(
+      key: const Key('weightCard'),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: C.navy, borderRadius: BorderRadius.circular(12)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text("Today's weight", style: TextStyle(fontSize: 13, color: C.dim)),
+        Text(w, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: C.gold)),
+        Text(sets, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+        if (last.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Dim(_lastText(), size: 13)),
+        if (why != null) Padding(padding: const EdgeInsets.only(top: 2), child: Dim(why, size: 13)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          FilledButton(
+            key: const Key('useWeight'),
+            onPressed: () => setState(() {
+              _asked.add(liftKey(item));
+              kg = ps != null && ps.isNotEmpty && ps.first != null ? ps.first! : t.kg!;
+            }),
+            child: Text('Use $w'),
+          ),
+          OutlinedButton(
+            key: const Key('changeWeight'),
+            onPressed: () {
+              setState(() => _asked.add(liftKey(item)));
+              _pickWeight();
+            },
+            child: const Text('Change'),
+          ),
+        ]),
+      ]),
+    );
   }
 
   /// First time doing a lift (no target, no history): the weight is picked on the screen, no pop-up.
@@ -522,7 +573,7 @@ class _LogScreenState extends State<LogScreen> {
       builder: (d) => AlertDialog(
         backgroundColor: C.card,
         title: Text(e.timed ? 'Seconds' : 'Reps'),
-        content: TextField(enableIMEPersonalizedLearning: false, controller: c, keyboardType: TextInputType.number, autofocus: true),
+        content: TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: c, keyboardType: TextInputType.number, autofocus: true),
         actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(d, c.text), child: const Text('OK'))],
       ),
     );
@@ -689,7 +740,7 @@ class _LogScreenState extends State<LogScreen> {
                   ChoiceChip(label: Text(l), selected: side == v, showCheckmark: false, onSelected: (_) => set(() => side = v)),
               ]),
               ],
-              TextField(enableIMEPersonalizedLearning: false, controller: note, decoration: const InputDecoration(hintText: 'Note for this set (optional)')),
+              TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: note, decoration: const InputDecoration(hintText: 'Note for this set (optional)')),
               const SizedBox(height: 12),
               Row(children: [
                 Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(c, 'delete'), child: const Text('Delete set'))),
@@ -820,7 +871,7 @@ class _LogScreenState extends State<LogScreen> {
       builder: (d) => AlertDialog(
         backgroundColor: C.card,
         title: const Text('Weight'),
-        content: TextField(enableIMEPersonalizedLearning: false, controller: c, keyboardType: const TextInputType.numberWithOptions(decimal: true), autofocus: true, decoration: InputDecoration(suffixText: unitLabel(s.unit))),
+        content: TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: c, keyboardType: const TextInputType.numberWithOptions(decimal: true), autofocus: true, decoration: InputDecoration(suffixText: unitLabel(s.unit))),
         actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(d, c.text), child: const Text('OK'))],
       ),
     );
@@ -847,7 +898,7 @@ class _LogScreenState extends State<LogScreen> {
         builder: (d) => AlertDialog(
           backgroundColor: C.card,
           title: Text(e.name),
-          content: TextField(enableIMEPersonalizedLearning: false, controller: c, maxLines: 3, autofocus: true, decoration: const InputDecoration(hintText: 'e.g. seat 4, pins at 6, wide grip')),
+          content: TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: c, maxLines: 3, autofocus: true, decoration: const InputDecoration(hintText: 'e.g. seat 4, pins at 6, wide grip')),
           actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(d, c.text), child: const Text('Save'))],
         ),
       );
@@ -863,7 +914,7 @@ class _LogScreenState extends State<LogScreen> {
       builder: (d) => AlertDialog(
         backgroundColor: C.card,
         title: const Text('Workout note'),
-        content: TextField(enableIMEPersonalizedLearning: false, controller: c, maxLines: 4, autofocus: true),
+        content: TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: c, maxLines: 4, autofocus: true),
         actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(d, c.text), child: const Text('Save'))],
       ),
     );
@@ -1273,7 +1324,7 @@ class _LogScreenState extends State<LogScreen> {
                   Text(
                       item.perSet != null
                           ? 'Target ${setsPlain(item.perSet!)}'
-                          : 'Target ${item.sets} × $reps${e.timed ? ' s' : ''}${item.style.isEmpty ? '' : ', last set ${lastSetStyles[item.style]!.toLowerCase()}'}',
+                          : 'Target ${item.sets} × $reps${e.timed ? ' s' : ''}${!e.bodyweight && target?.kg != null ? ' at ${fmtWeight(target!.kg!, s.unit)} ${unitLabel(s.unit)}' : ''}${item.style.isEmpty ? '' : ', last set ${lastSetStyles[item.style]!.toLowerCase()}'}',
                       style: const TextStyle(color: C.dim, fontSize: 13)),
                   if (target?.tm != null && !s.settings.simple) Dim('Training max ${fmtWeight(target!.tm!, s.unit)} ${unitLabel(s.unit)} · % sets come from it', size: 12),
                   if (target?.why != null)
@@ -1332,6 +1383,7 @@ class _LogScreenState extends State<LogScreen> {
                   label: const Text('Same as last time'),
                 ),
               ),
+            if (_askCard) _weightCard(),
             if (_firstTimeLift)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),

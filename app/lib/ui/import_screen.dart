@@ -112,7 +112,7 @@ class _ImportScreenState extends State<ImportScreen> {
         padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(b).viewInsets.bottom),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Text('Paste a CSV', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-          TextField(enableIMEPersonalizedLearning: false, controller: c, minLines: 6, maxLines: 10, decoration: const InputDecoration(hintText: 'Date,Exercise,Weight,Reps\n2026-11-05,Squat,100,5')),
+          TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: c, minLines: 6, maxLines: 10, decoration: const InputDecoration(hintText: 'Date,Exercise,Weight,Reps\n2026-11-05,Squat,100,5')),
           const SizedBox(height: 10),
           FilledButton(onPressed: () => Navigator.pop(b, true), child: const Text('Read it')),
         ]),

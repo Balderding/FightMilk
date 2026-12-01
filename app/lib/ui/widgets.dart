@@ -96,6 +96,11 @@ double textHeight(TextStyle s) => (TextPainter(text: TextSpan(text: 'Mg', style:
 
 /// F085 left-handed mode: rows of thumb controls are laid out right to left (text is unchanged).
 bool leftHandedLayout = false;
+
+/// Data & privacy 'Keep my typing hidden from the keyboard'. When true, text fields ask the keyboard
+/// not to learn (Gboard then goes incognito, which also turns its voice typing off). Password fields
+/// always ask, whatever this says.
+bool keyboardHidden = false;
 TextDirection? get thumbRow => leftHandedLayout ? TextDirection.rtl : null;
 
 /// Big − value + control for sweaty thumbs. Hold − or + to keep counting.

@@ -44,6 +44,14 @@ class _CoachScreenState extends State<CoachScreen> {
   final turns = <_Turn>[];
   bool busy = false;
 
+  @override
+  void initState() {
+    super.initState();
+    // a button that filled in the question (weekly review, stuck lift, summary) also sends it:
+    // before 0.9.5 it only filled the box and looked as if nothing happened
+    if ((widget.ask ?? '').trim().isNotEmpty) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _send() : null);
+  }
+
   static const ideas = [
     'Set me up a chest, shoulders and arms workout for today.',
     'I only have 30 minutes today.',
@@ -96,8 +104,9 @@ class _CoachScreenState extends State<CoachScreen> {
   _Turn _fromReply(String asked, String a) {
     final r = parseToolReply(a, widget.s);
     final say = plainText(r.say.isEmpty && r.actions.isNotEmpty ? 'Done.' : r.say);
-    if (r.errors.isNotEmpty) return _Turn(asked, say, problems: r.errors);
-    return _Turn(asked, say, pending: widget.s.settings.ai.isOnDevice ? tidyActions(r.actions, asked) : r.actions);
+    // the changes that work are kept (Apply / Auto as usual); the ones the app refused are listed with why
+    final ok = widget.s.settings.ai.isOnDevice ? tidyActions(r.actions, asked) : r.actions;
+    return _Turn(asked, say, pending: ok, problems: r.errors);
   }
 
   Future<void> _apply(_Turn t) async {
@@ -180,7 +189,7 @@ class _CoachScreenState extends State<CoachScreen> {
                     if (t.answer.isNotEmpty) SelectableText(t.answer, style: const TextStyle(height: 1.4)),
                     if (t.problems.isNotEmpty) ...[
                       const SizedBox(height: 8),
-                      const Text('It tried to change something, but the app said no, so nothing changed:', style: TextStyle(color: C.gold)),
+                      Text(t.pending.isEmpty && t.did.isEmpty ? 'It tried to change something, but the app said no, so nothing changed:' : 'The app said no to these (the other changes are fine):', style: const TextStyle(color: C.gold)),
                       for (final p in t.problems) Dim('• $p', size: 12),
                     ],
                     if (t.pending.isNotEmpty) ...[
@@ -219,7 +228,7 @@ class _CoachScreenState extends State<CoachScreen> {
             padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
             child: Row(children: [
               Expanded(
-                child: TextField(enableIMEPersonalizedLearning: false, 
+                child: TextField(enableIMEPersonalizedLearning: !keyboardHidden, 
                   controller: q,
                   enabled: !busy,
                   minLines: 1,

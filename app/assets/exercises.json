@@ -418,6 +418,30 @@
    "about": "Push-up with a band across your back held under each hand. The band gets harder near the top."
   },
   {
+   "id": "decline_machine_press",
+   "name": "Decline machine press",
+   "equipment": "machine",
+   "primary": [
+    "chest"
+   ],
+   "secondary": [
+    "triceps"
+   ],
+   "pattern": "press",
+   "swap": "chest_press",
+   "joints": [
+    "shoulders"
+   ],
+   "repLow": 8,
+   "repHigh": 12,
+   "step": "machine",
+   "bodyweight": false,
+   "compound": true,
+   "timed": false,
+   "icon": "press_machine",
+   "about": "Press down and out on the decline press machine; lower chest. Control the way back."
+  },
+  {
    "id": "incline_bench_press",
    "name": "Incline bench press",
    "equipment": "barbell",
@@ -638,7 +662,7 @@
   },
   {
    "id": "pec_deck",
-   "name": "Machine chest fly (pec deck)",
+   "name": "Machine fly (pec deck)",
    "equipment": "machine",
    "primary": [
     "chest"
@@ -810,6 +834,97 @@
    "timed": false,
    "icon": "fly_cable",
    "about": "Pulleys at shoulder height, step forward and cross the hands slightly at the end. Great finisher for a chest day."
+  },
+  {
+   "id": "machine_fly_single",
+   "name": "Single-arm machine fly",
+   "equipment": "machine",
+   "primary": [
+    "chest"
+   ],
+   "secondary": [],
+   "pattern": "fly",
+   "swap": "chest_fly",
+   "joints": [
+    "shoulders"
+   ],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "machine",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "fly_machine",
+   "about": "One arm at a time on the fly machine; other hand on the frame. Bring the handle past the middle and squeeze."
+  },
+  {
+   "id": "single_arm_cable_fly",
+   "name": "Single-arm cable fly",
+   "equipment": "cable",
+   "primary": [
+    "chest"
+   ],
+   "secondary": [],
+   "pattern": "fly",
+   "swap": "chest_fly",
+   "joints": [
+    "shoulders"
+   ],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "cable",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "fly_cable",
+   "about": "One handle, side-on to the tower; sweep the arm across the chest and squeeze."
+  },
+  {
+   "id": "seated_cable_fly",
+   "name": "Seated cable fly",
+   "equipment": "cable",
+   "primary": [
+    "chest"
+   ],
+   "secondary": [],
+   "pattern": "fly",
+   "swap": "chest_fly",
+   "joints": [
+    "shoulders"
+   ],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "cable",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "fly_cable",
+   "about": "Bench upright between the pulleys; hug the handles together in front at chest height."
+  },
+  {
+   "id": "incline_cable_fly",
+   "name": "Incline cable fly",
+   "equipment": "cable",
+   "primary": [
+    "chest"
+   ],
+   "secondary": [
+    "shoulders"
+   ],
+   "pattern": "fly",
+   "swap": "chest_fly",
+   "joints": [
+    "shoulders"
+   ],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "cable",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "fly_cable",
+   "about": "Incline bench between low pulleys; fly the handles up over the upper chest.",
+   "position": "supine"
   },
   {
    "id": "overhead_press",
@@ -1353,6 +1468,76 @@
    "about": "Pull a barbell up close to the body to chest height, elbows leading. Use a wider grip to keep it shoulder-friendly."
   },
   {
+   "id": "cable_y_raise",
+   "name": "Cable Y-raise",
+   "equipment": "cable",
+   "primary": [
+    "shoulders"
+   ],
+   "secondary": [
+    "traps"
+   ],
+   "pattern": "lateral",
+   "swap": "lateral_raise",
+   "joints": [
+    "shoulders"
+   ],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "cable",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "lateral_cable",
+   "about": "Cables crossed from low pulleys; raise the arms up and out into a Y."
+  },
+  {
+   "id": "lu_raise",
+   "name": "Lu raise",
+   "equipment": "dumbbell",
+   "primary": [
+    "shoulders"
+   ],
+   "secondary": [
+    "traps"
+   ],
+   "pattern": "lateral",
+   "swap": "lateral_raise",
+   "joints": [
+    "shoulders"
+   ],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "dumbbell",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "lateral_dumbbell",
+   "about": "Light dumbbells; raise straight arms out to the sides and on up overhead. Slow."
+  },
+  {
+   "id": "landmine_lateral_raise",
+   "name": "Landmine lateral raise",
+   "equipment": "barbell",
+   "primary": [
+    "shoulders"
+   ],
+   "secondary": [],
+   "pattern": "lateral",
+   "swap": "lateral_raise",
+   "joints": [
+    "shoulders"
+   ],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "barbell",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "lateral_barbell",
+   "about": "Side-on to the landmine, bar end in the far hand; raise it across and out to the side."
+  },
+  {
    "id": "db_front_raise",
    "name": "Dumbbell front raise",
    "equipment": "dumbbell",
@@ -1453,8 +1638,30 @@
    "about": "Stand on a band and raise it in front to shoulder height."
   },
   {
+   "id": "machine_front_raise",
+   "name": "Machine front raise",
+   "equipment": "machine",
+   "primary": [
+    "shoulders"
+   ],
+   "secondary": [],
+   "pattern": "frontraise",
+   "swap": "front_raise",
+   "joints": [
+    "shoulders"
+   ],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "machine",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "frontraise_cable",
+   "about": "Sit tall, raise the handles in front to shoulder height and lower slowly. Front delt only, no swing."
+  },
+  {
    "id": "reverse_pec_deck",
-   "name": "Machine reverse fly (rear delt)",
+   "name": "Machine reverse fly (pec deck)",
    "equipment": "machine",
    "primary": [
     "rear_delts"
@@ -1584,6 +1791,50 @@
    "icon": "rear_dumbbell",
    "about": "Lie chest-down on an incline bench and raise dumbbells out to the sides. Takes the lower back out of it.",
    "position": "prone"
+  },
+  {
+   "id": "machine_reverse_fly_single",
+   "name": "Single-arm machine reverse fly",
+   "equipment": "machine",
+   "primary": [
+    "rear_delts"
+   ],
+   "secondary": [
+    "traps"
+   ],
+   "pattern": "rear",
+   "swap": "rear_delt",
+   "joints": [],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "machine",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "rear_machine",
+   "about": "One arm at a time, facing the fly machine; open the arm back in a wide arc."
+  },
+  {
+   "id": "db_rear_delt_row",
+   "name": "Dumbbell rear delt row",
+   "equipment": "dumbbell",
+   "primary": [
+    "rear_delts"
+   ],
+   "secondary": [
+    "back"
+   ],
+   "pattern": "rear",
+   "swap": "rear_delt",
+   "joints": [],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "dumbbell",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "rear_dumbbell",
+   "about": "Chest on an incline bench, elbows flared wide; row to the upper chest, not the hips."
   },
   {
    "id": "barbell_row",
@@ -2031,6 +2282,54 @@
    "about": "Lean back holding suspension straps and pull your chest to the handles. Walk feet forward to make it harder."
   },
   {
+   "id": "machine_low_row",
+   "name": "Machine low row",
+   "equipment": "machine",
+   "primary": [
+    "back"
+   ],
+   "secondary": [
+    "lats",
+    "biceps"
+   ],
+   "pattern": "row",
+   "swap": "row",
+   "joints": [],
+   "repLow": 8,
+   "repHigh": 12,
+   "step": "machine",
+   "bodyweight": false,
+   "compound": true,
+   "timed": false,
+   "icon": "row_machine",
+   "about": "Handles low, chest on the pad; pull the elbows back past the body to the hips."
+  },
+  {
+   "id": "kroc_row",
+   "name": "Kroc row",
+   "equipment": "dumbbell",
+   "primary": [
+    "back"
+   ],
+   "secondary": [
+    "lats",
+    "forearms"
+   ],
+   "pattern": "row",
+   "swap": "row",
+   "joints": [
+    "lowerBack"
+   ],
+   "repLow": 12,
+   "repHigh": 20,
+   "step": "dumbbell",
+   "bodyweight": false,
+   "compound": true,
+   "timed": false,
+   "icon": "row_dumbbell",
+   "about": "Heavy one-arm dumbbell row for high reps, a little body English allowed. Straps are fine."
+  },
+  {
    "id": "lat_pulldown",
    "name": "Lat pulldown",
    "equipment": "cable",
@@ -2278,6 +2577,75 @@
    "timed": false,
    "icon": "pulldown_cable",
    "about": "Kneel in front of a high cable and pull a bar down to your chest. Simple alternative when the pulldown station is busy."
+  },
+  {
+   "id": "iso_lateral_pulldown",
+   "name": "Iso-lateral pulldown",
+   "equipment": "machine",
+   "primary": [
+    "lats"
+   ],
+   "secondary": [
+    "biceps"
+   ],
+   "pattern": "pulldown",
+   "swap": "vertical_pull",
+   "joints": [],
+   "repLow": 8,
+   "repHigh": 12,
+   "step": "machine",
+   "bodyweight": false,
+   "compound": true,
+   "timed": false,
+   "icon": "pulldown_machine",
+   "about": "Plate-loaded, each arm on its own handle; pull the elbows down to the sides. One arm or both."
+  },
+  {
+   "id": "reverse_grip_pulldown",
+   "name": "Reverse-grip pulldown",
+   "equipment": "machine",
+   "primary": [
+    "lats"
+   ],
+   "secondary": [
+    "biceps"
+   ],
+   "pattern": "pulldown",
+   "swap": "vertical_pull",
+   "joints": [],
+   "repLow": 8,
+   "repHigh": 12,
+   "step": "machine",
+   "bodyweight": false,
+   "compound": true,
+   "timed": false,
+   "icon": "pulldown_machine",
+   "about": "Palms facing you, shoulder width; pull the bar to the upper chest."
+  },
+  {
+   "id": "wide_grip_pullup",
+   "name": "Wide-grip pull-up",
+   "equipment": "bodyweight",
+   "primary": [
+    "lats"
+   ],
+   "secondary": [
+    "biceps",
+    "back"
+   ],
+   "pattern": "pulldown",
+   "swap": "vertical_pull",
+   "joints": [
+    "shoulders"
+   ],
+   "repLow": 5,
+   "repHigh": 10,
+   "step": "bodyweight",
+   "bodyweight": true,
+   "compound": true,
+   "timed": false,
+   "icon": "pulldown_bodyweight",
+   "about": "Hands well outside the shoulders; chest up toward the bar."
   },
   {
    "id": "straight_arm_pulldown",
@@ -2843,6 +3211,74 @@
    "about": "Seated horizontal leg press. Same idea as the sled; keep the lower back on the pad."
   },
   {
+   "id": "spanish_squat",
+   "name": "Spanish squat",
+   "equipment": "band",
+   "primary": [
+    "quads"
+   ],
+   "secondary": [],
+   "pattern": "squat",
+   "swap": "squat",
+   "joints": [
+    "knees"
+   ],
+   "repLow": 10,
+   "repHigh": 20,
+   "step": "bodyweight",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "squat_band",
+   "about": "Heavy band behind the knees anchored in front; sit back, shins upright. Kind to sore knees."
+  },
+  {
+   "id": "cyclist_squat",
+   "name": "Cyclist squat",
+   "equipment": "dumbbell",
+   "primary": [
+    "quads"
+   ],
+   "secondary": [],
+   "pattern": "squat",
+   "swap": "squat",
+   "joints": [
+    "knees"
+   ],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "dumbbell",
+   "bodyweight": false,
+   "compound": true,
+   "timed": false,
+   "icon": "squat_dumbbell",
+   "about": "Heels up on a plate or wedge, feet close, upright body; squat deep with the knees forward."
+  },
+  {
+   "id": "landmine_squat",
+   "name": "Landmine squat",
+   "equipment": "barbell",
+   "primary": [
+    "quads"
+   ],
+   "secondary": [
+    "glutes"
+   ],
+   "pattern": "squat",
+   "swap": "squat",
+   "joints": [
+    "knees"
+   ],
+   "repLow": 8,
+   "repHigh": 12,
+   "step": "barbell",
+   "bodyweight": false,
+   "compound": true,
+   "timed": false,
+   "icon": "squat_barbell",
+   "about": "Bar end held at the chest; squat down between the feet. Easy to learn."
+  },
+  {
    "id": "db_split_squat",
    "name": "Dumbbell Bulgarian split squat",
    "equipment": "dumbbell",
@@ -3187,6 +3623,102 @@
    "timed": false,
    "icon": "lunge_band",
    "about": "Split squat standing on a band held at the shoulders."
+  },
+  {
+   "id": "belt_squat_split_squat",
+   "name": "Belt squat split squat",
+   "equipment": "machine",
+   "primary": [
+    "quads"
+   ],
+   "secondary": [
+    "glutes"
+   ],
+   "pattern": "lunge",
+   "swap": "lunge",
+   "joints": [
+    "knees"
+   ],
+   "repLow": 8,
+   "repHigh": 12,
+   "step": "machine",
+   "bodyweight": false,
+   "compound": true,
+   "timed": false,
+   "icon": "squat_machine",
+   "about": "Belt on, one foot forward on the platform, the other back. Drop the back knee straight down; no load on the spine."
+  },
+  {
+   "id": "smith_reverse_lunge",
+   "name": "Smith reverse lunge",
+   "equipment": "smith",
+   "primary": [
+    "quads"
+   ],
+   "secondary": [
+    "glutes"
+   ],
+   "pattern": "lunge",
+   "swap": "lunge",
+   "joints": [
+    "knees"
+   ],
+   "repLow": 8,
+   "repHigh": 12,
+   "step": "barbell",
+   "bodyweight": false,
+   "compound": true,
+   "timed": false,
+   "icon": "lunge_smith",
+   "about": "Bar on the back, step one foot back and lower the back knee; the rails keep you steady."
+  },
+  {
+   "id": "smith_bulgarian_split_squat",
+   "name": "Smith Bulgarian split squat",
+   "equipment": "smith",
+   "primary": [
+    "quads"
+   ],
+   "secondary": [
+    "glutes"
+   ],
+   "pattern": "lunge",
+   "swap": "lunge",
+   "joints": [
+    "knees"
+   ],
+   "repLow": 8,
+   "repHigh": 12,
+   "step": "barbell",
+   "bodyweight": false,
+   "compound": true,
+   "timed": false,
+   "icon": "lunge_smith",
+   "about": "Rear foot on a bench behind, bar on the back in the Smith; go straight down on the front leg."
+  },
+  {
+   "id": "ffe_split_squat",
+   "name": "Front-foot-elevated split squat",
+   "equipment": "dumbbell",
+   "primary": [
+    "quads"
+   ],
+   "secondary": [
+    "glutes"
+   ],
+   "pattern": "lunge",
+   "swap": "lunge",
+   "joints": [
+    "knees"
+   ],
+   "repLow": 8,
+   "repHigh": 12,
+   "step": "dumbbell",
+   "bodyweight": false,
+   "compound": true,
+   "timed": false,
+   "icon": "lunge_dumbbell",
+   "about": "Front foot on a plate or low step, dumbbells in hand; drop the back knee deep."
   },
   {
    "id": "deadlift",
@@ -3613,6 +4145,79 @@
    "about": "Stand on a band looped behind the neck and hinge forward. Light hinge practice."
   },
   {
+   "id": "machine_back_extension",
+   "name": "Back extension machine",
+   "equipment": "machine",
+   "primary": [
+    "hamstrings"
+   ],
+   "secondary": [
+    "glutes",
+    "back"
+   ],
+   "pattern": "hinge",
+   "swap": "hinge",
+   "joints": [
+    "lowerBack"
+   ],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "machine",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "hinge_machine",
+   "about": "Seated, pad across the upper back; push back to upright and return slowly. Lower back and hips."
+  },
+  {
+   "id": "cable_rdl",
+   "name": "Cable Romanian deadlift",
+   "equipment": "cable",
+   "primary": [
+    "hamstrings"
+   ],
+   "secondary": [
+    "glutes"
+   ],
+   "pattern": "hinge",
+   "swap": "hinge",
+   "joints": [
+    "lowerBack"
+   ],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "cable",
+   "bodyweight": false,
+   "compound": true,
+   "timed": false,
+   "icon": "hinge_cable",
+   "about": "Facing a low pulley, bar in hand; push the hips back, then stand tall."
+  },
+  {
+   "id": "b_stance_rdl",
+   "name": "B-stance Romanian deadlift",
+   "equipment": "dumbbell",
+   "primary": [
+    "hamstrings"
+   ],
+   "secondary": [
+    "glutes"
+   ],
+   "pattern": "hinge",
+   "swap": "hinge",
+   "joints": [
+    "lowerBack"
+   ],
+   "repLow": 8,
+   "repHigh": 12,
+   "step": "dumbbell",
+   "bodyweight": false,
+   "compound": true,
+   "timed": false,
+   "icon": "hinge_dumbbell",
+   "about": "Back foot on its toes beside the front heel for balance; hinge mostly on the front leg."
+  },
+  {
    "id": "glute_ham_raise",
    "name": "Glute-ham raise",
    "equipment": "bodyweight",
@@ -3837,6 +4442,30 @@
    "about": "Hip thrust with a kettlebell held on the hips. Good when the barbell is busy; squeeze hard at the top."
   },
   {
+   "id": "b_stance_hip_thrust",
+   "name": "B-stance hip thrust",
+   "equipment": "barbell",
+   "primary": [
+    "glutes"
+   ],
+   "secondary": [
+    "hamstrings"
+   ],
+   "pattern": "thrust",
+   "swap": "glute",
+   "joints": [
+    "hips"
+   ],
+   "repLow": 8,
+   "repHigh": 12,
+   "step": "barbell",
+   "bodyweight": false,
+   "compound": true,
+   "timed": false,
+   "icon": "thrust_barbell",
+   "about": "Hip thrust with one foot forward and one back on its heel; push mostly through the front foot."
+  },
+  {
    "id": "glute_kickback",
    "name": "Cable glute kickback",
    "equipment": "cable",
@@ -3976,6 +4605,52 @@
    "icon": "thrust_bodyweight",
    "about": "Lie on your back with soles together, knees out, and pump the hips up. High-rep glute burner.",
    "position": "supine"
+  },
+  {
+   "id": "multi_hip_kickback",
+   "name": "Multi-hip kickback",
+   "equipment": "machine",
+   "primary": [
+    "glutes"
+   ],
+   "secondary": [
+    "hamstrings"
+   ],
+   "pattern": "kickback",
+   "swap": "glute_iso",
+   "joints": [
+    "hips"
+   ],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "machine",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "kickback_machine",
+   "about": "Pad behind the knee on the multi-hip machine; drive the leg back and squeeze the glute. Both sides."
+  },
+  {
+   "id": "multi_hip_abduction",
+   "name": "Multi-hip abduction",
+   "equipment": "machine",
+   "primary": [
+    "glutes"
+   ],
+   "secondary": [],
+   "pattern": "abduction",
+   "swap": "glute_iso",
+   "joints": [
+    "hips"
+   ],
+   "repLow": 12,
+   "repHigh": 20,
+   "step": "machine",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "abduction_machine",
+   "about": "Pad on the outside of the knee; push the leg out to the side and return slowly. Both sides."
   },
   {
    "id": "leg_extension",
@@ -4276,6 +4951,28 @@
    "about": "Lie on your back with heels on sliders, hips up, slide the heels in and out."
   },
   {
+   "id": "single_leg_lying_curl",
+   "name": "Single-leg lying leg curl",
+   "equipment": "machine",
+   "primary": [
+    "hamstrings"
+   ],
+   "secondary": [],
+   "pattern": "legcurl",
+   "swap": "ham_curl",
+   "joints": [
+    "knees"
+   ],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "machine",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "legcurl_machine",
+   "about": "One leg at a time on the lying curl machine; evens out a weaker side."
+  },
+  {
    "id": "standing_calf_raise",
    "name": "Standing calf raise",
    "equipment": "machine",
@@ -4552,6 +5249,28 @@
    "timed": false,
    "icon": "adduction_band",
    "about": "Band anchored to the side at ankle height; pull the leg inward."
+  },
+  {
+   "id": "multi_hip_adduction",
+   "name": "Multi-hip adduction",
+   "equipment": "machine",
+   "primary": [
+    "adductors"
+   ],
+   "secondary": [],
+   "pattern": "adduction",
+   "swap": "adductor",
+   "joints": [
+    "hips"
+   ],
+   "repLow": 12,
+   "repHigh": 20,
+   "step": "machine",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "adduction_machine",
+   "about": "Pad on the inside of the knee; pull the leg in across the body and return slowly. Both sides."
   },
   {
    "id": "barbell_curl",
@@ -4983,6 +5702,96 @@
    "about": "Jump to the top of a chin-up and lower as slowly as possible. Builds strength for full chin-ups."
   },
   {
+   "id": "machine_biceps_curl",
+   "name": "Machine biceps curl",
+   "equipment": "machine",
+   "primary": [
+    "biceps"
+   ],
+   "secondary": [],
+   "pattern": "curl",
+   "swap": "biceps",
+   "joints": [
+    "elbows"
+   ],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "machine",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "curl_machine",
+   "about": "Seated curl machine, arms on the pad or at the sides; curl up and lower slowly."
+  },
+  {
+   "id": "cable_preacher_curl",
+   "name": "Cable preacher curl",
+   "equipment": "cable",
+   "primary": [
+    "biceps"
+   ],
+   "secondary": [],
+   "pattern": "curl",
+   "swap": "biceps",
+   "joints": [
+    "elbows"
+   ],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "cable",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "curl_cable",
+   "about": "Preacher bench in front of a low pulley; curl the bar or handle, tension all the way."
+  },
+  {
+   "id": "overhead_cable_curl",
+   "name": "Overhead cable curl",
+   "equipment": "cable",
+   "primary": [
+    "biceps"
+   ],
+   "secondary": [],
+   "pattern": "curl",
+   "swap": "biceps",
+   "joints": [
+    "elbows"
+   ],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "cable",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "curl_cable",
+   "about": "Between two high pulleys, arms out to the sides; curl the handles to the ears."
+  },
+  {
+   "id": "cross_body_hammer_curl",
+   "name": "Cross-body hammer curl",
+   "equipment": "dumbbell",
+   "primary": [
+    "biceps"
+   ],
+   "secondary": [
+    "forearms"
+   ],
+   "pattern": "curl",
+   "swap": "biceps",
+   "joints": [
+    "elbows"
+   ],
+   "repLow": 8,
+   "repHigh": 12,
+   "step": "dumbbell",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "curl_dumbbell",
+   "about": "Palms in; curl the dumbbell across the body toward the opposite shoulder."
+  },
+  {
    "id": "triceps_pushdown",
    "name": "Cable triceps pushdown",
    "equipment": "cable",
@@ -5390,6 +6199,76 @@
    "icon": "overhead_ext_dumbbell",
    "about": "Lying, dumbbells over the chest, bend the elbows out so the bells touch your chest, then press back up.",
    "position": "supine"
+  },
+  {
+   "id": "ez_overhead_extension",
+   "name": "EZ-bar overhead extension",
+   "equipment": "barbell",
+   "primary": [
+    "triceps"
+   ],
+   "secondary": [],
+   "pattern": "overhead_ext",
+   "swap": "triceps",
+   "joints": [
+    "elbows",
+    "shoulders"
+   ],
+   "repLow": 8,
+   "repHigh": 12,
+   "step": "barbell",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "overhead_ext_barbell",
+   "about": "Seated or standing, EZ bar overhead; lower behind the head and press back up."
+  },
+  {
+   "id": "cross_body_cable_extension",
+   "name": "Cross-body cable triceps extension",
+   "equipment": "cable",
+   "primary": [
+    "triceps"
+   ],
+   "secondary": [],
+   "pattern": "overhead_ext",
+   "swap": "triceps",
+   "joints": [
+    "elbows"
+   ],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "cable",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "overhead_ext_cable",
+   "about": "Between two high pulleys, cables crossed; extend the arms out to the sides."
+  },
+  {
+   "id": "diamond_pushup",
+   "name": "Diamond push-up",
+   "equipment": "bodyweight",
+   "primary": [
+    "triceps"
+   ],
+   "secondary": [
+    "chest"
+   ],
+   "pattern": "pushup",
+   "swap": "triceps",
+   "joints": [
+    "wrists",
+    "elbows"
+   ],
+   "repLow": 8,
+   "repHigh": 15,
+   "step": "bodyweight",
+   "bodyweight": true,
+   "compound": true,
+   "timed": false,
+   "icon": "pushup_bodyweight",
+   "about": "Hands together under the chest, thumbs and fingers making a diamond; elbows close."
   },
   {
    "id": "barbell_shrug",
@@ -5813,6 +6692,78 @@
    "about": "Roll a weight up on a rope by twisting a handle, then lower it. Big forearm pump. Log rolls as reps."
   },
   {
+   "id": "machine_wrist_curl",
+   "name": "Machine wrist curl",
+   "equipment": "machine",
+   "primary": [
+    "forearms"
+   ],
+   "secondary": [],
+   "pattern": "wristcurl",
+   "swap": "forearm",
+   "joints": [
+    "wrists"
+   ],
+   "repLow": 12,
+   "repHigh": 20,
+   "step": "machine",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "wristcurl_cable",
+   "about": "Forearms on the pad, palms up; curl the handle with the wrists only and lower all the way."
+  },
+  {
+   "id": "machine_reverse_curl",
+   "name": "Machine reverse curl",
+   "equipment": "machine",
+   "primary": [
+    "forearms"
+   ],
+   "secondary": [
+    "biceps"
+   ],
+   "pattern": "curl",
+   "swap": "forearm",
+   "joints": [
+    "elbows",
+    "wrists"
+   ],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "machine",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "curl_machine",
+   "about": "On the biceps curl machine with palms down. Works the top of the forearm (brachioradialis)."
+  },
+  {
+   "id": "reverse_ez_curl",
+   "name": "Reverse EZ-bar curl",
+   "equipment": "barbell",
+   "primary": [
+    "forearms"
+   ],
+   "secondary": [
+    "biceps"
+   ],
+   "pattern": "curl",
+   "swap": "forearm",
+   "joints": [
+    "elbows",
+    "wrists"
+   ],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "barbell",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "curl_barbell",
+   "about": "Palms down on the EZ bar; curl up, elbows still. Easier on the wrists than a straight bar."
+  },
+  {
    "id": "band_neck_ext",
    "name": "Neck extension (band)",
    "equipment": "band",
@@ -5855,6 +6806,72 @@
    "timed": false,
    "icon": "shrug_bodyweight",
    "about": "Lie on a bench, plate on the forehead (with a towel), slowly nod up and down. Go very light."
+  },
+  {
+   "id": "machine_neck_flexion",
+   "name": "Machine neck flexion",
+   "equipment": "machine",
+   "primary": [
+    "traps"
+   ],
+   "secondary": [],
+   "pattern": "shrug",
+   "swap": "neck",
+   "joints": [
+    "neck"
+   ],
+   "repLow": 12,
+   "repHigh": 20,
+   "step": "machine",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "shrug_machine",
+   "about": "Face the pad on the 4-way neck machine; nod the chin down slowly. Light weight, small range, no jerks."
+  },
+  {
+   "id": "machine_neck_extension",
+   "name": "Machine neck extension",
+   "equipment": "machine",
+   "primary": [
+    "traps"
+   ],
+   "secondary": [],
+   "pattern": "shrug",
+   "swap": "neck",
+   "joints": [
+    "neck"
+   ],
+   "repLow": 12,
+   "repHigh": 20,
+   "step": "machine",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "shrug_machine",
+   "about": "Back of the head on the pad; push the head back slowly and return. Light weight, small range."
+  },
+  {
+   "id": "machine_neck_side",
+   "name": "Machine neck side bend",
+   "equipment": "machine",
+   "primary": [
+    "traps"
+   ],
+   "secondary": [],
+   "pattern": "shrug",
+   "swap": "neck",
+   "joints": [
+    "neck"
+   ],
+   "repLow": 12,
+   "repHigh": 20,
+   "step": "machine",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "shrug_machine",
+   "about": "Side of the head on the pad; tilt the ear toward the shoulder. Both sides. Light weight."
   },
   {
    "id": "cable_crunch",
@@ -6433,6 +7450,110 @@
    "timed": false,
    "icon": "hinge_dumbbell",
    "about": "Deadlift one dumbbell at your side without leaning. Core anti-bend strength."
+  },
+  {
+   "id": "machine_torso_rotation",
+   "name": "Torso rotation machine",
+   "equipment": "machine",
+   "primary": [
+    "core"
+   ],
+   "secondary": [],
+   "pattern": "rotation",
+   "swap": "core",
+   "joints": [
+    "lowerBack"
+   ],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "machine",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "rotation_cable",
+   "about": "Turn the trunk against the pad, slow both ways, hips still. Both sides."
+  },
+  {
+   "id": "cable_reverse_crunch",
+   "name": "Cable reverse crunch",
+   "equipment": "cable",
+   "primary": [
+    "core"
+   ],
+   "secondary": [],
+   "pattern": "legraise",
+   "swap": "core",
+   "joints": [],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "cable",
+   "bodyweight": false,
+   "compound": false,
+   "timed": false,
+   "icon": "crunch_cable",
+   "about": "Lying with ankle straps to a low pulley; curl the knees and hips up toward the chest."
+  },
+  {
+   "id": "hanging_knee_raise",
+   "name": "Hanging knee raise",
+   "equipment": "bodyweight",
+   "primary": [
+    "core"
+   ],
+   "secondary": [],
+   "pattern": "legraise",
+   "swap": "core",
+   "joints": [],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "bodyweight",
+   "bodyweight": true,
+   "compound": false,
+   "timed": false,
+   "icon": "legraise_bodyweight",
+   "about": "Hang from the bar; bring the knees up to the chest without swinging."
+  },
+  {
+   "id": "v_up",
+   "name": "V-up",
+   "equipment": "bodyweight",
+   "primary": [
+    "core"
+   ],
+   "secondary": [],
+   "pattern": "crunch",
+   "swap": "core",
+   "joints": [
+    "lowerBack"
+   ],
+   "repLow": 10,
+   "repHigh": 15,
+   "step": "bodyweight",
+   "bodyweight": true,
+   "compound": false,
+   "timed": false,
+   "icon": "crunch_bodyweight",
+   "about": "Lying flat, lift straight legs and arms to meet over the hips; lower with control."
+  },
+  {
+   "id": "oblique_crunch",
+   "name": "Oblique crunch",
+   "equipment": "bodyweight",
+   "primary": [
+    "core"
+   ],
+   "secondary": [],
+   "pattern": "crunch",
+   "swap": "core",
+   "joints": [],
+   "repLow": 12,
+   "repHigh": 20,
+   "step": "bodyweight",
+   "bodyweight": true,
+   "compound": false,
+   "timed": false,
+   "icon": "crunch_bodyweight",
+   "about": "On your back, knees bent to one side; crunch up toward the ceiling. Both sides."
   },
   {
    "id": "farmer_march",

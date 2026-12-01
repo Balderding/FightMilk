@@ -76,7 +76,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
             ]),
             const SizedBox(height: 8),
             TextField(
-              enableIMEPersonalizedLearning: false,
+              enableIMEPersonalizedLearning: !keyboardHidden,
               decoration: const InputDecoration(hintText: 'Search: exercise, day, note, date', prefixIcon: Icon(Icons.search)),
               onChanged: (v) => setState(() => q = v),
             ),

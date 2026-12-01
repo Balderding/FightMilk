@@ -72,7 +72,9 @@ class ProgressRules {
   final bool effort; // the Easy/Hard taps change the jump
   final Map<String, String> scheme; // exercise id -> 'double' (default) | 'linear'
   final Map<String, double> stepKg; // exercise id -> its own weight step (kg)
-  const ProgressRules({this.speed = 'steady', this.missesToDrop = 2, this.dropPct = 0.10, this.effort = true, this.scheme = const {}, this.stepKg = const {}});
+  final String method; // the default way the weight goes up (methods.dart); scheme holds each exercise's own
+  final int pct; // 'Fixed % of my max': the %
+  const ProgressRules({this.speed = 'steady', this.missesToDrop = 2, this.dropPct = 0.10, this.effort = true, this.scheme = const {}, this.stepKg = const {}, this.method = 'double', this.pct = 75});
 }
 
 ProgressRules progressRules = const ProgressRules();

@@ -240,7 +240,7 @@ class _BodyScreenState extends State<BodyScreen> {
       builder: (b) => Padding(
         padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(b).viewInsets.bottom),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          TextField(enableIMEPersonalizedLearning: false, controller: c, autofocus: true, keyboardType: s.unit == Unit.kg ? TextInputType.number : TextInputType.text, decoration: InputDecoration(labelText: 'Height', suffixText: s.unit == Unit.kg ? 'cm' : null, hintText: s.unit == Unit.kg ? '178' : "5'10 or 70 in")),
+          TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: c, autofocus: true, keyboardType: s.unit == Unit.kg ? TextInputType.number : TextInputType.text, decoration: InputDecoration(labelText: 'Height', suffixText: s.unit == Unit.kg ? 'cm' : null, hintText: s.unit == Unit.kg ? '178' : "5'10 or 70 in")),
           const SizedBox(height: 10),
           FilledButton(onPressed: () => Navigator.pop(b, true), child: const Text('Save')),
         ]),
@@ -299,8 +299,8 @@ Future<bool> showWeighIn(BuildContext context, AppState s, {double? prefillKg, S
             ]),
             if (note != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(note, style: const TextStyle(color: C.gold, fontSize: 13))),
             const SizedBox(height: 8),
-            TextField(enableIMEPersonalizedLearning: false, controller: kg, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Body weight', suffixText: unitLabel(u)), onChanged: (_) => set(() => err = null)),
-            TextField(enableIMEPersonalizedLearning: false, controller: fat, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Body fat (optional)', suffixText: '%'), onChanged: (_) => set(() => err = null)),
+            TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: kg, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Body weight', suffixText: unitLabel(u)), onChanged: (_) => set(() => err = null)),
+            TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: fat, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Body fat (optional)', suffixText: '%'), onChanged: (_) => set(() => err = null)),
             if (err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(err!, style: const TextStyle(color: C.gold))),
             const SizedBox(height: 10),
             FilledButton(onPressed: save, child: const Text('Save')),
@@ -378,12 +378,12 @@ class _TapeCard extends StatelessWidget {
               for (final p in [...tapeParts.keys, 'own'])
                 ChoiceChip(label: Text(p == 'own' ? 'My own' : '${p[0].toUpperCase()}${p.substring(1)}'), selected: part == p, showCheckmark: false, onSelected: (_) => set(() => part = p)),
             ]),
-            if (part == 'own') TextField(enableIMEPersonalizedLearning: false, controller: own, decoration: const InputDecoration(labelText: 'What (e.g. lower waist)')),
+            if (part == 'own') TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: own, decoration: const InputDecoration(labelText: 'What (e.g. lower waist)')),
             if (tapeParts[part] == true)
               Wrap(spacing: 6, children: [
                 for (final (v, l) in const [('L', 'Left'), ('R', 'Right')]) ChoiceChip(label: Text(l), selected: side == v, showCheckmark: false, onSelected: (_) => set(() => side = v)),
               ]),
-            TextField(enableIMEPersonalizedLearning: false, controller: cm, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Size', suffixText: lengthUnit(s.unit))),
+            TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: cm, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Size', suffixText: lengthUnit(s.unit))),
             const SizedBox(height: 10),
             if (tapeParts[part] == true && side.isEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Dim('Pick left or right.', size: 12)),
             const SizedBox(height: 10),

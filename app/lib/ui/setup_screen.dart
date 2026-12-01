@@ -250,14 +250,14 @@ class _SetupScreenState extends State<SetupScreen> {
               Row(children: [
                 Expanded(
                     child: TextField(
-                        enableIMEPersonalizedLearning: false,
+                        enableIMEPersonalizedLearning: !keyboardHidden,
                         controller: _bw,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         decoration: InputDecoration(labelText: 'Body weight', suffixText: unitLabel(p.unit), isDense: true))),
                 const SizedBox(width: 10),
-                Expanded(child: TextField(enableIMEPersonalizedLearning: false, controller: _age, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Age', isDense: true))),
+                Expanded(child: TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: _age, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Age', isDense: true))),
                 const SizedBox(width: 10),
-                Expanded(child: TextField(enableIMEPersonalizedLearning: false, controller: _height, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Height', suffixText: 'cm', isDense: true))),
+                Expanded(child: TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: _height, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Height', suffixText: 'cm', isDense: true))),
               ]),
               const SizedBox(height: 6),
               Pills<String?>(

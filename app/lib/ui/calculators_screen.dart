@@ -25,7 +25,7 @@ class _CalculatorsScreenState extends State<CalculatorsScreen> {
   Widget _field(TextEditingController c, String label, {String? suffix}) => SizedBox(
         width: 140,
         child: TextField(
-          enableIMEPersonalizedLearning: false,
+          enableIMEPersonalizedLearning: !keyboardHidden,
           controller: c,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(labelText: label, suffixText: suffix),

@@ -7,6 +7,7 @@ import '../domain/exercise.dart';
 import '../domain/library.dart';
 import '../domain/plan.dart';
 import '../domain/program.dart';
+import '../domain/methods.dart';
 import '../domain/progression.dart';
 import '../domain/units.dart';
 
@@ -245,7 +246,7 @@ class Repo {
       }
       final prev = await lift(entry.key) ??
           LiftState(exerciseId: entry.key, workKg: entry.value.map((x) => x.kg).reduce((a, b) => a > b ? a : b), workReps: e.bodyweight ? (item?.repLow ?? e.repLow) : null);
-      final nx = nextLift(prev, e, entry.value, unit, repLow: item?.repLow, repHigh: item?.repHigh);
+      final nx = nextLiftBy(prev, e, entry.value, unit, repLow: item?.repLow, repHigh: item?.repHigh, histBest: await bestMax(e.id));
       if (deload) {
         // the deload week does not move the weights; a lift seen first in a deload starts at the real weight
         if (await lift(entry.key) == null && !e.bodyweight) updates.add(prev.copyWith(workKg: roundToStep(prev.workKg / 0.9, e.step, unit)));
@@ -332,6 +333,15 @@ class Repo {
   static int setsOfCalls = 0;
 
   /// All finished sets of one exercise, oldest first.
+  /// The best estimated max of a lift over all its counted sets (0 = none).
+  Future<double> bestMax(String exerciseId) async {
+    var b = 0.0;
+    for (final x in await setsOf(exerciseId)) {
+      if (x.counts && x.reps > 0 && e1rm(x.kg, x.reps) > b) b = e1rm(x.kg, x.reps);
+    }
+    return b;
+  }
+
   Future<List<SetLog>> setsOf(String exerciseId) async {
     setsOfCalls++;
     final r = await db.rawQuery(
@@ -378,6 +388,7 @@ class Repo {
           'SELECT DISTINCT w.* FROM session w JOIN set_log s ON s.session_id = w.id WHERE s.exercise_id = ? AND w.finished IS NOT NULL ORDER BY w.started',
           [id]);
       LiftState? st;
+      var runBest = 0.0; // the best estimated max before each replayed workout
       for (final row in rows) {
         final ses = Session.fromRow(row);
         final sets = [for (final x in await setsFor(ses.id)) if (x.key == id && x.counts) x]; // its own slot only
@@ -392,10 +403,15 @@ class Repo {
           continue;
         }
         st ??= LiftState(exerciseId: id, workKg: top, workReps: e.bodyweight ? (item?.repLow ?? e.repLow) : null);
-        final nx = nextLift(st, e, sets, unit, repLow: item?.repLow, repHigh: item?.repHigh);
+        final nx = nextLiftBy(st, e, sets, unit, repLow: item?.repLow, repHigh: item?.repHigh, histBest: runBest);
+        for (final x in sets) {
+          if (x.reps > 0 && e1rm(x.kg, x.reps) > runBest) runBest = e1rm(x.kg, x.reps);
+        }
         st = flags['excuse'] == true && (nx.misses > st.misses || nx.workKg < st.workKg - 0.01) ? st : nx;
       }
-      if (st != null && old != null && (old.tm != null || old.stage != 0)) st = st.copyWith(tm: old.tm, stage: old.stage);
+      // a program's max and stage are kept; the max methods (Russian 80%, waves, % of max) worked theirs out again
+      const own = {'russian80', 'waves', 'pct_max'};
+      if (st != null && old != null && (old.tm != null || old.stage != 0) && !own.contains(methodFor(id))) st = st.copyWith(tm: old.tm, stage: old.stage);
       if (st != null) await saveLift(st);
     }
   }

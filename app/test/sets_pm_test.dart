@@ -20,8 +20,8 @@ void main() {
   final profile = Profile(goal: Goal.both, days: 4, minutes: 60, have: Equipment.values.toSet(), avoid: {}, unit: Unit.kg);
 
   test('the machine flies have plain names; their ids (and so the history) stay', () {
-    expect(lib.byId('pec_deck')!.name, 'Machine chest fly (pec deck)');
-    expect(lib.byId('reverse_pec_deck')!.name, 'Machine reverse fly (rear delt)');
+    expect(lib.byId('pec_deck')!.name, 'Machine fly (pec deck)');
+    expect(lib.byId('reverse_pec_deck')!.name, 'Machine reverse fly (pec deck)');
   });
 
   testWidgets('in a workout: − set and + set change today\'s sets, never below the logged ones', (tester) async {

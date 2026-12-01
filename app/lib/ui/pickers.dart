@@ -67,7 +67,7 @@ Future<void> exerciseInfo(BuildContext context, AppState s, Exercise e) => showM
                       builder: (d) => AlertDialog(
                         backgroundColor: C.card,
                         title: const Text('Your name for it'),
-                        content: TextField(enableIMEPersonalizedLearning: false, controller: ctl, autofocus: true),
+                        content: TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: ctl, autofocus: true),
                         actions: [
                           TextButton(onPressed: () => Navigator.pop(d, ''), child: const Text('Use the usual name')),
                           FilledButton(onPressed: () => Navigator.pop(d, ctl.text), child: const Text('Save')),
@@ -149,7 +149,7 @@ class _ExercisePickerState extends State<ExercisePicker> {
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-          child: TextField(enableIMEPersonalizedLearning: false, autofocus: false, decoration: const InputDecoration(hintText: 'Search: name, muscle or equipment', prefixIcon: Icon(Icons.search)), onChanged: (v) => setState(() => q = v)),
+          child: TextField(enableIMEPersonalizedLearning: !keyboardHidden, autofocus: false, decoration: const InputDecoration(hintText: 'Search: name, muscle or equipment', prefixIcon: Icon(Icons.search)), onChanged: (v) => setState(() => q = v)),
         ),
         SwitchListTile(value: fitOnly, onChanged: (v) => setState(() => fitOnly = v), title: const Text('Only what my gym has and my joints like'), dense: true),
         SizedBox(
@@ -375,7 +375,7 @@ class _CustomExerciseScreenState extends State<CustomExerciseScreen> {
             },
           ),
         ),
-        TextField(enableIMEPersonalizedLearning: false, controller: name, decoration: const InputDecoration(labelText: 'Name'), textCapitalization: TextCapitalization.sentences),
+        TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: name, decoration: const InputDecoration(labelText: 'Name'), textCapitalization: TextCapitalization.sentences),
         const SizedBox(height: 10),
         Row(children: [
           const Expanded(child: Text('Usual reps')),
@@ -393,7 +393,7 @@ class _CustomExerciseScreenState extends State<CustomExerciseScreen> {
           ]),
         ],
         const SizedBox(height: 10),
-        TextField(enableIMEPersonalizedLearning: false, controller: about, maxLines: 3, decoration: const InputDecoration(labelText: 'How to do it (optional)')),
+        TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: about, maxLines: 3, decoration: const InputDecoration(labelText: 'How to do it (optional)')),
       ]),
     );
   }

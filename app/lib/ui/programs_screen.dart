@@ -43,7 +43,7 @@ class _ProgramsScreenState extends State<ProgramsScreen> {
           ),
           const SizedBox(height: 10),
           TextField(
-            enableIMEPersonalizedLearning: false,
+            enableIMEPersonalizedLearning: !keyboardHidden,
             decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search or describe ("531 bbb 4 days")', isDense: true),
             onChanged: (v) => setState(() => _q = v.trim()),
           ),
@@ -129,7 +129,7 @@ Future<void> startProgramSheet(BuildContext context, AppState s, ProgramTemplate
                 padding: const EdgeInsets.only(top: 6),
                 child: StatefulBuilder(
                   builder: (c2, set) => TextField(
-                    enableIMEPersonalizedLearning: false,
+                    enableIMEPersonalizedLearning: !keyboardHidden,
                     controller: ctl[k],
                     keyboardType: TextInputType.text, // "100 x 5" needs the x
                     onChanged: (_) => set(() {}),
@@ -351,7 +351,7 @@ Future<void> ruleSheet(BuildContext context, AppState s, String key, LiftRule st
             ],
             if (r.kind == 'stage') ...[
               const Q('Stages, in order'),
-              TextField(enableIMEPersonalizedLearning: false, controller: stagesCtl, decoration: const InputDecoration(hintText: '5x3+, 6x2+, 10x1+', isDense: true)),
+              TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: stagesCtl, decoration: const InputDecoration(hintText: '5x3+, 6x2+, 10x1+', isDense: true)),
               if (r.stages.isNotEmpty) ...[
                 const Q('Now on'),
                 Pills<int>(values: [for (var i = 0; i < r.stages.length; i++) i], label: (i) => r.stages[i], selected: {st}, onTap: (i) => set(() => st = i)),
@@ -359,13 +359,13 @@ Future<void> ruleSheet(BuildContext context, AppState s, String key, LiftRule st
             ],
             if (r.kind == 'script') ...[
               const Q('My rule'),
-              TextField(enableIMEPersonalizedLearning: false, controller: scriptCtl, maxLines: 6, minLines: 3, style: const TextStyle(fontFamily: 'monospace', fontSize: 13), decoration: const InputDecoration(isDense: true)),
+              TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: scriptCtl, maxLines: 6, minLines: 3, style: const TextStyle(fontFamily: 'monospace', fontSize: 13), decoration: const InputDecoration(isDense: true)),
               const Padding(padding: EdgeInsets.only(top: 4), child: Dim(_scriptHelp, size: 12)),
             ],
             if (r.kind == 'tm') ...[
               const Q('Training max'),
               TextField(
-                enableIMEPersonalizedLearning: false,
+                enableIMEPersonalizedLearning: !keyboardHidden,
                 controller: tmCtl,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(suffixText: unitLabel(s.unit), hintText: 'empty = set from the next workout', isDense: true),

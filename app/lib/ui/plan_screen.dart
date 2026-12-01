@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../domain/exercise.dart';
+import '../domain/methods.dart';
 import '../domain/plan.dart';
 import '../domain/plan_maker.dart';
 import '../domain/program.dart';
@@ -27,7 +28,7 @@ class PlanScreen extends StatelessWidget {
       builder: (d) => AlertDialog(
         backgroundColor: C.card,
         title: Text(title),
-        content: TextField(enableIMEPersonalizedLearning: false, controller: c, autofocus: true, textCapitalization: TextCapitalization.sentences),
+        content: TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: c, autofocus: true, textCapitalization: TextCapitalization.sentences),
         actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('OK'))],
       ),
     );
@@ -224,7 +225,7 @@ Future<void> plansSheet(BuildContext context, AppState s) async {
           const Text('Saved plans', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
           Dim('Now: ${s.plan?.name ?? 'none'}. Progress per lift carries over when you switch.', size: 12),
           const SizedBox(height: 8),
-          TextField(enableIMEPersonalizedLearning: false, decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search plans', isDense: true), onChanged: (v) => set(() => q = v.trim())),
+          TextField(enableIMEPersonalizedLearning: !keyboardHidden, decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search plans', isDense: true), onChanged: (v) => set(() => q = v.trim())),
           if (l.isEmpty) const Padding(padding: EdgeInsets.only(top: 16), child: Dim('No saved plans yet. "Copy plan" or starting a new one keeps the old one here.')),
           for (final f in folders) ...[
             Padding(padding: const EdgeInsets.only(top: 12, bottom: 4), child: Text(f.isEmpty ? 'No folder' : f, style: const TextStyle(fontWeight: FontWeight.w700, color: C.sky))),
@@ -251,7 +252,7 @@ Future<void> plansSheet(BuildContext context, AppState s) async {
                           builder: (d) => AlertDialog(
                             backgroundColor: C.card,
                             title: const Text('Folder'),
-                            content: TextField(enableIMEPersonalizedLearning: false, controller: ctl, autofocus: true, decoration: const InputDecoration(hintText: 'e.g. Home, Travel (empty = none)')),
+                            content: TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: ctl, autofocus: true, decoration: const InputDecoration(hintText: 'e.g. Home, Travel (empty = none)')),
                             actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(d, ctl.text.trim()), child: const Text('OK'))],
                           ),
                         );
@@ -288,7 +289,7 @@ Future<void> plansSheet(BuildContext context, AppState s) async {
                   builder: (d) => AlertDialog(
                     backgroundColor: C.card,
                     title: const Text('Folder'),
-                    content: TextField(enableIMEPersonalizedLearning: false, controller: ctl, autofocus: true, decoration: const InputDecoration(hintText: 'e.g. Gym, Home (empty = none)')),
+                    content: TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: ctl, autofocus: true, decoration: const InputDecoration(hintText: 'e.g. Gym, Home (empty = none)')),
                     actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(d, ctl.text.trim()), child: const Text('OK'))],
                   ),
                 );
@@ -386,7 +387,7 @@ class _DayEditorState extends State<DayEditor> {
                 builder: (d) => AlertDialog(
                   backgroundColor: C.card,
                   title: const Text('Day name'),
-                  content: TextField(enableIMEPersonalizedLearning: false, controller: c, autofocus: true),
+                  content: TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: c, autofocus: true),
                   actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('OK'))],
                 ),
               );
@@ -491,7 +492,7 @@ class _DayEditorState extends State<DayEditor> {
     final stepOpts = u == Unit.lb ? const [1.25, 2.5, 5.0, 10.0] : const [0.5, 1.0, 1.25, 2.5, 5.0];
     var sets = it.sets, lo = it.repLow, hi = it.repHigh, rest = it.restSec;
     var style = it.style;
-    var scheme = s.exScheme[it.exerciseId] ?? 'double';
+    var scheme = s.exScheme[it.exerciseId] ?? 'default';
     final setsCtl = TextEditingController(text: setsText(it.specs));
     String? setsErr;
     double? step = s.exStep[it.exerciseId];
@@ -534,15 +535,16 @@ class _DayEditorState extends State<DayEditor> {
                 Pills<String>(values: lastSetStyles.keys.toList(), label: (k) => lastSetStyles[k]!, selected: {style}, onTap: (k) => set(() => style = k)),
                 const Q('How the weight goes up'),
                 Pills<String>(
-                  values: const ['double', 'linear'],
-                  label: (k) => k == 'linear' ? 'Every session' : 'Reps first, then weight',
+                  values: ['default', for (final m in methods) m.id],
+                  label: (k) => k == 'default' ? 'The default (${methodById[s.settings.method]?.name ?? 'Steady'})' : methodById[k]!.name,
                   selected: {scheme},
                   onTap: (k) => set(() => scheme = k),
                 ),
-                Dim(scheme == 'linear' ? 'Adds weight each time you hit the reps (good for big barbell lifts).' : 'Work up to the top of the rep range, then add weight and start at the bottom again (double progression).', size: 12),
+                Dim(scheme == 'default' ? 'Uses the default from Settings → Progress.' : methodById[scheme]!.about, size: 12),
+                if (e?.bodyweight ?? false) const Dim('Bodyweight lifts climb reps first whatever is picked here.', size: 12),
                 const Q('Every set, written out'),
                 TextField(
-                  enableIMEPersonalizedLearning: false,
+                  enableIMEPersonalizedLearning: !keyboardHidden,
                   controller: setsCtl,
                   decoration: InputDecoration(isDense: true, errorText: setsErr, helperText: '3x8-12 · 5x5 · 2x5 1x5+ (last set as many as you can) · 1x5@85 (85% of the training max)', helperMaxLines: 2),
                   onChanged: (_) => set(() => setsErr = null),
@@ -589,7 +591,7 @@ class _DayEditorState extends State<DayEditor> {
     switch (res) {
       case 'rule':
         final k = liftKey(it);
-        await ruleSheet(context, s, k, s.plan?.program?.rules[k] ?? ruleFor(s.plan?.program, it) ?? LiftRule(kind: scheme == 'linear' ? 'linear' : 'double'));
+        await ruleSheet(context, s, k, s.plan?.program?.rules[k] ?? ruleFor(s.plan?.program, it) ?? LiftRule(kind: (scheme == 'default' ? s.settings.method : scheme) == 'linear' ? 'linear' : 'double'));
       case 'save':
         final written = setsCtl.text.trim();
         if (written != setsText(it.specs)) {
@@ -598,7 +600,7 @@ class _DayEditorState extends State<DayEditor> {
         } else {
           await _save(plan.updateItem(di, i, it.copyWith(sets: sets, repLow: lo, repHigh: hi, restSec: rest, style: style)));
         }
-        if (scheme != (s.exScheme[it.exerciseId] ?? 'double')) await s.setScheme(it.exerciseId, scheme);
+        if (scheme != (s.exScheme[it.exerciseId] ?? 'default')) await s.setScheme(it.exerciseId, scheme);
         if (step != s.exStep[it.exerciseId]) await s.setExStep(it.exerciseId, step);
         if (mounted) setState(() {});
       case 'remove':

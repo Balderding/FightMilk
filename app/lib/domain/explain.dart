@@ -3,6 +3,7 @@ import 'exercise.dart';
 import 'library.dart';
 import 'plan.dart';
 import 'program.dart';
+import 'methods.dart';
 import 'progression.dart';
 import 'programs.dart';
 import 'units.dart';
@@ -51,6 +52,12 @@ String restWhy(Exercise e, PlanItem it, {required bool smart, required int planR
 // ---------- the rules, in plain words (F241) ----------
 
 List<(String, String)> rulesText(ProgressRules r, {required int deloadEvery, required bool climb, required Unit u}) => [
+      (
+        'Your way: ${methodById[r.method]?.name ?? 'Steady'}',
+        '${methodById[r.method]?.about ?? ''}${r.scheme.isEmpty ? '' : ' ${r.scheme.length} exercise${r.scheme.length == 1 ? ' has' : 's have'} a way of ${r.scheme.length == 1 ? 'its' : 'their'} own (Plan → tap the exercise).'} '
+            'The rules below are the Steady ones; the other ways change when and how much the weight moves.'
+      ),
+      ('All the ways', [for (final m in methods) '${m.name}: ${m.about}'].join('\n\n')),
       (
         'When the weight goes up',
         'When every set reaches the top of the rep range (say 12 of 8-12), next time adds one weight step${r.speed == 'fast' ? ' (two on the fast setting)' : ''}${r.speed == 'slow' ? ', after doing it in two workouts in a row (the slow setting)' : ''}. '

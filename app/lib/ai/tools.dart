@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../domain/body.dart';
 import '../domain/exercise.dart';
+import '../domain/methods.dart';
 import '../domain/explain.dart';
 import '../domain/gym.dart';
 import '../domain/library.dart';
@@ -76,7 +77,10 @@ DO: exercise favourite|unfavourite|hide|unhide <exercise_id>   favourites come f
 DO: exercise rename <exercise_id> <new name>
 DO: deload on|off                    a lighter week (fewer sets, ~90%), progress does not move
 DO: feeling rough|ok|great          today's check-in (rough = one set fewer, a bit lighter)
-DO: setting progression slow|steady|fast
+DO: setting progression steady|slow|fast|linear|reps_first|small|percent|by_feel|total_reps|russian80|pct_max|waves|top_backoff|pyramid|reverse_pyramid   the default way the weight goes up
+DO: setting pct_of_max 75           the % for pct_max
+DO: setting weight_card on|off      the "Today's weight" card before each exercise
+DO: method <exercise_id> <way>|default   one exercise's own way (same words as setting progression)
 DO: setting drop_after 1|2|3        missed sessions before the weight drops
 DO: setting deload_every 0|4|5|6    weeks (0 = only when asked)
 DO: progression <exercise_id> linear|double   add weight every session, or reps first
@@ -173,6 +177,9 @@ Use only exercise ids from the exercise list. Never invent ids.
 /// Used so the small on-phone model must answer with a tool call.
 bool looksLikeChange(String q) {
   final t = q.toLowerCase().trim();
+  // a question or a request for advice is answered in words (0.9.5: the weekly "suggest one
+  // change" button forced the small model to make up changes)
+  if (t.endsWith('?') || RegExp(r'\b(suggest|look at|sum up|what went well|advice|explain)\b').hasMatch(t)) return false;
   if (RegExp(r'^(how|what|why|when|which|who|is|are|should|can i|do i|does)\b').hasMatch(t) && !t.contains('can you')) return false;
   return RegExp(r'\b(set (me )?up|make|give me|change|swap|replace|add|remove|drop|skip|start|remind|reminders?|turn (on|off)|switch|use|put|move|pick|i only have|i have \d+|is taken|are taken|is broken|shorter|longer|rest|sound|units?|kg|lbs?|minutes)\b')
       .hasMatch(t);
@@ -519,7 +526,8 @@ AppAction _action(String cmd, String block, AppState s, Library lib) {
       final e = lib.find(a(1));
       if (e == null) throw _Bad('unknown exercise "${a(1)}".');
       if (a(2) != 'linear' && a(2) != 'double') throw _Bad('progression is linear or double.');
-      return AppAction('${e.name}: ${a(2) == 'linear' ? 'add weight every session' : 'reps first, then weight'}', (s) => s.setScheme(e.id, a(2)));
+      // the old two words: 'double' means back to the default way (0.9.5 has many ways; see "method")
+      return AppAction('${e.name}: ${a(2) == 'linear' ? 'add weight every session' : 'the default way'}', (s) => s.setScheme(e.id, a(2) == 'linear' ? 'linear' : 'default'));
     case 'pick':
       final pl = s.plan;
       if (pl == null) throw _Bad('there is no plan yet.');
@@ -638,6 +646,12 @@ AppAction _action(String cmd, String block, AppState s, Library lib) {
       return AppAction('Rest-day suggestion put away for today', (s) => s.hideRestHint());
     case 'setting':
       return _setting(a(1), w.length > 2 ? w.sublist(2).join(' ').toLowerCase() : '', s);
+    case 'method':
+      final e = lib.find(a(1)) ?? (throw _Bad('unknown exercise "${a(1)}".'));
+      final v = a(2).toLowerCase();
+      final m = v == 'steady' ? 'double' : v;
+      if (m != 'default' && !methodById.containsKey(m)) throw _Bad('the way is default or ${methods.map((x) => x.id == 'double' ? 'steady' : x.id).join(', ')}.');
+      return AppAction('${e.name}: ${m == 'default' ? 'the default way' : methodById[m]!.name}', (s) => s.setScheme(e.id, m));
     case 'profile':
       return _profile(a(1), a(2), a(3), s, more: w.length > 2 ? w.sublist(2).join(' ').toLowerCase() : '');
   }
@@ -740,8 +754,16 @@ AppAction _setting(String k, String v, AppState s) {
       final b = _onOff(v);
       return AppAction('Warm-up help ${b ? 'on' : 'off'}', (s) => s.saveSettings(s.settings.copyWith(warmups: b)));
     case 'progression':
-      if (!{'slow', 'steady', 'fast'}.contains(v)) throw _Bad('progression is slow, steady or fast.');
-      return AppAction('Progression: $v', (s) => s.saveSettings(s.settings.copyWith(progSpeed: v)));
+      // the old speed words still work; 'steady' is the Steady method
+      final m = v == 'steady' ? 'double' : v;
+      if (!methodById.containsKey(m)) throw _Bad('progression is ${methods.map((x) => x.id == 'double' ? 'steady' : x.id).join(', ')}.');
+      return AppAction('How the weight goes up: ${methodById[m]!.name}', (s) => s.saveSettings(s.settings.copyWith(method: m, progSpeed: m == 'slow' || m == 'fast' ? m : 'steady')));
+    case 'pct_of_max':
+      final n = _int(v.replaceAll('%', ''), 50, 95, 'pct_of_max');
+      return AppAction('Fixed % of my max: $n%', (s) => s.saveSettings(s.settings.copyWith(methodPct: n)));
+    case 'weight_card':
+      final b = _onOff(v);
+      return AppAction("Today's weight card ${b ? 'on' : 'off'}", (s) => s.saveSettings(s.settings.copyWith(askWeight: b)));
     case 'drop_after':
       final n = _int(v, 1, 3, 'drop_after');
       return AppAction('Weight drops after $n missed session${n == 1 ? '' : 's'}', (s) => s.saveSettings(s.settings.copyWith(missesToDrop: n)));

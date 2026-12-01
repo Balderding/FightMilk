@@ -11,6 +11,7 @@ import '../services/crash_log.dart';
 import 'recovery_screen.dart' show showDetails;
 import '../domain/calendar_ics.dart';
 import '../domain/exercise.dart';
+import '../domain/methods.dart';
 import '../domain/plan.dart';
 import '../domain/units.dart';
 import '../net/guarded_client.dart';
@@ -69,14 +70,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final st = s.settings;
     return [
       _Section(Icons.fitness_center, 'Workout', 'Screen, warm-ups, rest, sounds, weight steps',
-          ['keep the screen on', 'warm-up help', 'rest between sets', 'smart rest', 'rest off', 'reward sounds', 'smallest weight steps', 'how was that set', 'effort chips', 'buzz', 'vibrate', 'spoken cues', 'voice', 'speak', 'talk'], _workout),
+          ['keep the screen on', 'warm-up help', 'rest between sets', 'smart rest', 'rest off', 'reward sounds', 'smallest weight steps', 'how was that set', 'effort chips', 'buzz', 'vibrate', 'spoken cues', 'voice', 'speak', 'talk', "today's weight", 'weight card', 'what weight'], _workout),
       _Section(Icons.notifications_none, 'Reminders', st.remindDays.isEmpty ? 'Off' : 'On ${st.remindDays.length} days', ['remind me to train', 'reminder time', 'notifications'], _reminders),
-      _Section(Icons.trending_up, 'Progress', 'How weights go up, deloads, check-in', ['progression speed', 'drop the weight after', 'missed sessions', 'effort taps change the jump', 'deload week', 'how I feel', 'check-in', 'one-rep max formula', 'epley', 'brzycki'], _progress),
+      _Section(Icons.trending_up, 'Progress', 'How weights go up, deloads, check-in', ['progression speed', 'how the weight goes up', 'russian', '80%', 'percent of max', 'waves', 'pyramid', 'top set', 'back-off', 'linear', 'double progression', 'by feel', 'total reps', 'drop the weight after', 'missed sessions', 'effort taps change the jump', 'deload week', 'how I feel', 'check-in', 'one-rep max formula', 'epley', 'brzycki'], _progress),
       _Section(Icons.store_mall_directory_outlined, 'Gyms & equipment', s.activeGym == null ? 'Set up your gym' : 'At ${s.activeGym!.name}', ['your gyms', 'machines', 'bar and plates', 'planet fitness', 'your setup', 'goal', 'days', 'units', 'kg', 'lb', 'sore joints', 'split'], _gyms),
       _Section(Icons.auto_awesome, 'Ask AI', st.aiOn ? 'On: ${aiKindLabel[st.ai.kind]}' : 'Off', ['ai', 'api key', 'on-phone model', 'lfm', 'claude', 'openai', 'gemini', 'own server', 'ask me first', 'auto'], (c) => [_AiCard(s: s)]),
       // F340: the status line is the section's subtitle, so it is seen without opening anything
       _Section(Icons.backup_outlined, 'Backup', s.backupStatus.line(DateTime.now(), hasWorkouts: s.finishedOnPlan > 0 || s.historyVersion > 0), ['backup', 'automatic backup', 'folder', 'password', 'restore', 'keep'], _backup),
-      _Section(Icons.lock_outline, 'Data & privacy', 'Backup, CSV export, hide in recent apps', ['backup', 'export', 'import', 'csv', 'hide in recent apps', 'screenshots', 'delete all data', 'privacy'], _data),
+      _Section(Icons.lock_outline, 'Data & privacy', 'Backup, CSV export, hide in recent apps', ['backup', 'export', 'import', 'csv', 'hide in recent apps', 'screenshots', 'delete all data', 'privacy', 'keyboard', 'gboard', 'voice typing', 'microphone', 'incognito'], _data),
       _Section(Icons.info_outline, 'About & updates', '$appName $appVersion', ['app updates', 'new version', 'exercise icons', 'icon pack', 'about', 'licence'], _about),
     ];
   }
@@ -102,7 +103,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const Text('Settings', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
         const SizedBox(height: 10),
         TextField(
-          enableIMEPersonalizedLearning: false,
+          enableIMEPersonalizedLearning: !keyboardHidden,
           controller: _q,
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
@@ -169,6 +170,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onChanged: (v) => s.saveSettings(st.copyWith(buzz: v)),
         title: const Text('Buzz when a set is saved'),
         subtitle: const Dim('A short buzz on Done, and a longer one when the rest is over, so you know without looking.', size: 12),
+      ),
+      SwitchListTile(
+        key: const Key('askWeightSwitch'),
+        contentPadding: EdgeInsets.zero,
+        value: st.askWeight,
+        onChanged: (v) => s.saveSettings(st.copyWith(askWeight: v)),
+        title: const Text("Show today's weight before each exercise"),
+        subtitle: const Dim('A card with the weight worked out from your last workout, and why. Use it in one tap, or change it.', size: 12),
       ),
       SwitchListTile(
         key: const Key('speakSwitch'),
@@ -298,13 +307,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final st = s.settings;
     return [
       const Dim('How the app moves your weights after each workout. The defaults suit most people.', size: 13),
-      const Q('Speed'),
+      const Q('How the weight goes up'),
       Pills<String>(
-        values: const ['slow', 'steady', 'fast'],
-        label: (v) => {'slow': 'Slow (2 good sessions)', 'steady': 'Steady (1 step)', 'fast': 'Fast (2 steps)'}[v]!,
-        selected: {st.progSpeed},
-        onTap: (v) => s.saveSettings(st.copyWith(progSpeed: v)),
+        key: const Key('methodPills'),
+        values: [for (final m in methods) m.id],
+        label: (v) => methodById[v]!.name,
+        selected: {st.method},
+        onTap: (v) => s.saveSettings(st.copyWith(method: v, progSpeed: v == 'slow' || v == 'fast' ? v : 'steady')),
       ),
+      Dim(methodById[st.method]?.about ?? '', size: 12),
+      const Dim('This is the default for every exercise. Any exercise can use its own: Plan → tap the exercise → How the weight goes up. Programs with their own rules keep them.', size: 12),
+      if (st.method == 'pct_max' || s.exScheme.containsValue('pct_max')) ...[
+        const Q('Fixed % of my max'),
+        Pills<int>(values: const [60, 65, 70, 75, 80, 85, 90], label: (v) => '$v%', selected: {st.methodPct}, onTap: (v) => s.saveSettings(st.copyWith(methodPct: v))),
+      ],
       Align(
         alignment: Alignment.centerLeft,
         child: TextButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RulesScreen(s: s))), icon: const Icon(Icons.menu_book_outlined, size: 18), label: const Text('How the weights move')),
@@ -494,8 +510,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const Text('Your own server', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
             const Dim('The folder\'s WebDAV address, for example https://cloud.example.org/remote.php/dav/files/you/Backups', size: 12),
-            TextField(enableIMEPersonalizedLearning: false, controller: url, keyboardType: TextInputType.url, autocorrect: false, decoration: const InputDecoration(labelText: 'Folder address (https://...)')),
-            TextField(enableIMEPersonalizedLearning: false, controller: user, autocorrect: false, decoration: const InputDecoration(labelText: 'User name')),
+            TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: url, keyboardType: TextInputType.url, autocorrect: false, decoration: const InputDecoration(labelText: 'Folder address (https://...)')),
+            TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: user, autocorrect: false, decoration: const InputDecoration(labelText: 'User name')),
             TextField(enableIMEPersonalizedLearning: false, controller: pw, obscureText: true, autocorrect: false, enableSuggestions: false, decoration: const InputDecoration(labelText: 'Password (an app password is best)')),
             if (err != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(err!, style: const TextStyle(color: C.gold))),
             const SizedBox(height: 10),
@@ -580,6 +596,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onChanged: (v) => s.saveSettings(st.copyWith(hideRecents: v)),
         title: const Text('Hide the app in recent apps'),
         subtitle: const Dim('The app switcher shows a blank card, and screenshots of the app are blocked.', size: 12),
+      ),
+      SwitchListTile(
+        key: const Key('kbHiddenSwitch'),
+        contentPadding: EdgeInsets.zero,
+        value: st.kbHidden,
+        onChanged: (v) => s.saveSettings(st.copyWith(kbHidden: v)),
+        title: const Text('Keep my typing hidden from the keyboard'),
+        subtitle: const Dim('On: the keyboard does not learn what you type here (Gboard goes incognito), and its voice typing is off. '
+            'Off: voice typing works. Voice typing may send your speech to your keyboard\'s company (Google, Samsung); $appName never gets it. Passwords are always hidden.', size: 12),
       ),
       const Q('Privacy, in plain words'),
       const Dim(privacyText),
@@ -905,21 +930,21 @@ class _AiCardState extends State<_AiCard> {
               const Dim('This app sends nothing in this mode.', size: 12),
             ] else ...[
             if (a.kind == AiKind.local) ...[
-              TextField(enableIMEPersonalizedLearning: false, controller: url, decoration: const InputDecoration(labelText: 'Server address', hintText: 'http://192.168.1.20:8081'), onChanged: (_) => setState(() {}), onSubmitted: (_) => _save()),
+              TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: url, decoration: const InputDecoration(labelText: 'Server address', hintText: 'http://192.168.1.20:8081'), onChanged: (_) => setState(() {}), onSubmitted: (_) => _save()),
               const SizedBox(height: 4),
               const Dim('Any OpenAI-compatible server: llama-server, Ollama, LM Studio. Plain http works only on your home network.', size: 12),
               if (httpWarn && !badLocal) const Dim('Note: http is not encrypted. Fine at home, not on public Wi-Fi.', size: 12),
               if (badLocal) const Padding(padding: EdgeInsets.only(top: 6), child: Problem(['A server on the internet must use https.'])),
               const SizedBox(height: 8),
             ],
-            TextField(enableIMEPersonalizedLearning: false, 
+            TextField(enableIMEPersonalizedLearning: !keyboardHidden, 
               controller: key,
               obscureText: true,
               decoration: InputDecoration(labelText: a.kind == AiKind.local ? 'API key (only if your server needs one)' : 'API key', hintText: hasKey ? 'saved ••••••• (type to replace)' : 'paste your key'),
               onSubmitted: (_) => _save(),
             ),
             const SizedBox(height: 8),
-            TextField(enableIMEPersonalizedLearning: false, controller: model, decoration: const InputDecoration(labelText: 'Model'), onSubmitted: (_) => _save()),
+            TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: model, decoration: const InputDecoration(labelText: 'Model'), onSubmitted: (_) => _save()),
             const SizedBox(height: 4),
             Dim(a.kind == AiKind.local ? 'The model name your server uses.' : 'Change it to any model your account has.', size: 12),
             SwitchListTile(
