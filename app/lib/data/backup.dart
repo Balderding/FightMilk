@@ -198,6 +198,9 @@ Future<void> importBackup(Repo r, String text, {required bool replace, String? p
     if (password == null) throw BackupNeedsPassword();
     text = await unlockBackup(text, password);
   }
+  if (text.trimLeft().startsWith('{"fightmilk_raw_rescue"')) {
+    throw BackupError('This is a rescue copy of a broken data file, not a backup. It cannot be restored here: keep it safe, a later version or a helper can read it.');
+  }
   final t = text;
   final res = t.length > 256 * 1024 ? await Isolate.run(() => _readChecked(t)) : await _readChecked(t);
   if (res is String) throw BackupError(res);

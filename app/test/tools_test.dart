@@ -114,6 +114,77 @@ DO: change ${s.today!.items.first.exerciseId} sets=99 today
     await s.repo.close();
   });
 
+  test('#7: "always" edits reach a lift on another plan day; today-only still refuses', () async {
+    final s = await app();
+    final ti = s.todayIndex;
+    final todayIds = s.today!.items.map((i) => i.exerciseId).toSet();
+    // a lift on another day and not in today's workout
+    final di = [for (var k = 0; k < s.plan!.days.length; k++) k].firstWhere((k) => k != ti && s.plan!.days[k].items.any((i) => !todayIds.contains(i.exerciseId)));
+    final other = s.plan!.days[di].items.firstWhere((i) => !todayIds.contains(i.exerciseId)).exerciseId;
+    final todayBefore = s.today!.toJson();
+    PlanItem onDay(String id) => s.plan!.days[di].items.firstWhere((i) => i.exerciseId == id);
+
+    // today-only: still refused, and nothing runs
+    var r = parseToolReply('DO: change $other sets=5 today\nDO: remove $other today\nDO: style $other drop today', s);
+    expect(r.actions, isEmpty);
+    expect(r.errors.length, 3);
+    for (final e in r.errors) {
+      expect(e, contains("is not in today's workout"));
+    }
+
+    // always: change and style go to the plan day, today stays as it was
+    r = parseToolReply('DO: change $other sets=5 reps=6-8 rest=150 always\nDO: style $other amrap always', s);
+    expect(r.errors, isEmpty);
+    expect(r.actions.first.says, contains('in the plan: ${s.plan!.days[di].name}'));
+    await s.runActions('always', r.actions);
+    expect([onDay(other).sets, onDay(other).repLow, onDay(other).repHigh, onDay(other).restSec, onDay(other).style], [5, 6, 8, 150, 'amrap']);
+    expect(s.today!.toJson(), todayBefore);
+
+    // always swap: the plan day gets the new lift in the same place
+    final pos = s.plan!.days[di].items.indexWhere((i) => i.exerciseId == other);
+    final ex = lib.find(other)!;
+    final to = lib.all.firstWhere((x) => x.id != other && x.primary.first == ex.primary.first && !s.plan!.days.any((d) => d.items.any((i) => i.exerciseId == x.id)) && x.equipment == Equipment.dumbbell).id;
+    r = parseToolReply('DO: swap $other -> $to always', s);
+    expect(r.errors, isEmpty);
+    await s.runActions('swap', r.actions);
+    expect(s.plan!.days[di].items[pos].exerciseId, to);
+    expect(s.plan!.days[di].items[pos].sets, 5, reason: 'the swap keeps the planned sets');
+    expect(s.today!.toJson(), todayBefore);
+
+    // always remove: gone from every plan day, today untouched
+    r = parseToolReply('DO: remove $to always', s);
+    expect(r.errors, isEmpty);
+    await s.runActions('remove', r.actions);
+    expect(s.plan!.days.any((d) => d.items.any((i) => i.exerciseId == to)), isFalse);
+    expect(s.today!.toJson(), todayBefore);
+
+    // a lift on no plan day is refused, even with always
+    r = parseToolReply('DO: change $to sets=4 always\nDO: remove $to always', s);
+    expect(r.actions, isEmpty);
+    expect(r.errors.length, 2);
+    expect(r.errors.every((e) => e.contains("not in today's workout or in your plan")), isTrue, reason: r.errors.join(' | '));
+    await s.repo.close();
+  });
+
+  test('#7: an "always" plan edit keeps a today-only change', () async {
+    final s = await app();
+    final ti = s.todayIndex;
+    final todayIds = s.today!.items.map((i) => i.exerciseId).toSet();
+    final di = [for (var k = 0; k < s.plan!.days.length; k++) k].firstWhere((k) => k != ti && s.plan!.days[k].items.any((i) => !todayIds.contains(i.exerciseId)));
+    final other = s.plan!.days[di].items.firstWhere((i) => !todayIds.contains(i.exerciseId)).exerciseId;
+    // a today-only change first
+    var r = parseToolReply('DO: change ${s.today!.items.first.exerciseId} sets=2 today', s);
+    await s.runActions('today', r.actions);
+    final todayBefore = s.today!.toJson();
+    r = parseToolReply('DO: change $other rest=200 always', s);
+    expect(r.errors, isEmpty);
+    await s.runActions('always', r.actions);
+    expect(s.plan!.days[di].items.firstWhere((i) => i.exerciseId == other).restSec, 200);
+    expect(s.today!.toJson(), todayBefore);
+    expect(s.today!.items.first.sets, 2);
+    await s.repo.close();
+  });
+
   test('newer settings, notes, steps and fill have AI tools too', () async {
     final s = await app();
     final first = s.today!.items.first.exerciseId;

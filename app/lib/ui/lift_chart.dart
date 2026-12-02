@@ -629,7 +629,7 @@ class DashboardCard extends StatelessWidget {
         case 'week_sets':
           out[t] = '${week.where((x) => x.counts).length}';
         case 'streak':
-          out[t] = '${weekStreak(await s.workouts(), now, perWeek: s.perWeekGoal)}';
+          out[t] = '${weekStreak(await s.workoutDates(), now, perWeek: s.perWeekGoal)}';
         case 'records_month':
           final from = windowStart('month', now);
           final days = <String>{}; // days with any new record, however many lifts and kinds

@@ -28,6 +28,7 @@ void main() {
     expect(e, isEmpty);
     expect(platesText(const []), 'just the bar');
     expect(platesText(const [45, 25, 2.5]), '45 + 25 + 2.5');
+    expect(platesText(const [25, 1.25, 0.5]), '25 + 1.25 + 0.5', reason: 'a 1.25 plate is not "1.3"');
   });
 
   test('which lifts take plates', () {

@@ -36,6 +36,10 @@ final methodById = {for (final m in methods) m.id: m};
 String methodFor(String exerciseId) => progressRules.scheme[exerciseId] ?? progressRules.method;
 
 const _tmMethods = {'russian80', 'pct_max', 'waves'};
+
+/// The method reads [methodTarget]'s `best` (the history's best max): only the max methods do,
+/// so for the others a lift's whole history need not be read for it (item #6).
+bool methodReadsBest(String m) => _tmMethods.contains(m);
 const _waves = [(0.70, 8, 'light'), (0.80, 5, 'medium'), (0.875, 3, 'heavy')];
 
 /// True when the method sets its own sets and reps for the day (the workout is laid out by it).

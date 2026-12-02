@@ -1,0 +1,4 @@
+# Tags the tests use. "perf": test/perf_history_test.dart, the speed check with five years of
+# history. Run alone with --tags perf; leave out with --exclude-tags perf.
+tags:
+  perf:

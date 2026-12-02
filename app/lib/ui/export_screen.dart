@@ -179,7 +179,7 @@ Future<bool?> askBodyData(BuildContext context, {bool forYou = false}) => showMo
     );
 
 /// Lock a backup with a password? '' = no password, null = backed out (batch 22, F338).
-Future<String?> askLock(BuildContext context) async {
+Future<String?> askLock(BuildContext context, {bool required = false}) async {
   final a = TextEditingController(), b = TextEditingController();
   String? err;
   return showModalBottomSheet<String>(
@@ -190,7 +190,7 @@ Future<String?> askLock(BuildContext context) async {
       builder: (c, set) => Padding(
         padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(c).viewInsets.bottom),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('Lock the backup with a password?', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+          Text(required ? 'Lock it with a password' : 'Lock the backup with a password?', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
           const Dim('Then only someone with the password can read it. Keep the password safe: without it the backup cannot be opened, not even by the app.', size: 12),
           TextField(key: const Key('pw1'), enableIMEPersonalizedLearning: false, controller: a, obscureText: true, autocorrect: false, enableSuggestions: false, decoration: const InputDecoration(labelText: 'Password (8 or more characters)'), onChanged: (_) => set(() => err = null)),
@@ -210,7 +210,8 @@ Future<String?> askLock(BuildContext context) async {
             child: const Text('Lock it'),
           ),
           const SizedBox(height: 6),
-          OutlinedButton(key: const Key('lockNo'), onPressed: () => Navigator.pop(c, ''), child: const Text('No password')),
+          // a raw rescue is always locked: no way round the password
+          OutlinedButton(key: const Key('lockNo'), onPressed: () => Navigator.pop(c, required ? null : ''), child: Text(required ? 'Cancel' : 'No password')),
         ]),
       ),
     ),

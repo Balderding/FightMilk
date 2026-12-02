@@ -270,6 +270,26 @@ class Repo {
     return [for (final x in r) Session.fromRow(x)];
   }
 
+  /// Finished workouts as (id, started, finished), oldest first, without the day's JSON: cheap
+  /// with years of history (item #6). [since]: only those started then or later.
+  Future<List<(String, DateTime, DateTime)>> workoutTimes({DateTime? since}) async {
+    final r = await db.query('session',
+        columns: ['id', 'started', 'finished'],
+        where: since == null ? 'finished IS NOT NULL' : 'finished IS NOT NULL AND started >= ?',
+        whereArgs: since == null ? null : [since.millisecondsSinceEpoch],
+        orderBy: 'started');
+    return [
+      for (final x in r) (x['id'] as String, DateTime.fromMillisecondsSinceEpoch(x['started'] as int), DateTime.fromMillisecondsSinceEpoch(x['finished'] as int))
+    ];
+  }
+
+  /// How many of the newest [within] finished workouts were done on plan [planId]: the same
+  /// count as `history(limit: within)` filtered by plan, without reading the days (item #6).
+  Future<int> finishedOn(String planId, {int within = 500}) async =>
+      Sqflite.firstIntValue(await db.rawQuery(
+          'SELECT COUNT(*) FROM (SELECT plan_id FROM session WHERE finished IS NOT NULL ORDER BY started DESC LIMIT ?) WHERE plan_id = ?', [within, planId])) ??
+      0;
+
   Future<void> deleteSession(String id) => discardSession(id);
 
   // ---- sets ----
@@ -356,6 +376,39 @@ class Repo {
         'SELECT s.* FROM set_log s JOIN session w ON w.id = s.session_id WHERE s.at >= ? AND w.finished IS NOT NULL ORDER BY s.at',
         [since.millisecondsSinceEpoch]);
     return [for (final x in r) SetLog.fromJson(x)];
+  }
+
+  /// The sets of the finished workouts started on or after [from], oldest first (item #6: a
+  /// week report reads its own weeks, not all history).
+  Future<List<SetLog>> setsOfWorkoutsSince(DateTime from) async {
+    final r = await db.rawQuery(
+        // the workouts first, then their sets by the set_by_session index (no scan of all sets)
+        'SELECT s.* FROM set_log s WHERE s.session_id IN (SELECT id FROM session WHERE started >= ? AND finished IS NOT NULL) ORDER BY s.at',
+        [from.millisecondsSinceEpoch]);
+    return [for (final x in r) SetLog.fromJson(x)];
+  }
+
+  // The counted sets in SQL: as [SetLog.counts], not a warm-up or drop set (an unknown type reads
+  // as a work set, so it counts too).
+  static const _counts = "s.type NOT IN ('warmup', 'drop')";
+
+  /// Weight x reps of every counted finished set since [since], in kg, summed by SQLite (item #6;
+  /// its sum may differ from a Dart fold in the last bits).
+  Future<double> liftedKgSince(DateTime since) async {
+    final r = await db.rawQuery(
+        'SELECT TOTAL(s.kg * s.reps) v FROM set_log s JOIN session w ON w.id = s.session_id WHERE s.at >= ? AND w.finished IS NOT NULL AND $_counts',
+        [since.millisecondsSinceEpoch]);
+    return (r.first['v'] as num? ?? 0).toDouble();
+  }
+
+  /// The best counted weight with reps of each of [ids] since [since] (finished sets; 0 = none).
+  Future<Map<String, double>> topKgSince(List<String> ids, DateTime since) async {
+    final r = await db.rawQuery(
+        'SELECT s.exercise_id e, MAX(s.kg) v FROM set_log s JOIN session w ON w.id = s.session_id '
+        'WHERE s.exercise_id IN (${List.filled(ids.length, '?').join(', ')}) AND s.at >= ? AND w.finished IS NOT NULL AND s.reps > 0 AND $_counts GROUP BY s.exercise_id',
+        [...ids, since.millisecondsSinceEpoch]);
+    final got = {for (final x in r) x['e'] as String: (x['v'] as num? ?? 0).toDouble()};
+    return {for (final id in ids) id: (got[id] ?? 0) > 0 ? got[id]! : 0.0};
   }
 
   /// Exercise ids that have any finished sets.

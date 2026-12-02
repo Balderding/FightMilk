@@ -370,6 +370,7 @@ AppAction _action(String cmd, String block, AppState s, Library lib) {
       final to = _ex(lib, right.first, s);
       final always = _always(right.length > 1 ? right[1].toLowerCase() : '');
       final i = today?.items.indexWhere((x) => x.exerciseId == from.id) ?? -1;
+      if (i < 0 && always) return _inPlan(s, from, 'Swap ${from.name} → ${to.name}', (l) => [for (final x in l) x.exerciseId == from.id ? x.copyWith(exerciseId: to.id) : x]);
       if (i < 0) throw _Bad("${from.name} is not in today's workout.");
       return AppAction('Swap ${from.name} → ${to.name}${always ? ' (also in the plan)' : ' (today)'}', (s) async {
         final j = s.today!.items.indexWhere((x) => x.exerciseId == from.id);
@@ -390,13 +391,16 @@ AppAction _action(String cmd, String block, AppState s, Library lib) {
       final e = lib.find(a(1));
       if (e == null) throw _Bad('unknown exercise "${a(1)}".');
       final always = _always(a(2));
+      if (always && (today == null || !today.items.any((x) => x.exerciseId == e.id))) {
+        return _inPlan(s, e, 'Remove ${e.name}', (l) => l..removeWhere((x) => x.exerciseId == e.id), removing: true);
+      }
       if (today == null || !today.items.any((x) => x.exerciseId == e.id)) throw _Bad("${e.name} is not in today's workout.");
       if (today.items.length < 2) throw _Bad('a workout needs at least one exercise.');
       return AppAction('Remove ${e.name}${always ? ' (also from the plan)' : ' (today)'}', (s) => _editToday(s, always, (l) => l..removeWhere((x) => x.exerciseId == e.id), (l) => l..removeWhere((x) => x.exerciseId == e.id)));
     case 'change':
       final e = lib.find(a(1));
       if (e == null) throw _Bad('unknown exercise "${a(1)}".');
-      if (today == null || !today.items.any((x) => x.exerciseId == e.id)) throw _Bad("${e.name} is not in today's workout.");
+      final inToday = today != null && today.items.any((x) => x.exerciseId == e.id);
       int? sets, rest, lo, hi;
       var always = false;
       for (final kv in w.skip(2)) {
@@ -416,6 +420,8 @@ AppAction _action(String cmd, String block, AppState s, Library lib) {
       if (sets == null && rest == null && lo == null) throw _Bad('say what to change: sets=, reps= or rest=.');
       PlanItem ch(PlanItem x) => x.exerciseId != e.id ? x : PlanItem(exerciseId: x.exerciseId, sets: sets ?? x.sets, repLow: lo ?? x.repLow, repHigh: hi ?? x.repHigh, restSec: rest ?? x.restSec);
       final bits = [if (sets != null) '$sets sets', if (lo != null) '$lo-$hi reps', if (rest != null) '${rest}s rest'].join(', ');
+      if (!inToday && always) return _inPlan(s, e, '${e.name}: $bits', (l) => l.map(ch).toList());
+      if (!inToday) throw _Bad("${e.name} is not in today's workout.");
       return AppAction('${e.name}: $bits${always ? ' (also in the plan)' : ' (today)'}', (s) => _editToday(s, always, (l) => l.map(ch).toList(), (l) => l.map(ch).toList()));
     case 'style':
       final e = lib.find(a(1));
@@ -423,8 +429,11 @@ AppAction _action(String cmd, String block, AppState s, Library lib) {
       final st = a(2) == 'normal' ? '' : a(2);
       if (!lastSetStyles.containsKey(st)) throw _Bad('style is drop, amrap, failure, restpause or normal.');
       final always = _always(a(3));
-      if (today == null || !today.items.any((x) => x.exerciseId == e.id)) throw _Bad("${e.name} is not in today's workout.");
       PlanItem ch(PlanItem x) => x.exerciseId == e.id ? x.copyWith(style: st) : x;
+      if (always && (today == null || !today.items.any((x) => x.exerciseId == e.id))) {
+        return _inPlan(s, e, '${e.name}: last set ${lastSetStyles[st]!.toLowerCase()}', (l) => l.map(ch).toList());
+      }
+      if (today == null || !today.items.any((x) => x.exerciseId == e.id)) throw _Bad("${e.name} is not in today's workout.");
       return AppAction('${e.name}: last set ${lastSetStyles[st]!.toLowerCase()}${always ? ' (also in the plan)' : ' (today)'}', (s) => _editToday(s, always, (l) => l.map(ch).toList(), (l) => l.map(ch).toList()));
     case 'body':
       final n = double.tryParse(a(1).replaceAll(',', '.'));
@@ -659,6 +668,26 @@ AppAction _action(String cmd, String block, AppState s, Library lib) {
 }
 
 /// Today's list (and with [always] the plan's day for today) changed by [f].
+/// #7 (MCP 12-02): an "always" swap, remove, change or style for a lift that is not in
+/// today's workout goes to every plan day that has it. Today's workout is left as it is.
+/// A lift on no plan day is still refused.
+AppAction _inPlan(AppState s, Exercise e, String label, List<PlanItem> Function(List<PlanItem>) fPlan, {bool removing = false}) {
+  final p = s.plan;
+  bool has(PlanDay d) => d.items.any((x) => x.exerciseId == e.id);
+  final days = p == null ? const <PlanDay>[] : p.days.where(has).toList();
+  if (days.isEmpty) throw _Bad("${e.name} is not in today's workout or in your plan.");
+  if (removing && days.any((d) => d.items.length < 2)) throw _Bad('a plan day needs at least one exercise.');
+  return AppAction('$label (in the plan: ${days.map((d) => d.name).join(', ')})', (s) async {
+    final pl = s.plan;
+    if (pl == null) return;
+    // an open workout or a today-only change keeps today exactly as it was
+    final keep = s.session != null || s.override != null ? s.today : null;
+    final nd = [for (final d in pl.days) has(d) ? d.copyWith(items: fPlan([...d.items])) : d];
+    await s.savePlanEdits(pl.copyWith(days: nd, userEdited: true));
+    if (keep != null) await s.setToday(keep);
+  });
+}
+
 Future<void> _editToday(AppState s, bool always, List<PlanItem> Function(List<PlanItem>) f, List<PlanItem> Function(List<PlanItem>) fPlan) async {
   final d = s.today!;
   final nd = d.copyWith(items: f([...d.items]));

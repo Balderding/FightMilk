@@ -51,6 +51,43 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
     }
   }
 
+  /// The broken file itself, after a plain warning, always locked (raw-file rescue).
+  Future<void> _saveRaw() async {
+    final go = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: C.card,
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text('Save the raw files?', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            const Text(rawRescueWarning, key: Key('rawWarning')),
+            const SizedBox(height: 4),
+            const Dim('It is always locked with a password. It cannot be restored in this app as it is; keep it for a later version or a helper.', size: 12),
+            const SizedBox(height: 10),
+            FilledButton(key: const Key('rawGo'), onPressed: () => Navigator.pop(c, true), child: const Text('Go on')),
+            OutlinedButton(key: const Key('rawCancel'), onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          ]),
+        ),
+      ),
+    );
+    if (go != true || !mounted) return;
+    final pw = await askLock(context, required: true);
+    if (pw == null || pw.isEmpty || !mounted) return;
+    try {
+      final text = await busyWhile(context, 'Locking the raw files…', () => lockedRawRescue(f.path, pw));
+      final d = DateTime.now();
+      final name = 'fightmilk-raw-rescue-${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}.locked.json';
+      final uri = await FilePicker.saveFile(fileName: name, bytes: Uint8List.fromList(utf8.encode(text)), mimeType: 'application/json', dialogTitle: 'Save the raw files');
+      if (mounted) toast(context, uri == null ? 'Not saved.' : 'Saved, locked. Keep the password with it.');
+    } on StartFailure catch (e) {
+      if (mounted) setState(() => copyProblem = 'The raw files could not be read either: ${e.reason}');
+    } catch (_) {
+      if (mounted) toast(context, 'The raw files could not be saved.');
+    }
+  }
+
   Future<void> _details() async {
     final head = 'FightMilk could not start.\nWhere: ${f.path}\nWhy: ${f.reason}\n\n';
     final text = await (CrashLog.current?.text(header: head) ?? Future.value(head));
@@ -72,8 +109,13 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
               FilledButton.icon(icon: const Icon(Icons.save_alt), label: const Text('Save a copy of my data'), onPressed: _saveCopy),
               const SizedBox(height: 4),
               const Dim('A normal backup file, made from a copy: your progress photos are never in it, and body data only if you say so.', size: 12),
-            ] else
+            ] else ...[
               Problem([copyProblem!]),
+              const SizedBox(height: 8),
+              FilledButton.icon(key: const Key('rawRescue'), icon: const Icon(Icons.lock_outline), label: const Text('Save the raw files (locked)'), onPressed: _saveRaw),
+              const SizedBox(height: 4),
+              const Dim('The last way to keep your logs: the broken file itself, locked with a password.', size: 12),
+            ],
             const SizedBox(height: 10),
             OutlinedButton.icon(icon: const Icon(Icons.refresh), label: const Text('Try again'), onPressed: widget.onRetry),
             const SizedBox(height: 6),
@@ -115,3 +157,6 @@ Future<void> showDetails(BuildContext context, String text) => showModalBottomSh
 
 /// The crash log file in the app's private folder.
 Future<File> crashLogFile() async => File('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}crash_log.json');
+
+/// The warning before a raw rescue (PLAN-next, F431).
+const rawRescueWarning = 'This rescue copy of a broken file may hold your photo list (no pictures) and your weigh-ins.';

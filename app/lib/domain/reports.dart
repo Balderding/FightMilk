@@ -261,7 +261,10 @@ Set<DateTime> daysMatching(List<SetLog> sets, String exerciseId, {double kg = 0,
 int weekStreak(List<Workout> ws, DateTime now, {required int perWeek}) {
   final need = perWeek.clamp(1, 7);
   // training days, like the ring: two workouts on one day are one day (review 3, P2-8)
-  int inWeek(DateTime wk) => {for (final x in ws) if (!x.start.isBefore(wk) && x.start.isBefore(addDays(wk, 7))) dayOf(x.start)}.length;
+  int inWeek(DateTime wk) {
+    final end = addDays(wk, 7); // once a week, not once a workout (item #6: years of history)
+    return {for (final x in ws) if (!x.start.isBefore(wk) && x.start.isBefore(end)) dayOf(x.start)}.length;
+  }
   var wk = weekOf(now);
   var n = 0;
   if (inWeek(wk) >= need) n++;
@@ -275,9 +278,12 @@ int weekStreak(List<Workout> ws, DateTime now, {required int perWeek}) {
 
 int longestWeekStreak(List<Workout> ws, {required int perWeek}) {
   if (ws.isEmpty) return 0;
+  // the local dates as UTC days: the same days and weeks as [dayOf] / [weekOf], without a time
+  // zone look-up per workout (item #6: years of history); a week after the last is 7 days on
   final weeks = <DateTime, int>{};
-  for (final d in {for (final x in ws) dayOf(x.start)}) {
-    weeks[weekOf(d)] = (weeks[weekOf(d)] ?? 0) + 1;
+  for (final d in {for (final x in ws) DateTime.utc(x.start.year, x.start.month, x.start.day)}) {
+    final wk = d.subtract(Duration(days: d.weekday - 1));
+    weeks[wk] = (weeks[wk] ?? 0) + 1;
   }
   final l = weeks.keys.toList()..sort();
   var best = 0, run = 0;
@@ -403,29 +409,51 @@ class Award {
 
 /// The badges earned so far (F297). Quiet: they show in Reports and play the badge sound once.
 List<Award> badgesEarned(List<Workout> ws, List<SetLog> sets, Library lib, {int perWeek = 3}) {
+  final byEx = <String, List<SetLog>>{};
+  for (final x in sets) {
+    (byEx[x.exerciseId] ??= []).add(x);
+  }
+  return badgesFrom(ws,
+      liftedKg: sets.where((x) => x.counts).fold<double>(0, (a, x) => a + x.kg * x.reps),
+      record: anyRecord(byEx, lib),
+      tops: {for (final id in plateLifts) id: (byEx[id] ?? const []).where((x) => x.counts && x.reps > 0).fold<double>(0, (a, x) => x.kg > a ? x.kg : a)},
+      perWeek: perWeek);
+}
+
+/// The lifts of the plate clubs (badges).
+const plateLifts = ['bench_press', 'back_squat', 'deadlift'];
+
+/// The weights where a tonne badge starts, in kg (1, 10, 100, 1000 tonnes).
+const tonneBadgeKg = [1000.0, 10000.0, 100000.0, 1000000.0];
+
+/// Any lift ever beat its own earlier best (the "First record" badge); sets by exercise id.
+bool anyRecord(Map<String, List<SetLog>> byEx, Library lib) {
+  for (final e in byEx.entries) {
+    final ex = lib.byId(e.key);
+    if (ex != null && recordHistory(e.value, ex).any((r) => r.before != null)) return true;
+  }
+  return false;
+}
+
+/// The badges from what they are worked out of (item #6: the app reads these with cheap queries,
+/// Reports from all sets through [badgesEarned]): the workouts (only their starts are read), kg
+/// lifted in all (counted sets, weight x reps), a record ever, and the best counted weight with
+/// reps of each [plateLifts] lift (0 = none).
+List<Award> badgesFrom(List<Workout> ws, {required double liftedKg, required bool record, required Map<String, double> tops, int perWeek = 3}) {
   final out = <Award>[];
   final n = ws.length;
   if (n >= 1) out.add(const Award('first', 'First workout', 'You started.'));
   for (final k in const [10, 50, 100, 250, 500]) {
     if (n >= k) out.add(Award('w$k', '$k workouts', '$k workouts done.'));
   }
-  final tonnes = sets.where((x) => x.counts).fold<double>(0, (a, x) => a + x.kg * x.reps) / 1000;
+  final tonnes = liftedKg / 1000;
   for (final k in const [1, 10, 100, 1000]) {
     if (tonnes >= k) out.add(Award('t$k', '$k tonne${k == 1 ? '' : 's'}', '$k ${k == 1 ? 'tonne' : 'tonnes'} lifted in all.'));
   }
-  final byEx = <String, List<SetLog>>{};
-  for (final x in sets) {
-    (byEx[x.exerciseId] ??= []).add(x);
-  }
-  var pr = false;
-  for (final e in byEx.entries) {
-    final ex = lib.byId(e.key);
-    if (ex != null && recordHistory(e.value, ex).any((r) => r.before != null)) pr = true;
-  }
-  if (pr) out.add(const Award('pr', 'First record', 'You beat your own best.'));
+  if (record) out.add(const Award('pr', 'First record', 'You beat your own best.'));
   // plate clubs: 1, 2, 3 plates a side (20 kg bar + 20 kg plates = 60 / 100 / 140 kg)
   for (final (id, name) in const [('bench_press', 'Bench'), ('back_squat', 'Squat'), ('deadlift', 'Deadlift')]) {
-    final top = (byEx[id] ?? const []).where((x) => x.counts && x.reps > 0).fold<double>(0, (a, x) => x.kg > a ? x.kg : a);
+    final top = tops[id] ?? 0;
     for (final (p, kg) in const [(1, 60.0), (2, 100.0), (3, 140.0), (4, 180.0)]) {
       if (top >= kg - 0.01) out.add(Award('${id}_$p', '$p-plate ${name.toLowerCase()}', '$name with $p plate${p == 1 ? '' : 's'} a side.'));
     }

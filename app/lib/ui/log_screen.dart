@@ -93,11 +93,14 @@ class _LogScreenState extends State<LogScreen> {
   }
 
   /// Plates per side for the weight on screen (null = not a plate-loaded lift).
-  (List<double>, double)? get _plates {
+  (List<double>, double)? get _plates => _platesAt(kg);
+
+  /// Plates per side for [w] (null = not a plate-loaded lift); the weight card uses it too (#10).
+  (List<double>, double)? _platesAt(double w) {
     final ps = s.plateSetup;
     final bar = barFor(e, barKg: ps.bar, smithKg: ps.smith);
-    if (bar == null || kg <= 0) return null;
-    return platesFor(kg, bar, ps.plates, s.unit);
+    if (bar == null || w <= 0) return null;
+    return platesFor(w, bar, ps.plates, s.unit);
   }
 
   /// Sets that count toward the plan (not warm-ups or drop sets).
@@ -231,6 +234,9 @@ class _LogScreenState extends State<LogScreen> {
         ? 'Sets: ${ps.map((x) => x == null ? '?' : fmtWeight(x, s.unit)).join(', ')} ${unitLabel(s.unit)}'
         : '${item.sets} × ${t.reps}${e.timed ? ' s' : ''}';
     final why = t.why ?? t.reason;
+    // #10: the plates for the first set, so one look before lifting is enough
+    final first = ps != null && ps.isNotEmpty && ps.first != null ? ps.first! : t.kg!;
+    final pl = _platesAt(first);
     return Container(
       key: const Key('weightCard'),
       margin: const EdgeInsets.only(bottom: 8),
@@ -240,6 +246,21 @@ class _LogScreenState extends State<LogScreen> {
         const Text("Today's weight", style: TextStyle(fontSize: 13, color: C.dim)),
         Text(w, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: C.gold)),
         Text(sets, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+        if (pl != null)
+          Padding(
+            key: const Key('weightCardPlates'),
+            padding: const EdgeInsets.only(top: 4),
+            child: Row(children: [
+              const Icon(Icons.album_outlined, size: 18, color: C.teal),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Per side: ${platesText(pl.$1)}${(pl.$2 - first).abs() > 0.05 ? '  (closest you can load: ${fmtWeight(pl.$2, s.unit)})' : ''}',
+                  style: const TextStyle(fontSize: 14, color: C.teal),
+                ),
+              ),
+            ]),
+          ),
         if (last.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Dim(_lastText(), size: 13)),
         if (why != null) Padding(padding: const EdgeInsets.only(top: 2), child: Dim(why, size: 13)),
         const SizedBox(height: 8),
@@ -1259,7 +1280,8 @@ class _LogScreenState extends State<LogScreen> {
             ),
           ],
         ),
-        bottomNavigationBar: _bottomBar(),
+        // its own layer: the bar repaints alone, and its golden is just the bar (#9)
+        bottomNavigationBar: RepaintBoundary(key: const Key('bottomBar'), child: _bottomBar()),
         body: SafeArea(
           child: ListView(padding: const EdgeInsets.fromLTRB(14, 0, 14, 16), children: [
             SizedBox(

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -82,4 +83,42 @@ Future<String> recoveryBackup(String dbPath, Directory appSupport, {required boo
   } finally {
     cleanRecoveryLeftovers(appSupport);
   }
+}
+
+// ---- raw-file rescue (the owner's yes, MCP for the user 12-02) ----
+// When even a copy will not open, the last way to keep months of logs is the broken file itself.
+// Only on a tap, after a plain warning, and ALWAYS locked with a password: the raw file may hold
+// the photo list (no pictures) and weigh-ins. API keys and server passwords live in Android's
+// secure storage, not in this file. The original is only read, never written.
+
+/// The first key of a raw rescue file (so the restore can say plainly what it is).
+const rawRescueTag = 'fightmilk_raw_rescue';
+
+/// The broken data file and its -wal, -shm and -journal files as one JSON text, names without
+/// any folder. Throws [StartFailure] when there is nothing to read.
+Future<String> rawRescue(String dbPath, {DateTime? now}) async {
+  final files = <String, String>{};
+  try {
+    for (final ext in ['', '-wal', '-shm', '-journal']) {
+      final f = File('$dbPath$ext');
+      if (f.existsSync()) files['workout.db$ext'] = base64.encode(f.readAsBytesSync());
+    }
+  } catch (e) {
+    throw StartFailure(dbPath, e);
+  }
+  if (files.isEmpty) throw StartFailure(dbPath, const FileSystemException('no data file'));
+  return jsonEncode({rawRescueTag: 1, 'made': (now ?? DateTime.now()).toUtc().toIso8601String(), 'files': files});
+}
+
+/// [rawRescue], locked: there is no way to save it without a password.
+Future<String> lockedRawRescue(String dbPath, String password) async {
+  if (password.length < 8 || !RegExp(r'\S').hasMatch(password)) throw ArgumentError('a raw rescue is always locked with a password of 8 or more characters');
+  return lockBackup(await rawRescue(dbPath), password);
+}
+
+/// The files inside an (unlocked) raw rescue, by name.
+Map<String, List<int>> rawRescueFiles(String text) {
+  final j = jsonDecode(text) as Map<String, dynamic>;
+  if (j[rawRescueTag] != 1) throw const FormatException('not a raw rescue');
+  return {for (final e in (j['files'] as Map<String, dynamic>).entries) e.key: base64.decode(e.value as String)};
 }

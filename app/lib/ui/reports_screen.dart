@@ -45,7 +45,7 @@ class WeekStripCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CachedFuture<List<Workout>>(
         cacheKey: s.historyVersion,
-        load: s.workouts,
+        load: s.workoutDates, // the strip and streak read only the starts (item #6)
         builder: (c, snap) {
           final ws = snap.data;
           // nothing to show before the first workout (and the first screen stays short)

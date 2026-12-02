@@ -673,7 +673,7 @@ class AppState extends ChangeNotifier {
       session = await repo.session(session!.id);
     }
     lastDay = plan == null ? null : await repo.lastDayIndex(plan!.id);
-    finishedOnPlan = plan == null ? 0 : (await repo.history()).where((h) => h.planId == plan!.id).length;
+    finishedOnPlan = plan == null ? 0 : await repo.finishedOn(plan!.id); // of the newest 500, as before
     pickedDay = null;
     final pk = await repo.kvGet('picked');
     if (pk != null && plan != null) {
@@ -1140,7 +1140,8 @@ class AppState extends ChangeNotifier {
         if (g != null) return Target(g, it.repLow, false, why: 'A first guess from your body weight: change it if it feels wrong');
       }
       if (lastMax != null && !e.bodyweight && ruleFor(plan?.program, it) == null) {
-        final mt = methodTarget(methodFor(e.id), null, e, it.sets, it.repLow, it.repHigh, await _bestMax(e.id), 1, unit);
+        final m = methodFor(e.id);
+        final mt = methodTarget(m, null, e, it.sets, it.repLow, it.repHigh, methodReadsBest(m) ? await _bestMax(e.id) : 0, 1, unit);
         if (mt?.kg != null) return Target(mt!.kg, mt.reps ?? it.repLow, false, why: mt.line, perSet: mt.perSet, tm: mt.tm);
       }
       return Target(lastMax == null ? null : (e.bodyweight ? lastMax : roundToStep(lastMax, e.step, unit)), it.repLow, false);
@@ -1148,7 +1149,9 @@ class AppState extends ChangeNotifier {
     final (f, why) = await _lighter(e, st);
     var kg = e.bodyweight ? st.workKg : roundToStep(st.workKg * f, e.step, unit);
     var reps = e.bodyweight ? (st.workReps ?? it.repLow).clamp(it.repLow, it.repHigh) : it.repLow;
-    final mt = ruleFor(plan?.program, it) != null ? null : methodTarget(methodFor(e.id), st, e, it.sets, it.repLow, it.repHigh, await _bestMax(e.id), f, unit);
+    final m = methodFor(e.id);
+    // the best max is read only by the max methods: no whole-history read for the others (item #6)
+    final mt = ruleFor(plan?.program, it) != null ? null : methodTarget(m, st, e, it.sets, it.repLow, it.repHigh, methodReadsBest(m) ? await _bestMax(e.id) : 0, f, unit);
     if (mt != null) {
       kg = mt.kg ?? kg;
       reps = mt.reps ?? reps;
@@ -2101,6 +2104,22 @@ class AppState extends ChangeNotifier {
 
   Future<List<SetLog>> allSets() => repo.setsSince(DateTime(2000));
 
+  /// Every finished workout, oldest first, with its start and length but no planned sets, so the
+  /// days' JSON is not read (item #6: years of history on a cheap phone). Enough for the week
+  /// strip, streaks, counts and badges, which read only the start; [since] keeps the newer ones.
+  Future<List<Workout>> workoutDates({DateTime? since}) async => [
+        for (final (id, st, fin) in await repo.workoutTimes(since: since)) Workout(id, st, fin.difference(st).inMinutes)
+      ];
+
+  /// Workouts and counted sets of this week and last week, Monday to today, as [weekReports]
+  /// counts them; reads only the weeks it compares (back to 4 weeks ago), not all history. Only
+  /// counts: a report's records need every earlier set, so no [Report] leaves here (item #6).
+  Future<({int workouts, int sets, int lastWorkouts, int lastSets})> weekCounts(DateTime now) async {
+    final from = addDays(weekOf(now), -28);
+    final (a, b, _) = weekReports(now, await workoutDates(since: from), await repo.setsOfWorkoutsSince(from), lib);
+    return (workouts: a.workouts, sets: a.sets, lastWorkouts: b.workouts, lastSets: b.sets);
+  }
+
   Future<List<(DateTime, double)>> bodySeries() async => [for (final b in await repo.bodyLog()) if (b.$3 != null) (b.$2, b.$3!)];
 
   // personal goals (F294-F296), kv 'aims'
@@ -2158,11 +2177,12 @@ class AppState extends ChangeNotifier {
 
   /// Badges not seen before; marks them seen (F297).
   Future<List<Award>> _newBadges() async {
-    final all = badgesEarned(await workouts(), await allSets(), lib, perWeek: perWeekGoal);
     final seenRaw = await repo.kvGet('badges_seen');
     final seen = seenRaw == null ? <String>{} : {for (final x in jsonDecode(seenRaw) as List) x as String};
+    final ws = await workoutDates();
+    final all = seenRaw == null ? badgesEarned(ws, await allSets(), lib, perWeek: perWeekGoal) : await badgesNotSeen(ws, seen);
     // the first look with older history: what was earned before counts as seen, silently
-    if (seenRaw == null && (await workouts()).length > 1) {
+    if (seenRaw == null && ws.length > 1) {
       await repo.kvSet('badges_seen', jsonEncode([for (final b in all) b.id]));
       return const [];
     }
@@ -2171,10 +2191,35 @@ class AppState extends ChangeNotifier {
     return fresh;
   }
 
+  /// The badges earned, for finding the ones not [seen] yet, without reading every set (item #6):
+  /// the kg lifted and the plate-club weights come from SQL; the record badge, once seen, is
+  /// taken as earned (it adds nothing new), else worked out from all sets as before. Not seen
+  /// badges come out exactly as [badgesEarned] gives them; seen ones may differ (they are seen).
+  @visibleForTesting
+  Future<List<Award>> badgesNotSeen(List<Workout> ws, Set<String> seen) async {
+    final since = DateTime(2000); // as [allSets]
+    var kg = await repo.liftedKgSince(since);
+    List<SetLog>? sets;
+    // SQLite sums in its own order: near a tonne badge, the same sum as Reports, set by set
+    if (tonneBadgeKg.any((t) => (kg - t).abs() < 1)) {
+      sets = await allSets();
+      kg = sets.where((x) => x.counts).fold<double>(0, (a, x) => a + x.kg * x.reps);
+    }
+    var record = true;
+    if (!seen.contains('pr')) {
+      final byEx = <String, List<SetLog>>{};
+      for (final x in sets ?? await allSets()) {
+        (byEx[x.exerciseId] ??= []).add(x);
+      }
+      record = anyRecord(byEx, lib);
+    }
+    return badgesFrom(ws, liftedKg: kg, record: record, tops: await repo.topKgSince(plateLifts, since), perWeek: perWeekGoal);
+  }
+
   /// This week for the AI (one line): workouts, sets and volume against last week.
   Future<String> weekLine() async {
-    final (a, b, _) = weekReports(DateTime.now(), await workouts(), await allSets(), lib);
-    return 'This week: ${a.workouts} of $perWeekGoal workouts, ${a.sets} sets (last week ${b.workouts} workouts, ${b.sets} sets); week streak ${weekStreak(await workouts(), DateTime.now(), perWeek: perWeekGoal)}.'
+    final w = await weekCounts(DateTime.now());
+    return 'This week: ${w.workouts} of $perWeekGoal workouts, ${w.sets} sets (last week ${w.lastWorkouts} workouts, ${w.lastSets} sets); week streak ${weekStreak(await workoutDates(), DateTime.now(), perWeek: perWeekGoal)}.'
         '${aims.isEmpty ? '' : ' Goals: ${(await Future.wait([for (final g in aims) _aimWords(g)])).join('; ')}.'}';
   }
 
@@ -2782,8 +2827,8 @@ class AppState extends ChangeNotifier {
     final day = plan!.days[todayIndex.clamp(0, plan!.days.length - 1)];
     final names = [for (final it in day.items.take(3)) lib.byId(it.exerciseId)?.name ?? it.exerciseId].join(', ');
     final next = ses != null ? 'In progress: ${ses.day.name}' : '${restDay ? 'Rest day. Next' : 'Today'}: ${day.name}${names.isEmpty ? '' : ' · $names'}';
-    final (a, _, _) = weekReports(t, await workouts(), await allSets(), lib);
-    final streak = weekStreak(await workouts(), t, perWeek: perWeekGoal);
+    final a = await weekCounts(t);
+    final streak = weekStreak(await workoutDates(), t, perWeek: perWeekGoal);
     return (next: next, week: '${a.workouts} of $perWeekGoal this week${streak > 0 ? ' · $streak-week streak' : ''}');
   }
 

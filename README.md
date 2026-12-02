@@ -13,7 +13,7 @@ A free Android app for people who lift heavy: machines, barbells, dumbbells. It 
 - **Programs and plans from words.** Type "531 bbb 4 days" in Programs or Ask AI and it finds the program; paste a plan or pick a text file and the app reads the days, sets and reps.
 - **One-tap logging, made for sweaty hands.** Weight and reps are already filled in, and the app moves on to the next exercise by itself. Done set, Undo, Finish and the rest timer sit in a bar at the bottom, in thumb reach. Pick a weight from a grid or with +5/+10 buttons instead of typing. Smart rest times; the timer buzzes with the screen off. A left-handed setting mirrors the buttons, and the screen can go dark while you rest (a touch only wakes it, so a phone in your pocket presses nothing). No pop-ups in the middle of a set.
 - **Simple mode** hides the advanced tools for beginners (Settings, top switch). Settings are grouped and searchable.
-- **296 exercises** with how-to explanations and animations showing each movement, swaps for the same muscles with what your gym has, and full plan editing.
+- **345 exercises** with how-to explanations and animations showing each movement, swaps for the same muscles with what your gym has, and full plan editing.
 - **Your gym, exactly.** Gym profiles list the machines and equipment each gym really has (start from a Planet Fitness, big gym, home or hotel template and tick what you see). Plans, swaps and the AI only use what is there; mark a machine "taken today" and it is left out until tomorrow.
 - **Real training tools.** Warm-up, drop, failure, AMRAP and rest-pause sets; supersets; plates per side from your gym's bar and plates; warm-up sets worked out for you; a hold timer, EMOM, Tabata and stopwatch; calculators for 1RM, rep maxes and RPE.
 - **Progression you can tune.** Slow, steady or fast; your Easy/Hard taps change the next jump; linear, reps-first, training max, stages or ladders per lift, or your own rule in a few lines ("if top: add 1"); deload weeks; a quick "how do you feel?" that lightens a rough day; a "bad day" option so one off session doesn't drop your weights. Keep several plans (home and gym), with folders and copies.
@@ -61,8 +61,8 @@ The request is always the same short text: your setup answers, your plan or toda
 |:-:|:-:|:-:|:-:|
 | <img src="docs/screenshots/2-today.png" width="200" alt="Today: the next workout, filled in"> | <img src="docs/screenshots/4-workout.png" width="200" alt="Logging a set with the animation, coach line and rest timer"> | <img src="docs/screenshots/3-how-to.png" width="200" alt="How to do an exercise, with its animation"> | <img src="docs/screenshots/6-progress.png" width="200" alt="Progress chart and personal bests"> |
 | **Today** | **During a workout** | **How to do it** | **Progress** |
-| <img src="docs/screenshots/5-plan.png" width="200" alt="Plan editor"> | <img src="docs/screenshots/8-library.png" width="200" alt="296 exercises"> | <img src="docs/screenshots/1-setup.png" width="200" alt="One-screen setup"> | <img src="docs/screenshots/7-settings.png" width="200" alt="AI coach choices, including on this phone"> |
-| **Your plan** | **296 exercises** | **Setup** | **Ask AI on your phone** |
+| <img src="docs/screenshots/5-plan.png" width="200" alt="Plan editor"> | <img src="docs/screenshots/8-library.png" width="200" alt="345 exercises"> | <img src="docs/screenshots/1-setup.png" width="200" alt="One-screen setup"> | <img src="docs/screenshots/7-settings.png" width="200" alt="AI coach choices, including on this phone"> |
+| **Your plan** | **345 exercises** | **Setup** | **Ask AI on your phone** |
 | <img src="docs/screenshots/9-programs.png" width="200" alt="The program library"> | <img src="docs/screenshots/10-program-workout.png" width="200" alt="A 5/3/1 workout with a target for each set"> | <img src="docs/screenshots/12-program-plan.png" width="200" alt="A program's weeks"> | <img src="docs/screenshots/11-lift-rules.png" width="200" alt="Lift rules and training maxes"> |
 | **Programs** | **A program workout** | **Program weeks** | **Lift rules** |
 | <img src="docs/screenshots/13-muscles.png" width="200" alt="Weekly sets per muscle, balance chart and recovery"> | <img src="docs/screenshots/14-records.png" width="200" alt="The records board"> | <img src="docs/screenshots/15-reports.png" width="200" alt="This week against last week"> | <img src="docs/screenshots/16-calendar.png" width="200" alt="The training calendar"> |
@@ -74,7 +74,7 @@ The request is always the same short text: your setup answers, your plan or toda
 
 ## Install
 
-Download the APK from [Releases](https://github.com/Balderding/FightMilk/releases) (`-arm64` for almost every phone, `-universal` if unsure), open it and allow the install. Needs Android 7.0 or newer. After that the app can update itself: Settings → App updates. Every update is checked against the release's `SHA256SUMS.txt`, and Android only installs it over the old one if it is signed with the same key.
+Download the APK from [Releases](https://github.com/Balderding/FightMilk/releases) (`-arm64`: releases since 0.9.1 are built for 64-bit ARM only, which is almost every phone from the last ten years), open it and allow the install. Needs Android 7.0 or newer. After that the app can update itself: Settings → App updates. Every update is checked against the release's `SHA256SUMS.txt`, and Android only installs it over the old one if it is signed with the same key.
 
 ## Build it yourself
 

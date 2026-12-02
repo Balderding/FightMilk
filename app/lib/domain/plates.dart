@@ -54,7 +54,14 @@ double? barFor(Exercise e, {required double barKg, double smithKg = 0}) {
 }
 
 /// "45 + 25 + 5" (per side).
-String platesText(List<double> plates) => plates.isEmpty ? 'just the bar' : plates.map(fmtNum).join(' + ');
+String platesText(List<double> plates) => plates.isEmpty ? 'just the bar' : plates.map(_plate).join(' + ');
+
+/// A plate as printed on it: 1.25 stays 1.25 (fmtNum's one decimal made it 1.3).
+String _plate(double v) {
+  final r = (v * 100).round() / 100;
+  if (r == r.roundToDouble()) return r.toInt().toString();
+  return r.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '');
+}
 
 /// Warm-up ramp for a working weight: (kg, reps). Bar first for barbell lifts; nothing under the
 /// bar; steps that round to the same weight are dropped; nothing for light work.
