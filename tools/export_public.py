@@ -3,6 +3,8 @@
 - takes only what git tracks at HEAD (keys/, work/, release/ and ledgers are never tracked)
 - refuses to run with uncommitted changes
 - scans every file for e-mail addresses, keys, passwords and private files; stops on any hit
+  (binary files too, by their printable strings; there a build-PC path is a hit as well)
+- also checks the owner's private name via work/name_guard.py (kept out of git); without it, exit 2
 - commits as the GitHub no-reply address
 Run: python -I tools/export_public.py "message"   (then push from work/pub)
 """
@@ -35,6 +37,31 @@ BAD_TEXT = [
     (re.compile(r'"seed"\s*:\s*"[A-Za-z0-9+/=]{20,}"'), "pack signing seed"),
 ]
 
+# binary files (.pyc, .db, .png, .wav ...) are read too, as their printable strings (ASCII and UTF-16)
+BIN_TEXT = BAD_TEXT + [
+    (re.compile(r"\b[A-Za-z]:[\\/](?:Users|appsnotonc|code\.projects|tools|workout-app|llm|keys)|appsnotonc|code\.projects", re.I), "build-PC path"),
+]
+
+
+def strings(body):
+    runs = [x.decode("ascii") for x in re.findall(rb"[\x20-\x7e]{4,}", body)]
+    runs += [x.decode("utf-16-le") for x in re.findall(rb"(?:[\x20-\x7e]\x00){4,}", body)]
+    return "\n".join(runs)
+
+
+# the owner's private name check lives in work/ (never exported); without it nothing is exported (exit 2)
+try:
+    import importlib.util
+    _spec = importlib.util.spec_from_file_location("name_guard", ROOT / "work" / "name_guard.py")
+    _guard = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(_guard)
+    NAME_RX = _guard.name_regexes(_guard.private_names())  # exits 2 itself when it cannot derive the name
+except (OSError, AttributeError, ImportError) as e:
+    print(f"NAME GUARD missing ({type(e).__name__}) - FAIL CLOSED, nothing exported")
+    sys.exit(2)
+BAD_TEXT += [(rx, "private name") for rx in NAME_RX]
+BIN_TEXT += [(rx, "private name") for rx in NAME_RX]
+
 data = subprocess.run(["git", "archive", "--format=tar", "HEAD"], cwd=ROOT, capture_output=True, check=True).stdout
 tar = tarfile.open(fileobj=io.BytesIO(data))
 members = [m for m in tar.getmembers() if m.isfile()]
@@ -45,12 +72,12 @@ for m in members:
         continue
     body = tar.extractfile(m).read()
     try:
-        text = body.decode("utf-8")
+        text, checks, kind = body.decode("utf-8"), BAD_TEXT, ""
     except UnicodeDecodeError:
-        continue  # binary assets (wav) are ours
-    for rx, what in BAD_TEXT:
+        text, checks, kind = strings(body), BIN_TEXT, " (in a binary file)"
+    for rx, what in checks:
         if rx.search(text):
-            problems.append(f"{m.name}: {what}")
+            problems.append(f"{m.name}: {what}{kind}")
 if problems:
     print("\n".join(problems))
     sys.exit("SCAN FAILED - nothing exported")

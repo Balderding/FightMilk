@@ -14,6 +14,6 @@ void main() {
     // ignore: avoid_print
     print('pack version ${pack.version}, files ${pack.files.keys.toList()}, exercises ${pack.exercises.length}');
     expect(pack.exercises.length, greaterThan(200));
-    expect(pack.exercises.firstWhere((e) => e.id == 'pec_deck').name, 'Machine chest fly (pec deck)');
+    expect(pack.exercises.firstWhere((e) => e.id == 'pec_deck').name, 'Machine fly (pec deck)');
   });
 }

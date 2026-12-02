@@ -179,49 +179,122 @@ class Settings {
 
   Map<String, dynamic> toJson() => {'aiOn': aiOn, 'ai': ai.toJson(), 'preview': preview, 'autoPacks': autoPacks, 'keepAwake': keepAwake, 'rest': rest, 'steps': steps, 'chatProject': chatProject, 'smartRest': smartRest, 'sound': sound, 'remindDays': remindDays, 'remindAt': remindAt, 'autoUpdate': autoUpdate, 'aiAuto': aiAuto, 'hideRecents': hideRecents, 'warmups': warmups, 'restOff': restOff, 'checkIn': checkin, 'effortChips': effortChips, 'simple': simple, 'deloadEvery': deloadEvery, 'formula': formula, 'effortDrives': effortDrives, 'dropPct': dropPct, 'missesToDrop': missesToDrop, 'progSpeed': progSpeed, 'climb': climb, 'tips': tips, 'chartSmooth': chartSmooth, 'chartDots': chartDots, 'badges': badges, 'weighAt': weighAt, 'leftHanded': leftHanded, 'dimRest': dimRest, 'buzz': buzz, 'speak': speak, 'kbHidden': kbHidden, 'method': method, 'methodPct': methodPct, 'askWeight': askWeight};
 
-  factory Settings.fromJson(Map<String, dynamic> j) => Settings(
-        aiOn: (j['aiOn'] ?? false) as bool,
-        ai: j['ai'] == null ? const AiConfig(kind: AiKind.claude, model: 'claude-opus-5-5') : AiConfig.fromJson(j['ai'] as Map<String, dynamic>),
-        preview: (j['preview'] ?? true) as bool,
-        autoPacks: (j['autoPacks'] ?? false) as bool,
-        keepAwake: (j['keepAwake'] ?? true) as bool,
-        rest: j['rest'] as int?,
-        steps: {for (final e in ((j['steps'] ?? const {}) as Map).entries) e.key as String: (e.value as num).toDouble()},
-        chatProject: (j['chatProject'] ?? false) as bool,
-        smartRest: (j['smartRest'] ?? true) as bool,
-        sound: (j['sound'] ?? 'cute') as String,
-        remindDays: [for (final d in (j['remindDays'] ?? const []) as List) d as int],
-        remindAt: (j['remindAt'] ?? 17 * 60 + 30) as int,
-        autoUpdate: (j['autoUpdate'] ?? false) as bool,
-        aiAuto: (j['aiAuto'] ?? false) as bool,
-        hideRecents: (j['hideRecents'] ?? false) as bool,
-        warmups: (j['warmups'] ?? true) as bool,
-        restOff: (j['restOff'] ?? false) as bool,
-        checkin: (j['checkIn'] ?? false) as bool,
-        effortChips: (j['effortChips'] ?? false) as bool,
-        simple: (j['simple'] ?? false) as bool,
-        deloadEvery: (j['deloadEvery'] ?? 0) as int,
-        formula: (j['formula'] ?? 'epley') as String,
-        effortDrives: (j['effortDrives'] ?? true) as bool,
-        dropPct: (j['dropPct'] ?? 10) as int,
-        missesToDrop: (j['missesToDrop'] ?? 2) as int,
-        progSpeed: (j['progSpeed'] ?? 'steady') as String,
-        climb: (j['climb'] ?? false) as bool,
-        tips: (j['tips'] ?? true) as bool,
-        chartSmooth: (j['chartSmooth'] ?? false) as bool,
-        chartDots: (j['chartDots'] ?? true) as bool,
-        badges: (j['badges'] ?? true) as bool,
-        weighAt: (j['weighAt'] ?? -1) as int,
-        leftHanded: (j['leftHanded'] ?? false) as bool,
-        dimRest: (j['dimRest'] ?? false) as bool,
-        buzz: (j['buzz'] ?? true) as bool,
-        speak: (j['speak'] ?? false) as bool,
-        kbHidden: (j['kbHidden'] ?? false) as bool,
-        // before 0.9.5 the speed was the only choice: slow / steady / fast
-        method: (j['method'] ?? (j['progSpeed'] == 'slow' || j['progSpeed'] == 'fast' ? j['progSpeed'] : 'double')) as String,
-        methodPct: (j['methodPct'] ?? 75) as int,
-        askWeight: (j['askWeight'] ?? true) as bool,
-      );
+  /// Reads saved settings. A field that is missing, of the wrong type or not a known choice takes
+  /// its default on its own (the other settings are kept); its name is added to [bad].
+  factory Settings.fromJson(Map<String, dynamic> j, {List<String>? bad}) {
+    const d = Settings();
+    T get<T>(String k, T def) {
+      final v = j[k];
+      if (v == null) return def;
+      if (v is T) return v;
+      if (def is int && v is num && v == v.roundToDouble()) return v.toInt() as T; // 1095.0 from an edited file
+      bad?.add(k);
+      return def;
+    }
+
+    String pick(String k, String def, Iterable<String> ok) {
+      final v = get<String>(k, def);
+      if (ok.contains(v)) return v;
+      bad?.add(k);
+      return def;
+    }
+
+    int range(String k, int def, int lo, int hi) {
+      final v = get<int>(k, def);
+      if (v >= lo && v <= hi) return v;
+      bad?.add(k);
+      return def;
+    }
+
+    AiConfig ai = d.ai;
+    if (j['ai'] != null) {
+      try {
+        ai = AiConfig.fromJson(j['ai'] as Map<String, dynamic>);
+      } catch (_) {
+        bad?.add('ai');
+      }
+    }
+    final steps = <String, double>{};
+    final sj = j['steps'];
+    if (sj is Map) {
+      for (final e in sj.entries) {
+        if (e.key is String && e.value is num && (e.value as num) > 0) {
+          steps[e.key as String] = (e.value as num).toDouble();
+        } else {
+          bad?.add('steps');
+        }
+      }
+    } else if (sj != null) {
+      bad?.add('steps');
+    }
+    final days = <int>[];
+    final dj = j['remindDays'];
+    if (dj is List) {
+      for (final x in dj) {
+        if (x is int && x >= 1 && x <= 7) {
+          days.add(x);
+        } else {
+          bad?.add('remindDays');
+        }
+      }
+    } else if (dj != null) {
+      bad?.add('remindDays');
+    }
+    final speed = pick('progSpeed', d.progSpeed, const ['slow', 'steady', 'fast']);
+    // before 0.9.5 the speed was the only choice: slow / steady / fast
+    final oldWay = speed == 'slow' || speed == 'fast' ? speed : 'double';
+    final rj = j['rest'];
+    int? rest; // null (and a bad value): each exercise's own rest from the plan
+    if (rj != null) {
+      if (rj is num && rj == rj.roundToDouble() && rj >= 0 && rj <= 3600) {
+        rest = rj.toInt();
+      } else {
+        bad?.add('rest');
+      }
+    }
+    return Settings(
+      aiOn: get('aiOn', d.aiOn),
+      ai: ai,
+      preview: get('preview', d.preview),
+      autoPacks: get('autoPacks', d.autoPacks),
+      keepAwake: get('keepAwake', d.keepAwake),
+      rest: rest,
+      steps: steps,
+      chatProject: get('chatProject', d.chatProject),
+      smartRest: get('smartRest', d.smartRest),
+      sound: pick('sound', d.sound, const ['cute', 'simple', 'off']),
+      remindDays: days,
+      remindAt: range('remindAt', d.remindAt, 0, 24 * 60 - 1),
+      autoUpdate: get('autoUpdate', d.autoUpdate),
+      aiAuto: get('aiAuto', d.aiAuto),
+      hideRecents: get('hideRecents', d.hideRecents),
+      warmups: get('warmups', d.warmups),
+      restOff: get('restOff', d.restOff),
+      checkin: get('checkIn', d.checkin),
+      effortChips: get('effortChips', d.effortChips),
+      simple: get('simple', d.simple),
+      deloadEvery: range('deloadEvery', d.deloadEvery, 0, 52),
+      formula: pick('formula', d.formula, const ['epley', 'brzycki']),
+      effortDrives: get('effortDrives', d.effortDrives),
+      dropPct: range('dropPct', d.dropPct, 0, 50),
+      missesToDrop: range('missesToDrop', d.missesToDrop, 1, 10),
+      progSpeed: speed,
+      climb: get('climb', d.climb),
+      tips: get('tips', d.tips),
+      chartSmooth: get('chartSmooth', d.chartSmooth),
+      chartDots: get('chartDots', d.chartDots),
+      badges: get('badges', d.badges),
+      weighAt: range('weighAt', d.weighAt, -1, 24 * 60 - 1),
+      leftHanded: get('leftHanded', d.leftHanded),
+      dimRest: get('dimRest', d.dimRest),
+      buzz: get('buzz', d.buzz),
+      speak: get('speak', d.speak),
+      kbHidden: get('kbHidden', d.kbHidden),
+      method: pick('method', oldWay, methodById.keys),
+      methodPct: range('methodPct', d.methodPct, 50, 95),
+      askWeight: get('askWeight', d.askWeight),
+    );
+  }
 }
 
 /// What the screens show for one exercise today.
@@ -488,7 +561,8 @@ class AppState extends ChangeNotifier {
     final pj = await repo.kvGet('ex_prefs');
     final prefs = pj == null ? const <String, dynamic>{} : jsonDecode(pj) as Map<String, dynamic>;
     renames = {for (final e in ((prefs['names'] ?? const {}) as Map).entries) e.key as String: e.value as String};
-    exScheme = {for (final e in ((prefs['scheme'] ?? const {}) as Map).entries) e.key as String: e.value as String};
+    // a way this app does not know (a newer app's backup, an edited file) is dropped: the lift uses the default
+    exScheme = {for (final e in ((prefs['scheme'] ?? const {}) as Map).entries) if (e.key is String && methodById.containsKey(e.value)) e.key as String: e.value as String};
     exStep = {for (final e in ((prefs['step'] ?? const {}) as Map).entries) e.key as String: (e.value as num).toDouble()};
     final base = baseLib.merged([...packs.exercises(), ...customExercises]);
     final l = base.merged([for (final e in renames.entries) if (base.byId(e.key) != null) base.byId(e.key)!.copyWith(name: e.value)]);
@@ -560,7 +634,12 @@ class AppState extends ChangeNotifier {
     loadProblems = [];
     final st = await repo.kvGet('settings');
     try {
-      settings = st == null ? const Settings() : Settings.fromJson(jsonDecode(st) as Map<String, dynamic>);
+      final bad = <String>[];
+      settings = st == null ? const Settings() : Settings.fromJson(jsonDecode(st) as Map<String, dynamic>, bad: bad);
+      // the other settings are kept; the bad ones took their defaults and are named on the problems line
+      for (final k in {...bad}) {
+        _loadFailed('setting "$k"', 'not a value this app knows: the default is used');
+      }
     } catch (e) {
       settings = const Settings();
       _loadFailed('settings', e);

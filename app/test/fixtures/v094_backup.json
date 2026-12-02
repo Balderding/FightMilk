@@ -1,0 +1,393 @@
+{
+ "format": 2,
+ "app": "workout",
+ "schema": 3,
+ "exported": "2026-12-01T20:40:31.627566",
+ "kv": [
+  {
+   "k": "settings",
+   "v": "{\"aiOn\":false,\"ai\":{\"kind\":\"claude\",\"model\":\"claude-opus-5-5\",\"baseUrl\":null},\"preview\":true,\"autoPacks\":false,\"keepAwake\":true,\"rest\":120,\"steps\":{},\"chatProject\":false,\"smartRest\":true,\"sound\":\"cute\",\"remindDays\":[2,4],\"remindAt\":450,\"autoUpdate\":false,\"aiAuto\":false,\"hideRecents\":false,\"warmups\":false,\"restOff\":false,\"checkIn\":false,\"effortChips\":false,\"simple\":false,\"deloadEvery\":0,\"formula\":\"epley\",\"effortDrives\":true,\"dropPct\":10,\"missesToDrop\":2,\"progSpeed\":\"fast\",\"climb\":false,\"tips\":true,\"chartSmooth\":false,\"chartDots\":true,\"badges\":true,\"weighAt\":-1,\"leftHanded\":false,\"dimRest\":false,\"buzz\":true,\"speak\":false}"
+  },
+  {
+   "k": "gyms",
+   "v": "[{\"id\":\"96cd7da2-c318-4c96-9ec7-7289e440ac78\",\"name\":\"Home garage\",\"items\":[\"barbell\",\"bench\",\"dumbbells\",\"rack\"],\"maxDb\":32.0,\"platesUnit\":\"lb\"}]"
+  },
+  {
+   "k": "gym_active",
+   "v": "96cd7da2-c318-4c96-9ec7-7289e440ac78"
+  },
+  {
+   "k": "profile",
+   "v": "{\"goal\":\"both\",\"days\":4,\"minutes\":60,\"have\":[\"bodyweight\",\"dumbbell\",\"barbell\"],\"avoid\":[],\"unit\":\"kg\",\"split\":null}"
+  },
+  {
+   "k": "ex_prefs",
+   "v": "{\"fav\":[],\"hide\":[],\"names\":{},\"scheme\":{\"back_squat\":\"linear\"},\"step\":{}}"
+  },
+  {
+   "k": "last_day:4158a837-ad0b-48f1-a49b-f2aa2e38e94c",
+   "v": "1"
+  },
+  {
+   "k": "badges_seen",
+   "v": "[\"first\",\"t1\",\"back_squat_1\",\"pr\"]"
+  },
+  {
+   "k": "last_day:4085b386-2adc-42cb-9645-102f9e2fc208",
+   "v": "0"
+  }
+ ],
+ "plan": [
+  {
+   "id": "4158a837-ad0b-48f1-a49b-f2aa2e38e94c",
+   "json": "{\"id\":\"4158a837-ad0b-48f1-a49b-f2aa2e38e94c\",\"name\":\"4-day plan\",\"source\":\"built-in\",\"userEdited\":false,\"created\":1796175631260,\"days\":[{\"name\":\"Upper A\",\"items\":[{\"exercise\":\"bench_press\",\"sets\":4,\"repLow\":5,\"repHigh\":8,\"rest\":150},{\"exercise\":\"chest_supported_row\",\"sets\":3,\"repLow\":8,\"repHigh\":12,\"rest\":120},{\"exercise\":\"machine_shoulder_press\",\"sets\":3,\"repLow\":8,\"repHigh\":12,\"rest\":120},{\"exercise\":\"single_arm_pulldown\",\"sets\":3,\"repLow\":8,\"repHigh\":12,\"rest\":120},{\"exercise\":\"bayesian_curl\",\"sets\":3,\"repLow\":10,\"repHigh\":15,\"rest\":75},{\"exercise\":\"overhead_cable_ext\",\"sets\":3,\"repLow\":10,\"repHigh\":15,\"rest\":75}]},{\"name\":\"Lower A\",\"items\":[{\"exercise\":\"back_squat\",\"sets\":4,\"repLow\":5,\"repHigh\":8,\"rest\":150},{\"exercise\":\"romanian_deadlift\",\"sets\":3,\"repLow\":8,\"repHigh\":12,\"rest\":120},{\"exercise\":\"sissy_squat\",\"sets\":3,\"repLow\":10,\"repHigh\":15,\"rest\":75},{\"exercise\":\"seated_leg_curl\",\"sets\":3,\"repLow\":10,\"repHigh\":15,\"rest\":75},{\"exercise\":\"standing_calf_raise\",\"sets\":4,\"repLow\":10,\"repHigh\":15,\"rest\":75},{\"exercise\":\"machine_crunch\",\"sets\":4,\"repLow\":10,\"repHigh\":15,\"rest\":75}]},{\"name\":\"Upper B\",\"items\":[{\"exercise\":\"incline_bench_press\",\"sets\":4,\"repLow\":5,\"repHigh\":8,\"rest\":150},{\"exercise\":\"kneeling_lat_pulldown\",\"sets\":3,\"repLow\":8,\"repHigh\":12,\"rest\":120},{\"exercise\":\"machine_row\",\"sets\":3,\"repLow\":8,\"repHigh\":12,\"rest\":120},{\"exercise\":\"lean_away_lateral\",\"sets\":3,\"repLow\":10,\"repHigh\":15,\"rest\":75},{\"exercise\":\"low_cable_fly\",\"sets\":3,\"repLow\":10,\"repHigh\":15,\"rest\":75},{\"exercise\":\"incline_db_curl\",\"sets\":3,\"repLow\":10,\"repHigh\":15,\"rest\":75}]},{\"name\":\"Lower B\",\"items\":[{\"exercise\":\"deadlift\",\"sets\":4,\"repLow\":5,\"repHigh\":8,\"rest\":150},{\"exercise\":\"leg_press\",\"sets\":3,\"repLow\":8,\"repHigh\":12,\"rest\":120},{\"exercise\":\"machine_hip_thrust\",\"sets\":3,\"repLow\":8,\"repHigh\":12,\"rest\":120},{\"exercise\":\"cable_split_squat\",\"sets\":3,\"repLow\":8,\"repHigh\":12,\"rest\":120},{\"exercise\":\"lying_leg_curl\",\"sets\":3,\"repLow\":10,\"repHigh\":15,\"rest\":75},{\"exercise\":\"seated_calf_raise\",\"sets\":4,\"repLow\":10,\"repHigh\":15,\"rest\":75}]}]}",
+   "active": 0,
+   "created": 1796175631260
+  },
+  {
+   "id": "4085b386-2adc-42cb-9645-102f9e2fc208",
+   "json": "{\"id\":\"4085b386-2adc-42cb-9645-102f9e2fc208\",\"name\":\"5/3/1 Boring But Big\",\"source\":\"program\",\"userEdited\":false,\"created\":1796175631514,\"days\":[{\"name\":\"W1 · Press\",\"items\":[{\"exercise\":\"overhead_press\",\"sets\":3,\"repLow\":5,\"repHigh\":5,\"rest\":180,\"style\":\"amrap\",\"perSet\":[{\"r\":5,\"p\":0.65},{\"r\":5,\"p\":0.75},{\"r\":5,\"p\":0.85,\"a\":1}]},{\"exercise\":\"overhead_press\",\"sets\":5,\"repLow\":10,\"repHigh\":10,\"rest\":105,\"perSet\":[{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5}],\"tier\":\"B\",\"tmOf\":\"overhead_press\"},{\"exercise\":\"lat_pulldown\",\"sets\":5,\"repLow\":10,\"repHigh\":10,\"rest\":105}]},{\"name\":\"W1 · Deadlift\",\"items\":[{\"exercise\":\"deadlift\",\"sets\":3,\"repLow\":5,\"repHigh\":5,\"rest\":180,\"style\":\"amrap\",\"perSet\":[{\"r\":5,\"p\":0.65},{\"r\":5,\"p\":0.75},{\"r\":5,\"p\":0.85,\"a\":1}]},{\"exercise\":\"deadlift\",\"sets\":5,\"repLow\":10,\"repHigh\":10,\"rest\":105,\"perSet\":[{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5}],\"tier\":\"B\",\"tmOf\":\"deadlift\"},{\"exercise\":\"hanging_leg_raise\",\"sets\":5,\"repLow\":10,\"repHigh\":15,\"rest\":105}]},{\"name\":\"W1 · Bench\",\"items\":[{\"exercise\":\"bench_press\",\"sets\":3,\"repLow\":5,\"repHigh\":5,\"rest\":180,\"style\":\"amrap\",\"perSet\":[{\"r\":5,\"p\":0.65},{\"r\":5,\"p\":0.75},{\"r\":5,\"p\":0.85,\"a\":1}]},{\"exercise\":\"bench_press\",\"sets\":5,\"repLow\":10,\"repHigh\":10,\"rest\":105,\"perSet\":[{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5}],\"tier\":\"B\",\"tmOf\":\"bench_press\"},{\"exercise\":\"lat_pulldown\",\"sets\":5,\"repLow\":10,\"repHigh\":10,\"rest\":105}]},{\"name\":\"W1 · Squat\",\"items\":[{\"exercise\":\"back_squat\",\"sets\":3,\"repLow\":5,\"repHigh\":5,\"rest\":180,\"style\":\"amrap\",\"perSet\":[{\"r\":5,\"p\":0.65},{\"r\":5,\"p\":0.75},{\"r\":5,\"p\":0.85,\"a\":1}]},{\"exercise\":\"back_squat\",\"sets\":5,\"repLow\":10,\"repHigh\":10,\"rest\":105,\"perSet\":[{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5}],\"tier\":\"B\",\"tmOf\":\"back_squat\"},{\"exercise\":\"hanging_leg_raise\",\"sets\":5,\"repLow\":10,\"repHigh\":15,\"rest\":105}]},{\"name\":\"W2 · Press\",\"items\":[{\"exercise\":\"overhead_press\",\"sets\":3,\"repLow\":3,\"repHigh\":3,\"rest\":180,\"style\":\"amrap\",\"perSet\":[{\"r\":3,\"p\":0.7},{\"r\":3,\"p\":0.8},{\"r\":3,\"p\":0.9,\"a\":1}]},{\"exercise\":\"overhead_press\",\"sets\":5,\"repLow\":10,\"repHigh\":10,\"rest\":105,\"perSet\":[{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5}],\"tier\":\"B\",\"tmOf\":\"overhead_press\"},{\"exercise\":\"lat_pulldown\",\"sets\":5,\"repLow\":10,\"repHigh\":10,\"rest\":105}]},{\"name\":\"W2 · Deadlift\",\"items\":[{\"exercise\":\"deadlift\",\"sets\":3,\"repLow\":3,\"repHigh\":3,\"rest\":180,\"style\":\"amrap\",\"perSet\":[{\"r\":3,\"p\":0.7},{\"r\":3,\"p\":0.8},{\"r\":3,\"p\":0.9,\"a\":1}]},{\"exercise\":\"deadlift\",\"sets\":5,\"repLow\":10,\"repHigh\":10,\"rest\":105,\"perSet\":[{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5}],\"tier\":\"B\",\"tmOf\":\"deadlift\"},{\"exercise\":\"hanging_leg_raise\",\"sets\":5,\"repLow\":10,\"repHigh\":15,\"rest\":105}]},{\"name\":\"W2 · Bench\",\"items\":[{\"exercise\":\"bench_press\",\"sets\":3,\"repLow\":3,\"repHigh\":3,\"rest\":180,\"style\":\"amrap\",\"perSet\":[{\"r\":3,\"p\":0.7},{\"r\":3,\"p\":0.8},{\"r\":3,\"p\":0.9,\"a\":1}]},{\"exercise\":\"bench_press\",\"sets\":5,\"repLow\":10,\"repHigh\":10,\"rest\":105,\"perSet\":[{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5}],\"tier\":\"B\",\"tmOf\":\"bench_press\"},{\"exercise\":\"lat_pulldown\",\"sets\":5,\"repLow\":10,\"repHigh\":10,\"rest\":105}]},{\"name\":\"W2 · Squat\",\"items\":[{\"exercise\":\"back_squat\",\"sets\":3,\"repLow\":3,\"repHigh\":3,\"rest\":180,\"style\":\"amrap\",\"perSet\":[{\"r\":3,\"p\":0.7},{\"r\":3,\"p\":0.8},{\"r\":3,\"p\":0.9,\"a\":1}]},{\"exercise\":\"back_squat\",\"sets\":5,\"repLow\":10,\"repHigh\":10,\"rest\":105,\"perSet\":[{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5}],\"tier\":\"B\",\"tmOf\":\"back_squat\"},{\"exercise\":\"hanging_leg_raise\",\"sets\":5,\"repLow\":10,\"repHigh\":15,\"rest\":105}]},{\"name\":\"W3 · Press\",\"items\":[{\"exercise\":\"overhead_press\",\"sets\":3,\"repLow\":1,\"repHigh\":5,\"rest\":180,\"style\":\"amrap\",\"perSet\":[{\"r\":5,\"p\":0.75},{\"r\":3,\"p\":0.85},{\"r\":1,\"p\":0.95,\"a\":1}],\"bump\":\"tm\"},{\"exercise\":\"overhead_press\",\"sets\":5,\"repLow\":10,\"repHigh\":10,\"rest\":105,\"perSet\":[{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5}],\"tier\":\"B\",\"tmOf\":\"overhead_press\"},{\"exercise\":\"lat_pulldown\",\"sets\":5,\"repLow\":10,\"repHigh\":10,\"rest\":105}]},{\"name\":\"W3 · Deadlift\",\"items\":[{\"exercise\":\"deadlift\",\"sets\":3,\"repLow\":1,\"repHigh\":5,\"rest\":180,\"style\":\"amrap\",\"perSet\":[{\"r\":5,\"p\":0.75},{\"r\":3,\"p\":0.85},{\"r\":1,\"p\":0.95,\"a\":1}],\"bump\":\"tm\"},{\"exercise\":\"deadlift\",\"sets\":5,\"repLow\":10,\"repHigh\":10,\"rest\":105,\"perSet\":[{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5}],\"tier\":\"B\",\"tmOf\":\"deadlift\"},{\"exercise\":\"hanging_leg_raise\",\"sets\":5,\"repLow\":10,\"repHigh\":15,\"rest\":105}]},{\"name\":\"W3 · Bench\",\"items\":[{\"exercise\":\"bench_press\",\"sets\":3,\"repLow\":1,\"repHigh\":5,\"rest\":180,\"style\":\"amrap\",\"perSet\":[{\"r\":5,\"p\":0.75},{\"r\":3,\"p\":0.85},{\"r\":1,\"p\":0.95,\"a\":1}],\"bump\":\"tm\"},{\"exercise\":\"bench_press\",\"sets\":5,\"repLow\":10,\"repHigh\":10,\"rest\":105,\"perSet\":[{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5}],\"tier\":\"B\",\"tmOf\":\"bench_press\"},{\"exercise\":\"lat_pulldown\",\"sets\":5,\"repLow\":10,\"repHigh\":10,\"rest\":105}]},{\"name\":\"W3 · Squat\",\"items\":[{\"exercise\":\"back_squat\",\"sets\":3,\"repLow\":1,\"repHigh\":5,\"rest\":180,\"style\":\"amrap\",\"perSet\":[{\"r\":5,\"p\":0.75},{\"r\":3,\"p\":0.85},{\"r\":1,\"p\":0.95,\"a\":1}],\"bump\":\"tm\"},{\"exercise\":\"back_squat\",\"sets\":5,\"repLow\":10,\"repHigh\":10,\"rest\":105,\"perSet\":[{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5}],\"tier\":\"B\",\"tmOf\":\"back_squat\"},{\"exercise\":\"hanging_leg_raise\",\"sets\":5,\"repLow\":10,\"repHigh\":15,\"rest\":105}]},{\"name\":\"W4 · Press\",\"items\":[{\"exercise\":\"overhead_press\",\"sets\":3,\"repLow\":5,\"repHigh\":5,\"rest\":150,\"perSet\":[{\"r\":5,\"p\":0.4},{\"r\":5,\"p\":0.5},{\"r\":5,\"p\":0.6}]},{\"exercise\":\"lat_pulldown\",\"sets\":5,\"repLow\":10,\"repHigh\":10,\"rest\":105}]},{\"name\":\"W4 · Deadlift\",\"items\":[{\"exercise\":\"deadlift\",\"sets\":3,\"repLow\":5,\"repHigh\":5,\"rest\":150,\"perSet\":[{\"r\":5,\"p\":0.4},{\"r\":5,\"p\":0.5},{\"r\":5,\"p\":0.6}]},{\"exercise\":\"hanging_leg_raise\",\"sets\":5,\"repLow\":10,\"repHigh\":15,\"rest\":105}]},{\"name\":\"W4 · Bench\",\"items\":[{\"exercise\":\"bench_press\",\"sets\":3,\"repLow\":5,\"repHigh\":5,\"rest\":150,\"perSet\":[{\"r\":5,\"p\":0.4},{\"r\":5,\"p\":0.5},{\"r\":5,\"p\":0.6}]},{\"exercise\":\"lat_pulldown\",\"sets\":5,\"repLow\":10,\"repHigh\":10,\"rest\":105}]},{\"name\":\"W4 · Squat\",\"items\":[{\"exercise\":\"back_squat\",\"sets\":3,\"repLow\":5,\"repHigh\":5,\"rest\":150,\"perSet\":[{\"r\":5,\"p\":0.4},{\"r\":5,\"p\":0.5},{\"r\":5,\"p\":0.6}]},{\"exercise\":\"hanging_leg_raise\",\"sets\":5,\"repLow\":10,\"repHigh\":15,\"rest\":105}]}],\"program\":{\"id\":\"531_bbb\",\"rules\":{\"overhead_press\":{\"kind\":\"tm\"},\"bench_press\":{\"kind\":\"tm\"},\"deadlift\":{\"kind\":\"tm\",\"inc\":2.0},\"back_squat\":{\"kind\":\"tm\",\"inc\":2.0}}},\"weeksPerCycle\":4}",
+   "active": 1,
+   "created": 1796175631514
+  }
+ ],
+ "lift_state": [
+  {
+   "exercise_id": "pull_up",
+   "json": "{\"exercise_id\":\"pull_up\",\"work_kg\":0.0,\"misses\":0,\"work_reps\":8,\"updated\":1796175631465,\"why\":\"One more rep: every set hit 7\"}"
+  },
+  {
+   "exercise_id": "deadlift",
+   "json": "{\"exercise_id\":\"deadlift\",\"work_kg\":112.0,\"misses\":0,\"work_reps\":null,\"updated\":1796175631519,\"tm\":140.0}"
+  },
+  {
+   "exercise_id": "bench_press",
+   "json": "{\"exercise_id\":\"bench_press\",\"work_kg\":72.0,\"misses\":0,\"work_reps\":null,\"updated\":1796175631523,\"tm\":90.0}"
+  },
+  {
+   "exercise_id": "back_squat",
+   "json": "{\"exercise_id\":\"back_squat\",\"work_kg\":85.0,\"misses\":0,\"work_reps\":null,\"updated\":1796175631527,\"tm\":120.0,\"why\":\"+2.5 kg: every set reached 5 (this lift adds weight every workout)\"}"
+  },
+  {
+   "exercise_id": "overhead_press",
+   "json": "{\"exercise_id\":\"overhead_press\",\"work_kg\":40.0,\"misses\":0,\"work_reps\":null,\"updated\":1796175631589,\"tm\":50.0,\"why\":\"Program rule (tm): training max kept\"}"
+  }
+ ],
+ "session": [
+  {
+   "id": "9c16a488-e5fe-4549-9909-6ac164576c7d",
+   "plan_id": "4158a837-ad0b-48f1-a49b-f2aa2e38e94c",
+   "day_index": 0,
+   "day": "{\"name\":\"Upper A\",\"items\":[{\"exercise\":\"bench_press\",\"sets\":4,\"repLow\":5,\"repHigh\":8,\"rest\":150},{\"exercise\":\"chest_supported_row\",\"sets\":3,\"repLow\":8,\"repHigh\":12,\"rest\":120},{\"exercise\":\"machine_shoulder_press\",\"sets\":3,\"repLow\":8,\"repHigh\":12,\"rest\":120},{\"exercise\":\"single_arm_pulldown\",\"sets\":3,\"repLow\":8,\"repHigh\":12,\"rest\":120},{\"exercise\":\"bayesian_curl\",\"sets\":3,\"repLow\":10,\"repHigh\":15,\"rest\":75},{\"exercise\":\"overhead_cable_ext\",\"sets\":3,\"repLow\":10,\"repHigh\":15,\"rest\":75}]}",
+   "started": 1796175631334,
+   "finished": 1796175631387,
+   "note": ""
+  },
+  {
+   "id": "57b1339c-0800-46c6-a479-5c1131eed600",
+   "plan_id": "4158a837-ad0b-48f1-a49b-f2aa2e38e94c",
+   "day_index": 1,
+   "day": "{\"name\":\"Lower A\",\"items\":[{\"exercise\":\"back_squat\",\"sets\":4,\"repLow\":5,\"repHigh\":8,\"rest\":150},{\"exercise\":\"romanian_deadlift\",\"sets\":3,\"repLow\":8,\"repHigh\":12,\"rest\":120},{\"exercise\":\"sissy_squat\",\"sets\":3,\"repLow\":10,\"repHigh\":15,\"rest\":75},{\"exercise\":\"seated_leg_curl\",\"sets\":3,\"repLow\":10,\"repHigh\":15,\"rest\":75},{\"exercise\":\"standing_calf_raise\",\"sets\":4,\"repLow\":10,\"repHigh\":15,\"rest\":75},{\"exercise\":\"machine_crunch\",\"sets\":4,\"repLow\":10,\"repHigh\":15,\"rest\":75}]}",
+   "started": 1796175631425,
+   "finished": 1796175631466,
+   "note": ""
+  },
+  {
+   "id": "8f5a7ee5-1ee9-4315-93f1-c6a825395cc7",
+   "plan_id": "4085b386-2adc-42cb-9645-102f9e2fc208",
+   "day_index": 0,
+   "day": "{\"name\":\"W1 · Press\",\"items\":[{\"exercise\":\"overhead_press\",\"sets\":3,\"repLow\":5,\"repHigh\":5,\"rest\":180,\"style\":\"amrap\",\"perSet\":[{\"r\":5,\"p\":0.65},{\"r\":5,\"p\":0.75},{\"r\":5,\"p\":0.85,\"a\":1}]},{\"exercise\":\"overhead_press\",\"sets\":5,\"repLow\":10,\"repHigh\":10,\"rest\":105,\"perSet\":[{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5},{\"r\":10,\"p\":0.5}],\"tier\":\"B\",\"tmOf\":\"overhead_press\"},{\"exercise\":\"lat_pulldown\",\"sets\":5,\"repLow\":10,\"repHigh\":10,\"rest\":105}]}",
+   "started": 1796175631562,
+   "finished": 1796175631590,
+   "note": ""
+  }
+ ],
+ "set_log": [
+  {
+   "id": "6dbcbba9-2305-4806-9b2c-5501d21ceca1",
+   "session_id": "9c16a488-e5fe-4549-9909-6ac164576c7d",
+   "exercise_id": "back_squat",
+   "kg": 80.0,
+   "reps": 5,
+   "ord": 0,
+   "at": 1796175631344,
+   "type": "work",
+   "effort": null,
+   "rpe": null,
+   "note": "",
+   "rest": null,
+   "side": "",
+   "secs": null,
+   "meters": null,
+   "slot": null
+  },
+  {
+   "id": "8c4f9130-901a-4ce2-810a-2cf49e03dc2a",
+   "session_id": "9c16a488-e5fe-4549-9909-6ac164576c7d",
+   "exercise_id": "pull_up",
+   "kg": 0.0,
+   "reps": 8,
+   "ord": 1,
+   "at": 1796175631350,
+   "type": "work",
+   "effort": null,
+   "rpe": null,
+   "note": "",
+   "rest": null,
+   "side": "",
+   "secs": null,
+   "meters": null,
+   "slot": null
+  },
+  {
+   "id": "b89232b8-c574-4da5-a522-68e565095ce9",
+   "session_id": "9c16a488-e5fe-4549-9909-6ac164576c7d",
+   "exercise_id": "back_squat",
+   "kg": 80.0,
+   "reps": 5,
+   "ord": 2,
+   "at": 1796175631354,
+   "type": "work",
+   "effort": null,
+   "rpe": null,
+   "note": "",
+   "rest": null,
+   "side": "",
+   "secs": null,
+   "meters": null,
+   "slot": null
+  },
+  {
+   "id": "de04a6da-aad5-49f1-80f2-15f162024604",
+   "session_id": "9c16a488-e5fe-4549-9909-6ac164576c7d",
+   "exercise_id": "pull_up",
+   "kg": 0.0,
+   "reps": 8,
+   "ord": 3,
+   "at": 1796175631359,
+   "type": "work",
+   "effort": null,
+   "rpe": null,
+   "note": "",
+   "rest": null,
+   "side": "",
+   "secs": null,
+   "meters": null,
+   "slot": null
+  },
+  {
+   "id": "e453dceb-6d66-4627-b694-ce941a907df0",
+   "session_id": "9c16a488-e5fe-4549-9909-6ac164576c7d",
+   "exercise_id": "back_squat",
+   "kg": 80.0,
+   "reps": 5,
+   "ord": 4,
+   "at": 1796175631362,
+   "type": "work",
+   "effort": null,
+   "rpe": null,
+   "note": "",
+   "rest": null,
+   "side": "",
+   "secs": null,
+   "meters": null,
+   "slot": null
+  },
+  {
+   "id": "b7344da5-5ea9-4c89-943f-137ca570f686",
+   "session_id": "9c16a488-e5fe-4549-9909-6ac164576c7d",
+   "exercise_id": "pull_up",
+   "kg": 0.0,
+   "reps": 8,
+   "ord": 5,
+   "at": 1796175631367,
+   "type": "work",
+   "effort": null,
+   "rpe": null,
+   "note": "",
+   "rest": null,
+   "side": "",
+   "secs": null,
+   "meters": null,
+   "slot": null
+  },
+  {
+   "id": "81b79f93-63ac-4bd1-a36e-b2fdbe6b497b",
+   "session_id": "57b1339c-0800-46c6-a479-5c1131eed600",
+   "exercise_id": "back_squat",
+   "kg": 82.5,
+   "reps": 5,
+   "ord": 0,
+   "at": 1796175631433,
+   "type": "work",
+   "effort": null,
+   "rpe": null,
+   "note": "",
+   "rest": null,
+   "side": "",
+   "secs": null,
+   "meters": null,
+   "slot": null
+  },
+  {
+   "id": "0e2625d7-83fc-49b3-8bd8-1302090e687a",
+   "session_id": "57b1339c-0800-46c6-a479-5c1131eed600",
+   "exercise_id": "pull_up",
+   "kg": 0.0,
+   "reps": 9,
+   "ord": 1,
+   "at": 1796175631438,
+   "type": "work",
+   "effort": null,
+   "rpe": null,
+   "note": "",
+   "rest": null,
+   "side": "",
+   "secs": null,
+   "meters": null,
+   "slot": null
+  },
+  {
+   "id": "922e108c-0dd0-47d5-a816-fc42478cdd40",
+   "session_id": "57b1339c-0800-46c6-a479-5c1131eed600",
+   "exercise_id": "back_squat",
+   "kg": 82.5,
+   "reps": 5,
+   "ord": 2,
+   "at": 1796175631442,
+   "type": "work",
+   "effort": null,
+   "rpe": null,
+   "note": "",
+   "rest": null,
+   "side": "",
+   "secs": null,
+   "meters": null,
+   "slot": null
+  },
+  {
+   "id": "5ff5aff5-f217-4d29-899c-0cc03eb76586",
+   "session_id": "57b1339c-0800-46c6-a479-5c1131eed600",
+   "exercise_id": "pull_up",
+   "kg": 0.0,
+   "reps": 9,
+   "ord": 3,
+   "at": 1796175631447,
+   "type": "work",
+   "effort": null,
+   "rpe": null,
+   "note": "",
+   "rest": null,
+   "side": "",
+   "secs": null,
+   "meters": null,
+   "slot": null
+  },
+  {
+   "id": "09c291e1-3b91-4ba4-8f28-d5a025f77423",
+   "session_id": "57b1339c-0800-46c6-a479-5c1131eed600",
+   "exercise_id": "back_squat",
+   "kg": 82.5,
+   "reps": 5,
+   "ord": 4,
+   "at": 1796175631451,
+   "type": "work",
+   "effort": null,
+   "rpe": null,
+   "note": "",
+   "rest": null,
+   "side": "",
+   "secs": null,
+   "meters": null,
+   "slot": null
+  },
+  {
+   "id": "09719a74-7150-4a40-83c7-4ac717b8abaa",
+   "session_id": "57b1339c-0800-46c6-a479-5c1131eed600",
+   "exercise_id": "pull_up",
+   "kg": 0.0,
+   "reps": 9,
+   "ord": 5,
+   "at": 1796175631456,
+   "type": "work",
+   "effort": null,
+   "rpe": null,
+   "note": "",
+   "rest": null,
+   "side": "",
+   "secs": null,
+   "meters": null,
+   "slot": null
+  },
+  {
+   "id": "b5a9965b-8586-42e6-a2ac-0b1ab3ca8bde",
+   "session_id": "8f5a7ee5-1ee9-4315-93f1-c6a825395cc7",
+   "exercise_id": "overhead_press",
+   "kg": 60.0,
+   "reps": 5,
+   "ord": 0,
+   "at": 1796175631571,
+   "type": "work",
+   "effort": null,
+   "rpe": null,
+   "note": "",
+   "rest": null,
+   "side": "",
+   "secs": null,
+   "meters": null,
+   "slot": null
+  },
+  {
+   "id": "b8904253-4569-4a22-9166-daaf4e605de9",
+   "session_id": "8f5a7ee5-1ee9-4315-93f1-c6a825395cc7",
+   "exercise_id": "overhead_press",
+   "kg": 60.0,
+   "reps": 5,
+   "ord": 1,
+   "at": 1796175631575,
+   "type": "work",
+   "effort": null,
+   "rpe": null,
+   "note": "",
+   "rest": null,
+   "side": "",
+   "secs": null,
+   "meters": null,
+   "slot": null
+  },
+  {
+   "id": "af325832-8bf3-4ed9-b07e-058ecc6c2827",
+   "session_id": "8f5a7ee5-1ee9-4315-93f1-c6a825395cc7",
+   "exercise_id": "overhead_press",
+   "kg": 60.0,
+   "reps": 5,
+   "ord": 2,
+   "at": 1796175631579,
+   "type": "work",
+   "effort": null,
+   "rpe": null,
+   "note": "",
+   "rest": null,
+   "side": "",
+   "secs": null,
+   "meters": null,
+   "slot": null
+  }
+ ],
+ "body": [
+  {
+   "id": "ab837977-86a5-458d-8821-63dbc70da859",
+   "at": 1796175631619,
+   "kg": 81.4,
+   "fat": 17.5,
+   "json": "{}"
+  }
+ ],
+ "ex_note": [
+  {
+   "exercise_id": "back_squat",
+   "note": "knees out, brace"
+  }
+ ],
+ "sha256": "177662ea7433c9e77898e6bbd59634d3832503a9a3c63cc656da031e619056ca"
+}

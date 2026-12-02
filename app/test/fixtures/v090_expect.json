@@ -1,0 +1,52 @@
+{
+ "made_by": "FightMilk 0.9.0 (git 8958d13), its own code",
+ "user_version": 3,
+ "kv": {
+  "settings": "{\"aiOn\":false,\"ai\":{\"kind\":\"claude\",\"model\":\"claude-opus-5-5\",\"baseUrl\":null},\"preview\":true,\"autoPacks\":false,\"keepAwake\":true,\"rest\":120,\"steps\":{},\"chatProject\":false,\"smartRest\":true,\"sound\":\"cute\",\"remindDays\":[2,4],\"remindAt\":450,\"autoUpdate\":false,\"aiAuto\":false,\"hideRecents\":false,\"warmups\":false,\"restOff\":false,\"checkIn\":false,\"effortChips\":false,\"simple\":false,\"deloadEvery\":0,\"formula\":\"epley\",\"effortDrives\":true,\"dropPct\":10,\"missesToDrop\":2,\"progSpeed\":\"fast\",\"climb\":false,\"tips\":true,\"chartSmooth\":false,\"chartDots\":true,\"badges\":true,\"weighAt\":-1,\"leftHanded\":false,\"dimRest\":false}",
+  "gyms": "[{\"id\":\"73d10df5-0c59-44f9-9ab8-57067b831049\",\"name\":\"Home garage\",\"items\":[\"barbell\",\"bench\",\"dumbbells\",\"rack\"],\"maxDb\":32.0,\"platesUnit\":\"lb\"}]",
+  "gym_active": "73d10df5-0c59-44f9-9ab8-57067b831049",
+  "profile": "{\"goal\":\"both\",\"days\":4,\"minutes\":60,\"have\":[\"bodyweight\",\"dumbbell\",\"barbell\"],\"avoid\":[],\"unit\":\"kg\",\"split\":null}",
+  "ex_prefs": "{\"fav\":[],\"hide\":[],\"names\":{},\"scheme\":{\"back_squat\":\"linear\"},\"step\":{}}",
+  "last_day:2ec8d07e-f5ba-4898-bff7-bf4b19260212": "1",
+  "auto_changes": "[{\"at\":1796175611313,\"key\":\"back_squat\",\"from\":{\"exercise_id\":\"back_squat\",\"work_kg\":80.0,\"misses\":1,\"work_reps\":null,\"updated\":1796175611214,\"why\":\"Same weight: a set was short of 6 reps (1 of 2 before it drops)\"},\"to\":{\"exercise_id\":\"back_squat\",\"work_kg\":85.0,\"misses\":0,\"work_reps\":null,\"updated\":1796175611294,\"why\":\"+2.5 kg: every set reached 5 (this lift adds weight every workout)\"},\"why\":\"+2.5 kg: every set reached 5 (this lift adds weight every workout)\"}]",
+  "badges_seen": "[\"first\",\"t1\",\"back_squat_1\",\"pr\"]",
+  "picked": "{}",
+  "override": "{}",
+  "last_day:09e90895-51cc-48da-8fe3-ee77d138bb87": "0"
+ },
+ "lift_state": {
+  "pull_up": "{\"exercise_id\":\"pull_up\",\"work_kg\":0.0,\"misses\":0,\"work_reps\":8,\"updated\":1796175611295,\"why\":\"One more rep: every set hit 7\"}",
+  "deadlift": "{\"exercise_id\":\"deadlift\",\"work_kg\":112.0,\"misses\":0,\"work_reps\":null,\"updated\":1796175611349,\"tm\":140.0}",
+  "bench_press": "{\"exercise_id\":\"bench_press\",\"work_kg\":72.0,\"misses\":0,\"work_reps\":null,\"updated\":1796175611353,\"tm\":90.0}",
+  "back_squat": "{\"exercise_id\":\"back_squat\",\"work_kg\":85.0,\"misses\":0,\"work_reps\":null,\"updated\":1796175611358,\"tm\":120.0,\"why\":\"+2.5 kg: every set reached 5 (this lift adds weight every workout)\"}",
+  "overhead_press": "{\"exercise_id\":\"overhead_press\",\"work_kg\":40.0,\"misses\":0,\"work_reps\":null,\"updated\":1796175611420,\"tm\":50.0,\"why\":\"Program rule (tm): training max kept\"}"
+ },
+ "counts": {
+  "plan": 2,
+  "session": 3,
+  "set_log": 15,
+  "body": 1,
+  "ex_note": 1,
+  "lift_state": 5
+ },
+ "history": 3,
+ "program_first": "overhead_press",
+ "plan_days": [
+  "W1 · Press",
+  "W1 · Deadlift",
+  "W1 · Bench",
+  "W1 · Squat",
+  "W2 · Press",
+  "W2 · Deadlift",
+  "W2 · Bench",
+  "W2 · Squat",
+  "W3 · Press",
+  "W3 · Deadlift",
+  "W3 · Bench",
+  "W3 · Squat",
+  "W4 · Press",
+  "W4 · Deadlift",
+  "W4 · Bench",
+  "W4 · Squat"
+ ]
+}

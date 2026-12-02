@@ -13,3 +13,4 @@ app/android/app/.cxx/
 app/android/build/
 **/build/
 __pycache__/
+*.pyc
