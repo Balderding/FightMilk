@@ -26,9 +26,9 @@ class RulesScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('How the weights move')),
         body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
-          const Dim('These follow your settings (Settings → Progress), so they change when you change them.', size: 12.5),
+          const Dim('These follow your settings (Settings → Progression), so they change when you change them.', size: 12.5),
           const SizedBox(height: 8),
-          for (final (h, b) in rulesText(progressRules, deloadEvery: s.settings.deloadEvery, climb: s.settings.climb, u: s.unit))
+          for (final (h, b) in rulesText(progressRules, deloadEvery: s.settings.deloadEvery, climb: s.settings.climb, u: s.unit, simple: s.settings.simple))
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(h, style: const TextStyle(fontWeight: FontWeight.w600)), const SizedBox(height: 2), Dim(b, size: 13.5)]),
@@ -113,7 +113,7 @@ Future<void> whySheet(BuildContext context, AppState s, Exercise e, PlanItem it,
             Dim(exerciseWhy(e, index, s.profile, sore: s.soreToday), size: 13.5),
             const SizedBox(height: 10),
             const Text('This rest', style: TextStyle(fontWeight: FontWeight.w600)),
-            Dim(restWhy(e, it, smart: s.settings.smartRest && s.settings.rest == null && !it.ownRest, planRest: it.ownRest ? it.restSec : (s.settings.rest ?? it.restSec), own: it.ownRest, fixed: s.settings.rest != null, setReps: setReps), size: 13.5),
+            Dim(restWhy(e, it, smart: s.settings.smartRest && s.settings.rest == null && !it.ownRest, planRest: it.ownRest ? it.restSec : (s.settings.rest ?? it.restSec), own: it.ownRest, fixed: s.settings.rest != null, setReps: setReps, simple: s.settings.simple), size: 13.5),
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerLeft,
@@ -136,13 +136,16 @@ class TipCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    if (s.settings.simple || !s.settings.tips || s.tipOff == '${now.year}-${now.month}-${now.day}') return const SizedBox.shrink();
+    // research 2 #7: a new install's first 14 days have their own tips in order, shown in Simple mode too
+    final first = s.firstTip;
+    if ((s.settings.simple && first == null) || !s.settings.tips || s.tipOff == '${now.year}-${now.month}-${now.day}') return const SizedBox.shrink();
     return Card(
+      key: const Key('tipCard'),
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       child: ListTile(
         leading: const Icon(Icons.lightbulb_outline, color: C.gold),
-        title: const Text('Tip'),
-        subtitle: Dim(tipOfDay(now), size: 12.5),
+        title: Text(first == null ? 'Tip' : 'Tip for day ${s.daysSinceStart! + 1}'),
+        subtitle: Dim(first ?? tipOfDay(now), size: 12.5),
         trailing: IconButton(tooltip: 'Put away for today', icon: const Icon(Icons.close, size: 18), onPressed: s.hideTip),
       ),
     );
@@ -188,12 +191,16 @@ class StallCard extends StatelessWidget {
   final Exercise e;
   const StallCard({super.key, required this.s, required this.e});
   @override
-  Widget build(BuildContext context) => CachedFuture<Stall?>(
+  Widget build(BuildContext context) => CachedFuture<(Stall?, StallCause?)>(
         cacheKey: '${s.historyVersion}|${e.id}',
-        load: () => s.stallFor(e),
+        load: () async {
+          final st = await s.stallFor(e);
+          return (st, st == null ? null : await s.stallCauseFor(e)); // research 3 #4: read the cause
+        },
         builder: (c, snap) {
-          final st = snap.data;
+          final st = snap.data?.$1;
           if (st == null) return const SizedBox.shrink();
+          final light = (s.light[e.id] ?? 0) > 0;
           final v = s.variationFor(e);
           final inBlock = s.blockSwapOf(e.id) != null;
           final canSwap = s.blockSwapPlaces(e.id).isNotEmpty; // not a program's % lift (review 2, P1-3)
@@ -203,8 +210,21 @@ class StallCard extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Row(children: [Icon(Icons.trending_flat, color: C.gold, size: 20), SizedBox(width: 6), Text('Stuck', style: TextStyle(fontWeight: FontWeight.w600))]),
                 const SizedBox(height: 4),
-                Dim(stallAdvice(e, st), size: 13),
+                Dim(stallAdvice(e, st, cause: snap.data?.$2, u: s.unit), size: 13),
                 Wrap(spacing: 4, children: [
+                  // research 3 #4: one tap, this lift lighter for a week; its progress stays
+                  if (!light)
+                    TextButton.icon(
+                      key: const Key('lighterWeek'),
+                      onPressed: () async {
+                        await s.lighterWeek(e.id);
+                        if (context.mounted) toast(context, '${e.name}: 10% lighter for a week. Your progress stays where it is.');
+                      },
+                      icon: const Icon(Icons.spa_outlined, size: 18),
+                      label: const Text('Lighter week for this lift'),
+                    ),
+                  if (light)
+                    TextButton(onPressed: () => s.clearLight(e.id), child: const Text('End the lighter week')),
                   if (v != null && !inBlock && canSwap)
                     TextButton.icon(
                       onPressed: () async {

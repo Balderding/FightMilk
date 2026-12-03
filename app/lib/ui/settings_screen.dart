@@ -20,6 +20,7 @@ import '../llm/model_store.dart';
 import '../llm/native.dart';
 import '../version.dart';
 import 'app_state.dart';
+import 'body_screen.dart' show WeighInReminderTile;
 import 'coaching_screen.dart';
 import 'coach_screen.dart';
 import 'gyms_screen.dart';
@@ -70,9 +71,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final st = s.settings;
     return [
       _Section(Icons.fitness_center, 'Workout', 'Units, screen, warm-ups, rest, sounds, weight steps',
-          ['weights in', 'units', 'kg', 'lb', 'pounds', 'kilos', 'keep the screen on', 'warm-up help', 'rest between sets', 'smart rest', 'rest off', 'reward sounds', 'smallest weight steps', 'how was that set', 'effort chips', 'buzz', 'vibrate', 'strong buzz', 'loud gym', 'spoken cues', 'voice', 'speak', 'talk', "today's weight", 'weight card', 'what weight', 'left-handed', 'left hand', 'dark screen', 'dim', 'pocket', 'rest timer', 'timer', 'awake', 'screen on'], _workout),
-      _Section(Icons.notifications_none, 'Reminders', st.remindDays.isEmpty ? 'Off' : 'On ${st.remindDays.length} days', ['remind me to train', 'reminder time', 'notifications'], _reminders),
-      _Section(Icons.trending_up, 'Progress', 'How weights go up, deloads, check-in', ['progression speed', 'how the weight goes up', 'russian', '80%', 'percent of max', 'waves', 'pyramid', 'top set', 'back-off', 'linear', 'double progression', 'by feel', 'total reps', 'drop the weight after', 'missed sessions', 'effort taps change the jump', 'deload week', 'how I feel', 'check-in', 'one-rep max formula', 'epley', 'brzycki', 'tip of the day', 'tips', 'chart', 'smooth lines', 'dots', 'badges', 'climb', 'volume climbs', 'method'], _progress),
+          ['weights in', 'units', 'kg', 'lb', 'pounds', 'kilos', 'keep the screen on', 'warm-up help', 'rest between sets', 'smart rest', 'rest off', 'reward sounds', 'smallest weight steps', 'weight step', 'plates', 'step from plates', 'gym plates', 'how was that set', 'effort chips', 'buzz', 'vibrate', 'strong buzz', 'loud gym', 'spoken cues', 'voice', 'speak', 'talk', "today's weight", 'weight card', 'what weight', 'left-handed', 'left hand', 'dark screen', 'dim', 'pocket', 'rest timer', 'timer', 'awake', 'screen on', 'open a running workout', 'resume', 'app starts', 'thumb reach', 'weight card at the bottom', 'done button', 'set and target', 'rest over', 'swap', 'skip', 'skip an exercise', 'note', 'workout buttons'], _workout),
+      _Section(Icons.notifications_none, 'Reminders', st.remindDays.isEmpty ? 'Off' : 'On ${st.remindDays.length} days', ['remind me to train', 'reminder time', 'notifications', 'training days', 'weigh-in reminder', 'weigh in', 'morning', 'been a while', 'not trained', 'come back', 'nudge'], _reminders),
+      // #12: "Progression" (the Progress tab is another place); tips, charts and badges have their own section
+      _Section(Icons.trending_up, 'Progression', 'How weights go up, deloads, check-in', ['progression speed', 'how the weight goes up', 'russian', '80%', 'percent of max', 'waves', 'pyramid', 'top set', 'back-off', 'linear', 'double progression', 'by feel', 'total reps', 'drop the weight after', 'missed sessions', 'effort taps change the jump', 'deload week', 'how i feel', 'check-in', 'one-rep max formula', 'epley', 'brzycki', 'climb', 'volume climbs', 'method', 'progress', 'keep my weights', 'manual', 'never change my weights', 'catch up', 'first workouts', 'how did it feel', 'easy good hard'], _progression),
+      _Section(Icons.palette_outlined, 'Display', 'Tip of the day, charts, badges', ['tip of the day', 'tips', 'chart', 'smooth lines', 'dots', 'badges', 'levels', 'display'], _display),
       _Section(Icons.store_mall_directory_outlined, 'Gyms & equipment', s.activeGym == null ? 'Set up your gym' : 'At ${s.activeGym!.name}', ['your gyms', 'machines', 'bar and plates', 'planet fitness', 'your setup', 'goal', 'days', 'units', 'kg', 'lb', 'sore joints', 'split'], _gyms),
       _Section(Icons.auto_awesome, 'Ask AI', st.aiOn ? 'On: ${aiKindLabel[st.ai.kind]}' : 'Off', ['ai', 'api key', 'on-phone model', 'lfm', 'claude', 'openai', 'gemini', 'own server', 'ask me first', 'auto'], (c) => [_AiCard(s: s)]),
       // F340: the status line is the section's subtitle, so it is seen without opening anything
@@ -120,7 +123,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onChanged: (v) => s.saveSettings(st.copyWith(simple: v)),
               title: const Text('Simple mode (beginner)'),
               subtitle: const Dim(
-                  'Hides the advanced tools: kinds of sets, RPE, training maxes, progression tuning, timers, tips, sore-joint and recovery cards, the extra Progress charts, Reports, Goals and badges, body numbers, tape, progress photos and strength scores. Everything still works the same. New to lifting? Try the Machine starter in Plan → Programs.',
+                  'Hides the advanced tools: kinds of sets, RPE, training maxes, progression tuning, timers, tips (the first two weeks still have theirs), sore-joint and recovery cards, the extra Progress charts, Reports, Goals and badges, body numbers, tape, progress photos and strength scores. Everything still works the same. New to lifting? Try the Machine starter in Plan → Programs.',
                   size: 12),
             ),
           ),
@@ -153,6 +156,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onChanged: (v) => s.saveSettings(st.copyWith(keepAwake: v)),
         title: const Text('Keep the screen on during a workout'),
         subtitle: const Dim('The rest timer buzzes even with the screen off.', size: 12),
+      ),
+      SwitchListTile(
+        key: const Key('openWorkoutSwitch'),
+        contentPadding: EdgeInsets.zero,
+        value: st.openWorkout,
+        onChanged: (v) => s.saveSettings(st.copyWith(openWorkout: v)),
+        title: const Text('Open a running workout when the app starts'),
+        subtitle: const Dim('Straight back to your sets after the phone closed the app. Off: the app starts on Today.', size: 12),
       ),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
@@ -191,6 +202,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onChanged: (v) => s.saveSettings(st.copyWith(askWeight: v)),
         title: const Text("Show today's weight before each exercise"),
         subtitle: const Dim('A card with the weight worked out from your last workout, and why. Use it in one tap, or change it.', size: 12),
+      ),
+      SwitchListTile(
+        key: const Key('weightLowSwitch'),
+        contentPadding: EdgeInsets.zero,
+        value: st.weightLow,
+        onChanged: st.askWeight ? (v) => s.saveSettings(st.copyWith(weightLow: v)) : null,
+        title: const Text("Today's weight by the Done button"),
+        subtitle: Dim(st.askWeight ? 'The card sits at the bottom, in thumb reach; Done set uses its weight. Off: it sits above the weight buttons.' : "Needs \"Show today's weight\".", size: 12),
+      ),
+      SwitchListTile(
+        key: const Key('doneTargetSwitch'),
+        contentPadding: EdgeInsets.zero,
+        value: st.doneTarget,
+        onChanged: (v) => s.saveSettings(st.copyWith(doneTarget: v)),
+        title: const Text('Set and target on the Done button'),
+        subtitle: const Dim('Done set shows "Set 2 of 4 · 80×8", and a rest ends with a big "Rest over: Set 3 · 80×8".', size: 12),
+      ),
+      SwitchListTile(
+        key: const Key('actionRowSwitch'),
+        contentPadding: EdgeInsets.zero,
+        value: st.actionRow,
+        onChanged: (v) => s.saveSettings(st.copyWith(actionRow: v)),
+        title: const Text('Swap, Skip and Note by the Done button'),
+        subtitle: const Dim('A row in thumb reach. Skip leaves the exercise out for today in one tap, with Undo. Off: Swap and Note sit at the end of the page.', size: 12),
       ),
       SwitchListTile(
         key: const Key('speakSwitch'),
@@ -252,7 +287,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         IconButton(tooltip: 'Play', icon: const Icon(Icons.play_circle_outline, color: C.teal), onPressed: () => s.sounds.play(Reward.exercise)),
       ]),
       Q('Smallest weight steps (${unitLabel(s.unit)})'),
-      const Dim('How much the + and − buttons add. One exercise can have its own step in the plan.', size: 12),
+      const Dim('How much the + and − buttons add. "Usual" follows your equipment; one exercise can have its own step in the plan (the same choices).', size: 12),
       const SizedBox(height: 6),
       for (final k in [StepKind.barbell, StepKind.dumbbell, StepKind.machine, StepKind.cable])
         Padding(
@@ -260,22 +295,58 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: Row(children: [
             SizedBox(width: 84, child: Text(switch (k) { StepKind.barbell => 'Barbell', StepKind.dumbbell => 'Dumbbell', StepKind.machine => 'Machine', _ => 'Cable' })),
             Expanded(
-              child: Pills<double>(
-                values: s.unit == Unit.lb ? const [2.5, 5, 10] : const [1, 1.25, 2, 2.5, 5],
-                label: (v) => fmtNum(v),
-                selected: {stepIn(k, s.unit)},
-                onTap: (v) => s.saveSettings(st.copyWith(steps: {...st.steps, '${k.name}_${s.unit.name}': v})),
+              // #14: the same list as the Plan sheet; null = not set by hand (the gym's plates or the default)
+              child: Pills<double?>(
+                key: Key('steps_${k.name}'),
+                values: [null, ...stepChoices(s.unit, extra: k == StepKind.barbell ? s.gymPlateStep : null)],
+                label: (v) => v == null ? 'Usual (${fmtNum(_usualStep(k))})' : fmtNum(v),
+                selected: {st.steps['${k.name}_${s.unit.name}']},
+                onTap: (v) => s.saveSettings(st.copyWith(steps: {
+                  for (final e in st.steps.entries) if (e.key != '${k.name}_${s.unit.name}') e.key: e.value,
+                  if (v != null) '${k.name}_${s.unit.name}': v,
+                })),
               ),
             ),
           ]),
         ),
+      SwitchListTile(
+        key: const Key('plateSteps'),
+        contentPadding: EdgeInsets.zero,
+        value: st.plateSteps,
+        onChanged: (v) => s.saveSettings(st.copyWith(plateSteps: v)),
+        title: const Text('Barbell step from the plates at my gym'),
+        subtitle: Dim(
+            s.gymPlateStep == null
+                ? 'Your gym uses the standard plates, so the usual step stays. Set your plates in Settings → Gyms & equipment.'
+                : 'The smallest plates at ${s.activeGym!.name} make ${fmtNum(s.gymPlateStep!)} ${unitLabel(s.unit)} (one on each side), unless you pick a barbell step above.',
+            size: 12),
+      ),
     ];
   }
+
+  /// The barbell, dumbbell, machine or cable step when none is set by hand (#14).
+  double _usualStep(StepKind k) => k == StepKind.barbell && s.settings.plateSteps && s.gymPlateStep != null ? s.gymPlateStep! : defaultStep(k, s.unit);
 
   List<Widget> _reminders(BuildContext context) {
     final st = s.settings;
     return [
       const Dim('A quiet "time to train" notification on the days you pick. It shows nothing on the lock screen.', size: 13),
+      // #13: one switch for the usual case, the training weekdays (they stay in step when those change)
+      Builder(builder: (_) {
+        final wd = [...?s.profile?.weekdays]..sort();
+        return SwitchListTile(
+          key: const Key('remindTrainingDays'),
+          contentPadding: EdgeInsets.zero,
+          value: s.remindOnTrainingDays,
+          onChanged: wd.isEmpty ? null : (v) => s.saveSettings(st.copyWith(remindDays: v ? wd : const [])),
+          title: const Text('Remind me on my training days'),
+          subtitle: Dim(
+              wd.isEmpty
+                  ? 'Your plan has no set weekdays. Set them in Settings → Gyms & equipment → Your setup, or pick days below.'
+                  : wd.map((d) => const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][d - 1]).join(', '),
+              size: 12),
+        );
+      }),
       const Q('Remind me to train on'),
       Pills<int>(
         values: const [1, 2, 3, 4, 5, 6, 7],
@@ -292,6 +363,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             if (t != null) await s.saveSettings(s.settings.copyWith(remindAt: t.hour * 60 + t.minute));
           },
         ),
+      // research 3 #5: one quiet note after 10 days without a workout, off unless turned on
+      SwitchListTile(
+        key: const Key('beenAWhileSwitch'),
+        contentPadding: EdgeInsets.zero,
+        value: st.beenAWhile,
+        onChanged: (v) => s.saveSettings(st.copyWith(beenAWhile: v)),
+        title: const Text('"Been a while" note'),
+        subtitle: const Dim('One quiet notification when you have not trained for 10 days, at the reminder time. Made on your phone; nothing is sent anywhere. Not during weeks marked away.', size: 12),
+      ),
+      // #17: the morning weigh-in reminder, here as well as on Progress → Body
+      const Q('Weigh-in'),
+      WeighInReminderTile(s: s, padding: EdgeInsets.zero),
       // F357: the training days in the person's own calendar app, as a file they save
       const SizedBox(height: 8),
       OutlinedButton.icon(icon: const Icon(Icons.event_outlined), label: const Text('Put my training days in my calendar…'), onPressed: () => _calendar(context)),
@@ -316,17 +399,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  List<Widget> _progress(BuildContext context) {
+  List<Widget> _progression(BuildContext context) {
     final st = s.settings;
     return [
       const Dim('How the app moves your weights after each workout. The defaults suit most people.', size: 13),
       const Q('How the weight goes up'),
       Pills<String>(
         key: const Key('methodPills'),
-        values: [for (final m in methods) m.id],
+        values: methodChoices(simple: st.simple, current: st.method), // #6: Simple mode shows three
         label: (v) => methodById[v]!.name,
         selected: {st.method},
-        onTap: (v) => s.saveSettings(st.copyWith(method: v, progSpeed: v == 'slow' || v == 'fast' ? v : 'steady')),
+        onTap: (v) => s.saveSettings(st.copyWith(method: v, progSpeed: speedOf(v))),
       ),
       Dim(methodById[st.method]?.about ?? '', size: 12),
       const Dim('This is the default for every exercise. Any exercise can use its own: Plan → tap the exercise → How the weight goes up. Programs with their own rules keep them.', size: 12),
@@ -337,33 +420,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       Align(
         alignment: Alignment.centerLeft,
         child: TextButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RulesScreen(s: s))), icon: const Icon(Icons.menu_book_outlined, size: 18), label: const Text('How the weights move')),
-      ),
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        value: st.tips,
-        onChanged: (v) => s.saveSettings(st.copyWith(tips: v)),
-        title: const Text('Tip of the day on Today'),
-        subtitle: const Dim('One short tip about training, rest or food.', size: 12),
-      ),
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        value: st.chartSmooth,
-        onChanged: (v) => s.saveSettings(st.copyWith(chartSmooth: v)),
-        title: const Text('Smooth chart lines'),
-        subtitle: const Dim('Curves instead of straight lines between workouts on Progress.', size: 12),
-      ),
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        value: st.chartDots,
-        onChanged: (v) => s.saveSettings(st.copyWith(chartDots: v)),
-        title: const Text('A dot on every workout'),
-      ),
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        value: st.badges,
-        onChanged: (v) => s.saveSettings(st.copyWith(badges: v)),
-        title: const Text('Badges and levels'),
-        subtitle: const Dim('Shown quietly in History → Reports; no pop-ups.', size: 12),
       ),
       const Q('Deload week'),
       const Dim('A lighter week (fewer sets at about 90%) so you come back fresh. Your progress does not move during it.', size: 12),
@@ -391,6 +447,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: const Text('Ask how I feel before a workout'),
         subtitle: const Dim('Rough: one set fewer and a bit lighter. Optional every time.', size: 12),
       ),
+      // research 2 #4: a first guess that is far too light catches up in a few workouts
+      SwitchListTile(
+        key: const Key('catchUpSwitch'),
+        contentPadding: EdgeInsets.zero,
+        value: st.catchUp,
+        onChanged: (v) => s.saveSettings(st.copyWith(catchUp: v)),
+        title: const Text('Catch up in the first workouts'),
+        subtitle: const Dim('In a lift’s first 3 workouts, "How did it feel?" once after its last set. Easy: 2-3 steps up next time. Hard: no jump.', size: 12),
+      ),
       if (!st.simple) ...[
         const Q('Drop the weight after'),
         Pills<int>(values: const [1, 2, 3], label: (v) => '$v missed session${v == 1 ? '' : 's'}', selected: {st.missesToDrop}, onTap: (v) => s.saveSettings(st.copyWith(missesToDrop: v))),
@@ -406,6 +471,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const Dim('How the best single lift is estimated from a set (for records and charts). Both are close below 10 reps.', size: 12),
         Pills<String>(values: const ['epley', 'brzycki'], label: (v) => v == 'epley' ? 'Epley' : 'Brzycki', selected: {st.formula}, onTap: (v) => s.saveSettings(st.copyWith(formula: v))),
       ],
+    ];
+  }
+
+  /// Settings → Display (#12): what Today, Progress and Reports show; nothing here moves a weight.
+  List<Widget> _display(BuildContext context) {
+    final st = s.settings;
+    return [
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        value: st.tips,
+        onChanged: (v) => s.saveSettings(st.copyWith(tips: v)),
+        title: const Text('Tip of the day on Today'),
+        subtitle: const Dim('One short tip about training, rest or food.', size: 12),
+      ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        value: st.chartSmooth,
+        onChanged: (v) => s.saveSettings(st.copyWith(chartSmooth: v)),
+        title: const Text('Smooth chart lines'),
+        subtitle: const Dim('Curves instead of straight lines between workouts on Progress.', size: 12),
+      ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        value: st.chartDots,
+        onChanged: (v) => s.saveSettings(st.copyWith(chartDots: v)),
+        title: const Text('A dot on every workout'),
+      ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        value: st.badges,
+        onChanged: (v) => s.saveSettings(st.copyWith(badges: v)),
+        title: const Text('Badges and levels'),
+        subtitle: const Dim('Shown quietly in History → Reports; no pop-ups.', size: 12),
+      ),
     ];
   }
 

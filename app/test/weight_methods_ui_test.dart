@@ -43,6 +43,7 @@ void main() {
         await s.finishWorkout();
       }
       await s.startWorkout();
+      await s.saveSettings(s.settings.copyWith(weightLow: false)); // the card above the steppers, with Use (batch B #4 has its own test)
     });
     return s;
   }
@@ -116,6 +117,7 @@ void main() {
     phone(t);
     final s = await make(t);
     await open(t, s);
+    await t.scrollUntilVisible(find.byKey(const Key('changeWeight')), 150, scrollable: downList()); // below the fold with the Swap/Skip/Note row up
     await t.ensureVisible(find.byKey(const Key('changeWeight')));
     await t.pump();
     await t.tap(find.byKey(const Key('changeWeight')));

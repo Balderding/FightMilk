@@ -4,6 +4,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../domain/body.dart';
+import '../domain/exercise.dart' show SetLog;
+import '../domain/reports.dart' show strengthVsBody;
 import '../domain/stats.dart';
 import '../domain/units.dart';
 import 'app_state.dart';
@@ -35,19 +37,19 @@ class _BodyScreenState extends State<BodyScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Body')),
       floatingActionButton: FloatingActionButton.extended(onPressed: _weighIn, icon: const Icon(Icons.monitor_weight_outlined), label: const Text('Weigh in')),
-      body: CachedFuture<(List<(String, DateTime, double?, double?)>, (Map<String, double>, Map<String, int>), Map<String, List<Pt>>)>(
+      body: CachedFuture<(List<(String, DateTime, double?, double?)>, (Map<String, double>, Map<String, int>), Map<String, List<Pt>>, Map<String, List<SetLog>>)>(
         cacheKey: '${s.historyVersion}|${s.tape.length}|${s.photos.length}|${s.profile?.heightCm}|${s.settings.weighAt}|${s.aims.length}',
         load: () async {
           final e = <String, List<Pt>>{};
           for (final id in const ['back_squat', 'bench_press', 'deadlift']) {
             e[id] = seriesOf(await s.repo.setsOf(id), ChartKind.e1rm);
           }
-          return (await s.repo.bodyLog(), await s.mainLifts(), e);
+          return (await s.repo.bodyLog(), await s.mainLifts(), e, await s.strengthLiftSets());
         },
         builder: (c, snap) {
           final d = snap.data;
           if (d == null) return const Center(child: CircularProgressIndicator());
-          final (log, (maxes, workouts), e1) = d;
+          final (log, (maxes, workouts), e1, liftSets) = d;
           final simple = s.settings.simple; // Simple keeps the weight card and the weigh-in (review 4, P2-6)
           final weights = [for (final b in log.reversed) if (b.$3 != null) Pt(b.$2, b.$3!, '')];
           final recent = [for (final p in weights) if (DateTime.now().difference(p.at).inDays <= 120) p];
@@ -100,6 +102,7 @@ class _BodyScreenState extends State<BodyScreen> {
                 ]),
               ),
             ),
+            _StrengthVsBody(s: s, lifts: liftSets, body: [for (final p in weights) (p.at, p.v)], label: label),
             // body fat and derived numbers (F300)
             if (!simple)
             Card(
@@ -123,33 +126,8 @@ class _BodyScreenState extends State<BodyScreen> {
             ),
             if (!simple) _TapeCard(s: s),
             if (!simple) _PhotosCard(s: s),
-            // morning weigh-in reminder (F303), off by default
-            Card(
-              child: SwitchListTile(
-                value: s.settings.weighAt >= 0,
-                onChanged: (v) async {
-                  var at = 7 * 60;
-                  if (v) {
-                    final t = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 7, minute: 0));
-                    if (t == null) return;
-                    at = t.hour * 60 + t.minute;
-                  }
-                  await s.saveSettings(s.settings.copyWith(weighAt: v ? at : -1));
-                  if (mounted) setState(() {});
-                },
-                title: const Text('Morning weigh-in reminder'),
-                subtitle: FutureBuilder<bool?>(
-                  future: s.settings.weighAt < 0 ? Future.value(true) : s.notifier.enabled(),
-                  builder: (c, n) => Dim(
-                      s.settings.weighAt < 0
-                          ? 'Off'
-                          : n.data == false
-                              ? 'Notifications are off for FightMilk in Android settings, so nothing will show.'
-                              : 'Every day at ${s.settings.weighAt ~/ 60}:${(s.settings.weighAt % 60).toString().padLeft(2, '0')}, for the 2 weeks after each visit; not on a day you have weighed in.',
-                      size: 12),
-                ),
-              ),
-            ),
+            // morning weigh-in reminder (F303), off by default; also in Settings → Reminders (#17)
+            Card(child: WeighInReminderTile(s: s, onChanged: () => setState(() {}))),
             // strength scores (F305-F309)
             if (!simple)
             Card(
@@ -319,6 +297,48 @@ Future<bool> showWeighIn(BuildContext context, AppState s, {double? prefillKg, S
 }
 
 /// Tape measurements (F301): neck to calves, left and right, and your own kinds.
+/// Research 3 #10: the plan's lifts' strength (est. 1-rep max, or the heaviest weight in Simple
+/// mode, as a share of where each started) and body weight, month by month, on one chart.
+class _StrengthVsBody extends StatelessWidget {
+  final AppState s;
+  final Map<String, List<SetLog>> lifts;
+  final List<(DateTime, double)> body;
+  final TextStyle label;
+  const _StrengthVsBody({required this.s, required this.lifts, required this.body, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final simple = s.settings.simple;
+    final rows = strengthVsBody(lifts, body, heaviest: simple);
+    final st = [for (final r in rows) if (r.$2 != null) Pt(r.$1, r.$2!, '')];
+    final bw = [for (final r in rows) if (r.$3 != null) Pt(r.$1, toUnit(r.$3!, s.unit), '')];
+    if (st.length < 2 || bw.length < 2) return const SizedBox.shrink();
+    final u = s.unit;
+    final dBody = bw.last.v - bw.first.v;
+    return Card(
+      key: const Key('strengthVsBody'),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Strength and body weight', style: TextStyle(fontWeight: FontWeight.w700)),
+          Dim(
+              'Since ${fmtDate(st.first.at)}: strength ${st.last.v >= st.first.v ? '+' : '−'}${(st.last.v - st.first.v).abs().round()}%, body weight ${dBody >= 0 ? '+' : '−'}${fmtNum(dBody.abs())} ${unitLabel(u)}.',
+              size: 12.5),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 160,
+            child: CustomPaint(
+              size: Size.infinite,
+              painter: ChartPainter(pts: st, body: bw, label: label, smooth: s.settings.chartSmooth, dots: s.settings.chartDots),
+            ),
+          ),
+          Dim(simple ? 'Line: your heaviest weights, as % of where you started (100). Blue: body weight. Month by month.' : 'Line: your est. 1-rep maxes, as % of where you started (100). Blue: body weight. Month by month.', size: 12),
+        ]),
+      ),
+    );
+  }
+}
+
 class _TapeCard extends StatelessWidget {
   final AppState s;
   const _TapeCard({required this.s});
@@ -526,4 +546,47 @@ class _PhotosCardState extends State<_PhotosCard> {
       ),
     );
   }
+}
+
+/// The morning weigh-in reminder switch (F303): on Progress → Body and in Settings → Reminders (#17).
+class WeighInReminderTile extends StatefulWidget {
+  final AppState s;
+  final VoidCallback? onChanged;
+  final EdgeInsetsGeometry? padding;
+  const WeighInReminderTile({super.key, required this.s, this.onChanged, this.padding});
+  @override
+  State<WeighInReminderTile> createState() => _WeighInReminderTileState();
+}
+
+class _WeighInReminderTileState extends State<WeighInReminderTile> {
+  AppState get s => widget.s;
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+        key: const Key('weighInReminder'),
+        contentPadding: widget.padding,
+        value: s.settings.weighAt >= 0,
+        onChanged: (v) async {
+          var at = 7 * 60;
+          if (v) {
+            final t = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 7, minute: 0));
+            if (t == null) return;
+            at = t.hour * 60 + t.minute;
+          }
+          await s.saveSettings(s.settings.copyWith(weighAt: v ? at : -1));
+          if (mounted) setState(() {});
+          widget.onChanged?.call();
+        },
+        title: const Text('Morning weigh-in reminder'),
+        subtitle: FutureBuilder<bool?>(
+          future: s.settings.weighAt < 0 ? Future.value(true) : s.notifier.enabled(),
+          builder: (c, n) => Dim(
+              s.settings.weighAt < 0
+                  ? 'Off'
+                  : n.data == false
+                      ? 'Notifications are off for FightMilk in Android settings, so nothing will show.'
+                      : 'Every day at ${s.settings.weighAt ~/ 60}:${(s.settings.weighAt % 60).toString().padLeft(2, '0')}, for the 2 weeks after each visit; not on a day you have weighed in.',
+              size: 12),
+        ),
+      );
 }

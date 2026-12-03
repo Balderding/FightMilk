@@ -199,7 +199,7 @@ void main() {
       await open(t, s);
       await tapText(t, 'Done set');
       final down = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first;
-      await t.scrollUntilVisible(find.text('Note'), 150, scrollable: down); // the chips sit just above it
+      await t.scrollUntilVisible(find.text('Next'), 150, scrollable: down); // the chips sit just above Back and Next
       expect(find.text('How was that set?').evaluate().isNotEmpty, m == 'by_feel',
           reason: m == 'by_feel' ? 'By feel needs the taps: without them it quietly runs Steady' : 'other ways keep the chips switch');
       await close(t, s);
@@ -208,7 +208,7 @@ void main() {
 
   test('bug 15: every "Settings → …" path the app or the README shows names a real section', () {
     final sections = RegExp(r"_Section\(Icons\.\w+, '([^']+)'").allMatches(File('lib/ui/settings_screen.dart').readAsStringSync()).map((m) => m.group(1)!).toSet();
-    expect(sections, containsAll(['Workout', 'Progress', 'Gyms & equipment', 'Data & privacy', 'Backup']));
+    expect(sections, containsAll(['Workout', 'Progression', 'Display', 'Gyms & equipment', 'Data & privacy', 'Backup']));
     final bad = <String>[];
     final files = [File('../README.md'), for (final f in Directory('lib').listSync(recursive: true)) if (f is File && f.path.endsWith('.dart')) f];
     for (final f in files) {
@@ -238,7 +238,7 @@ void main() {
 
     await search('simple');
     expect(find.text('Simple mode (beginner)'), findsOneWidget);
-    for (final (q, section) in [('left-handed', 'Workout'), ('dark screen', 'Workout'), ('badges', 'Progress'), ('climb', 'Progress'), ('tips', 'Progress')]) {
+    for (final (q, section) in [('left-handed', 'Workout'), ('dark screen', 'Workout'), ('badges', 'Display'), ('climb', 'Progression'), ('tips', 'Display')]) {
       await search(q);
       expect(find.text(section), findsOneWidget, reason: '"$q" should find $section');
     }
@@ -316,7 +316,7 @@ void main() {
     await tapText(t, 'Done set');
     expect(find.byTooltip('Undo last set'), findsOneWidget);
     final down = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first;
-    await t.scrollUntilVisible(find.text('Note'), 150, scrollable: down); // the set rows sit above it
+    await t.scrollUntilVisible(find.text('Next'), 150, scrollable: down); // the set rows sit above Back and Next
     final row = find.byWidgetPredicate((w) => w is Dismissible);
     expect(row, findsOneWidget);
     await t.runAsync(() => Scrollable.ensureVisible(t.element(row), alignment: 0.4));

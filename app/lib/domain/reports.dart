@@ -125,7 +125,7 @@ class YearWrap {
   const YearWrap(this.year, {this.workouts = 0, this.records = 0, this.longestStreak = 0, this.volume = 0, this.minutes = 0, this.bestMonth, this.favourite});
 }
 
-YearWrap yearWrap(int year, List<Workout> ws, List<SetLog> sets, Library lib, {int perWeek = 3}) {
+YearWrap yearWrap(int year, List<Workout> ws, List<SetLog> sets, Library lib, {int perWeek = 3, Set<DateTime> away = const {}}) {
   final r = reportFor(DateTime(year), DateTime(year + 1), ws, sets, lib);
   DateTime? best;
   var bestV = 0.0;
@@ -138,7 +138,7 @@ YearWrap yearWrap(int year, List<Workout> ws, List<SetLog> sets, Library lib, {i
   }
   final inYear = [for (final x in ws) if (x.start.year == year) x];
   return YearWrap(year,
-      workouts: r.workouts, records: r.records, longestStreak: longestWeekStreak(inYear, perWeek: perWeek), volume: r.volume, minutes: r.minutes, bestMonth: best, favourite: r.mostDone.isEmpty ? null : r.mostDone.first.$1);
+      workouts: r.workouts, records: r.records, longestStreak: longestWeekStreak(inYear, perWeek: perWeek, away: away), volume: r.volume, minutes: r.minutes, bestMonth: best, favourite: r.mostDone.isEmpty ? null : r.mostDone.first.$1);
 }
 
 /// A fun way to say a total weight (F279): cars (1,500 kg), elephants (6,000 kg), blue whales (150 t).
@@ -258,7 +258,9 @@ Set<DateTime> daysMatching(List<SetLog> sets, String exerciseId, {double kg = 0,
 
 /// Weeks in a row with at least [perWeek] workouts (F292). Rest days never break it; this week
 /// counts once it has reached the goal, and a week still going does not break the run.
-int weekStreak(List<Workout> ws, DateTime now, {required int perWeek}) {
+/// [away]: weeks marked away (holiday, ill; their Mondays): they neither break the run nor count
+/// towards it (research 3 #3).
+int weekStreak(List<Workout> ws, DateTime now, {required int perWeek, Set<DateTime> away = const {}}) {
   final need = perWeek.clamp(1, 7);
   // training days, like the ring: two workouts on one day are one day (review 3, P2-8)
   int inWeek(DateTime wk) {
@@ -267,16 +269,21 @@ int weekStreak(List<Workout> ws, DateTime now, {required int perWeek}) {
   }
   var wk = weekOf(now);
   var n = 0;
-  if (inWeek(wk) >= need) n++;
+  if (!away.contains(wk) && inWeek(wk) >= need) n++;
   wk = addDays(wk, -7);
-  while (inWeek(wk) >= need) {
+  while (true) {
+    if (away.contains(wk)) {
+      wk = addDays(wk, -7);
+      continue;
+    }
+    if (inWeek(wk) < need) break;
     n++;
     wk = addDays(wk, -7);
   }
   return n;
 }
 
-int longestWeekStreak(List<Workout> ws, {required int perWeek}) {
+int longestWeekStreak(List<Workout> ws, {required int perWeek, Set<DateTime> away = const {}}) {
   if (ws.isEmpty) return 0;
   // the local dates as UTC days: the same days and weeks as [dayOf] / [weekOf], without a time
   // zone look-up per workout (item #6: years of history); a week after the last is 7 days on
@@ -285,7 +292,15 @@ int longestWeekStreak(List<Workout> ws, {required int perWeek}) {
     final wk = d.subtract(Duration(days: d.weekday - 1));
     weeks[wk] = (weeks[wk] ?? 0) + 1;
   }
-  final l = weeks.keys.toList()..sort();
+  // research 3 #3: weeks away are left out, and a gap made only of them joins the run
+  final aw = {for (final a in away) DateTime.utc(a.year, a.month, a.day)};
+  bool joined(DateTime prev, DateTime wk) {
+    for (var w = prev.add(const Duration(days: 7)); w.isBefore(wk); w = w.add(const Duration(days: 7))) {
+      if (!aw.contains(w)) return false;
+    }
+    return true;
+  }
+  final l = [for (final w in weeks.keys) if (!aw.contains(w)) w]..sort();
   var best = 0, run = 0;
   DateTime? prev;
   for (final wk in l) {
@@ -294,7 +309,7 @@ int longestWeekStreak(List<Workout> ws, {required int perWeek}) {
       prev = wk;
       continue;
     }
-    run = prev != null && wk.difference(prev).inDays <= 7 && run > 0 ? run + 1 : 1;
+    run = prev != null && run > 0 && joined(prev, wk) ? run + 1 : 1;
     if (run > best) best = run;
     prev = wk;
   }
@@ -408,7 +423,7 @@ class Award {
 }
 
 /// The badges earned so far (F297). Quiet: they show in Reports and play the badge sound once.
-List<Award> badgesEarned(List<Workout> ws, List<SetLog> sets, Library lib, {int perWeek = 3}) {
+List<Award> badgesEarned(List<Workout> ws, List<SetLog> sets, Library lib, {int perWeek = 3, Set<DateTime> away = const {}}) {
   final byEx = <String, List<SetLog>>{};
   for (final x in sets) {
     (byEx[x.exerciseId] ??= []).add(x);
@@ -417,7 +432,8 @@ List<Award> badgesEarned(List<Workout> ws, List<SetLog> sets, Library lib, {int 
       liftedKg: sets.where((x) => x.counts).fold<double>(0, (a, x) => a + x.kg * x.reps),
       record: anyRecord(byEx, lib),
       tops: {for (final id in plateLifts) id: (byEx[id] ?? const []).where((x) => x.counts && x.reps > 0).fold<double>(0, (a, x) => x.kg > a ? x.kg : a)},
-      perWeek: perWeek);
+      perWeek: perWeek,
+      away: away);
 }
 
 /// The lifts of the plate clubs (badges).
@@ -439,7 +455,7 @@ bool anyRecord(Map<String, List<SetLog>> byEx, Library lib) {
 /// Reports from all sets through [badgesEarned]): the workouts (only their starts are read), kg
 /// lifted in all (counted sets, weight x reps), a record ever, and the best counted weight with
 /// reps of each [plateLifts] lift (0 = none).
-List<Award> badgesFrom(List<Workout> ws, {required double liftedKg, required bool record, required Map<String, double> tops, int perWeek = 3}) {
+List<Award> badgesFrom(List<Workout> ws, {required double liftedKg, required bool record, required Map<String, double> tops, int perWeek = 3, Set<DateTime> away = const {}}) {
   final out = <Award>[];
   final n = ws.length;
   if (n >= 1) out.add(const Award('first', 'First workout', 'You started.'));
@@ -458,9 +474,37 @@ List<Award> badgesFrom(List<Workout> ws, {required double liftedKg, required boo
       if (top >= kg - 0.01) out.add(Award('${id}_$p', '$p-plate ${name.toLowerCase()}', '$name with $p plate${p == 1 ? '' : 's'} a side.'));
     }
   }
-  final longest = longestWeekStreak(ws, perWeek: perWeek);
+  final longest = longestWeekStreak(ws, perWeek: perWeek, away: away);
   for (final k in const [4, 12, 26, 52]) {
     if (longest >= k) out.add(Award('s$k', '$k weeks in a row', '$k weeks on plan in a row.'));
+  }
+  out.addAll(stayingBadges(ws));
+  return out;
+}
+
+/// Days between two workouts that make the next one a come-back (the "Came back" badge).
+const cameBackDays = 21;
+
+/// Research 3 #8, badges for sticking with it: "Came back" (a workout after [cameBackDays] or
+/// more days away), "1 year of training" (a workout a year or more after the first), and "Every
+/// month of `year`" (a workout in each of a year's 12 months; one badge per such year).
+List<Award> stayingBadges(List<Workout> ws) {
+  if (ws.isEmpty) return const [];
+  final t = [for (final x in ws) x.start]..sort();
+  final out = <Award>[];
+  for (var i = 1; i < t.length; i++) {
+    if (dayOf(t[i]).difference(dayOf(t[i - 1])).inDays >= cameBackDays) {
+      out.add(const Award('back', 'Came back', 'Back to training after 3 weeks or more away.'));
+      break;
+    }
+  }
+  if (dayOf(t.last).difference(dayOf(t.first)).inDays >= 365) out.add(const Award('y1', '1 year of training', 'A year since your first workout, and still at it.'));
+  final months = <int, Set<int>>{};
+  for (final x in t) {
+    (months[x.year] ??= {}).add(x.month);
+  }
+  for (final y in months.keys.toList()..sort()) {
+    if (months[y]!.length == 12) out.add(Award('months_$y', 'Every month of $y', 'A workout in every month of $y.'));
   }
   return out;
 }
@@ -481,3 +525,66 @@ String levelName(int level) => levelNames[((level - 1) ~/ 4).clamp(0, levelNames
 
 /// "1,234 kg" in the person's unit, rounded.
 String bigWeight(double kg, Unit u) => '${fmtNum(toUnit(kg, u).roundToDouble())} ${unitLabel(u)}';
+
+// ---------- looking back (research 3 #6) ----------
+
+/// A workout's best set: the highest est. 1-rep max, or for a bodyweight lift the most reps.
+SetLog bestSetOf(List<SetLog> l, {bool bodyweight = false}) =>
+    l.reduce((a, b) => (bodyweight ? (b.reps > a.reps || (b.reps == a.reps && b.kg > a.kg)) : e1rm(b.kg, b.reps) > e1rm(a.kg, a.reps)) ? b : a);
+
+/// "Where you started" and "This time last year" for one lift: the best set of its first workout
+/// (only once that is 4 weeks or more back) and of its workout nearest to a year ago (within 3
+/// weeks either side). Counted sets only; nulls when there is nothing to show.
+({SetLog? first, SetLog? yearAgo}) lookBack(List<SetLog> sets, DateTime now, {bool bodyweight = false}) {
+  final by = <String, List<SetLog>>{};
+  for (final x in sets) {
+    if (x.counts && x.at != null && (x.reps > 0 || x.kg > 0)) (by[x.sessionId] ??= []).add(x);
+  }
+  if (by.isEmpty) return (first: null, yearAgo: null);
+  DateTime at(List<SetLog> l) => l.map((x) => x.at!).reduce((a, b) => a.isBefore(b) ? a : b);
+  final ses = by.values.toList()..sort((a, b) => at(a).compareTo(at(b)));
+  final first = now.difference(at(ses.first)).inDays >= 28 ? bestSetOf(ses.first, bodyweight: bodyweight) : null;
+  final ago = DateTime(now.year - 1, now.month, now.day);
+  List<SetLog>? near;
+  var gap = 22;
+  for (final l in ses) {
+    final d = dayOf(at(l)).difference(ago).inDays.abs();
+    if (d < gap) {
+      gap = d;
+      near = l;
+    }
+  }
+  return (first: first, yearAgo: near == null ? null : bestSetOf(near, bodyweight: bodyweight));
+}
+
+// ---------- strength against body weight (research 3 #10) ----------
+
+/// Month by month: the lifts' strength as a share of where each started (100 = its first month;
+/// the best est. 1-rep max of the month, or the heaviest weight when [heaviest]), averaged over
+/// the lifts done that month, and the month's average body weight. [lifts]: each lift's sets
+/// (weighted lifts only); [body]: weigh-ins. Months with neither are left out.
+List<(DateTime month, double? strength, double? bodyKg)> strengthVsBody(Map<String, List<SetLog>> lifts, List<(DateTime, double)> body, {bool heaviest = false}) {
+  final strength = <DateTime, List<double>>{};
+  for (final l in lifts.values) {
+    final per = <DateTime, double>{};
+    for (final x in l) {
+      if (!x.counts || x.at == null || x.reps <= 0 || x.kg <= 0) continue;
+      final m = DateTime(x.at!.year, x.at!.month);
+      final v = heaviest ? x.kg : e1rm(x.kg, x.reps);
+      if (v > (per[m] ?? 0)) per[m] = v;
+    }
+    if (per.isEmpty) continue;
+    final months = per.keys.toList()..sort();
+    final base = per[months.first]!;
+    for (final m in months) {
+      (strength[m] ??= []).add(per[m]! / base * 100);
+    }
+  }
+  final weights = <DateTime, List<double>>{};
+  for (final (t, kg) in body) {
+    (weights[DateTime(t.year, t.month)] ??= []).add(kg);
+  }
+  double avg(List<double> l) => l.reduce((a, b) => a + b) / l.length;
+  final months = {...strength.keys, ...weights.keys}.toList()..sort();
+  return [for (final m in months) (m, strength[m] == null ? null : avg(strength[m]!), weights[m] == null ? null : avg(weights[m]!))];
+}

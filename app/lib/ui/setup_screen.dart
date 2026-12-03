@@ -4,6 +4,7 @@ import '../domain/exercise.dart';
 import '../domain/gym.dart';
 import '../domain/plan.dart';
 import '../domain/plan_maker.dart';
+import '../domain/programs.dart';
 import '../domain/body.dart';
 import '../domain/units.dart';
 import '../domain/volume.dart';
@@ -26,6 +27,21 @@ class SetupScreen extends StatefulWidget {
 class _SetupScreenState extends State<SetupScreen> {
   late Profile p;
   bool busy = false;
+
+  /// Research 2 #1: "New to lifting?" is answered first on a new install (null = not yet); Skip
+  /// and Make my plan wait for it, so a beginner is never set up as 'some' by default.
+  String? _exp;
+  bool get _asked => !widget.firstRun || _exp != null;
+
+  /// The answer: 'new' also means 3 days a week (and, when the plan is made, the Machine starter
+  /// and Simple mode); the others go back to the usual 4 days if 'new' had set 3.
+  void _setExp(String x) => setState(() {
+        final was = _exp;
+        _exp = x;
+        p = p.copyWith(experience: x);
+        if (x == 'new' && p.weekdays.isEmpty) p = p.copyWith(days: 3);
+        if (x != 'new' && was == 'new' && p.weekdays.isEmpty && p.days == 3) p = p.copyWith(days: 4);
+      });
 
   @override
   void initState() {
@@ -63,6 +79,21 @@ class _SetupScreenState extends State<SetupScreen> {
         bodyKg: w != null && validBodyKg(fromUnit(w, x.unit)) ? fromUnit(w, x.unit) : null, age: a != null && a >= 12 && a <= 100 ? a : null, heightCm: h, items: x.items);
   }
 
+  Widget _bwField() => TextField(
+      key: const Key('bodyWeight'),
+      enableIMEPersonalizedLearning: !keyboardHidden,
+      controller: _bw,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: InputDecoration(labelText: 'Body weight', suffixText: unitLabel(p.unit), isDense: true));
+
+  /// "Rather not say" gives a guess half-way between the two (research 2 #2).
+  Widget _sexPills() => Pills<String?>(
+        values: const [null, 'f', 'm'],
+        label: (x) => switch (x) { 'f' => 'Female', 'm' => 'Male', _ => 'Rather not say' },
+        selected: {p.sex},
+        onTap: (x) => setState(() => p = x == null ? Profile.fromJson({...p.toJson()..remove('sex')}).copyWith(items: p.items) : p.copyWith(sex: x)),
+      );
+
   static String _muscle(String m) => '${m[0].toUpperCase()}${m.substring(1)}';
 
   Set<T> _toggle<T>(Set<T> s, T v) => s.contains(v) ? ({...s}..remove(v)) : {...s, v};
@@ -81,8 +112,17 @@ class _SetupScreenState extends State<SetupScreen> {
       await s.saveGym(Gym.create(t.id == 'bodyweight' ? 'Bodyweight' : t.label, {...t.items}, maxDumbbellKg: t.maxDumbbellKg), use: true);
     }
     await s.saveProfile(p);
+    final beginner = widget.firstRun && p.experience == 'new';
+    if (widget.firstRun) {
+      await s.markStart(); // research 2 #7-#9: the first weeks count from today
+      // research 2 #6: Simple mode on for a new lifter only (on a new install; "Show everything" on the tour card)
+      if (beginner && !s.settings.simple) await s.saveSettings(s.settings.copyWith(simple: true));
+    }
     if (!mounted) return;
-    if (ai) {
+    final starter = templateById('machine_starter');
+    if (beginner && !ai && starter != null && (p.have.contains(Equipment.machine) || p.have.contains(Equipment.cable))) {
+      await s.startProgram(buildProgram(starter, s.profile!, s.lib), const {});
+    } else if (ai) {
       final done = await runAi(context, s, () => s.aiPlanRequest(p));
       if (!mounted) return;
       if (!done) {
@@ -104,9 +144,20 @@ class _SetupScreenState extends State<SetupScreen> {
 
   /// "Skip": a 4-day plan for the gym kinds most have (barbell, dumbbells, machines, cables), in
   /// the phone's own units. Everything can be changed later (Settings → Your setup).
+  /// "New to lifting?" is answered before it (research 2 #1), and the body weight and sex typed
+  /// above it are kept: a new lifter gets 3 days and the Machine starter.
   Future<void> _skip() async {
+    if (!_asked) return;
     setState(() {
-      p = Profile(goal: Goal.both, days: 4, minutes: 60, have: const {Equipment.barbell, Equipment.dumbbell, Equipment.machine, Equipment.cable}, avoid: const {}, unit: p.unit);
+      p = Profile(
+          goal: Goal.both,
+          days: _exp == 'new' ? 3 : 4,
+          minutes: 60,
+          have: const {Equipment.barbell, Equipment.dumbbell, Equipment.machine, Equipment.cable},
+          avoid: const {},
+          unit: p.unit,
+          experience: _exp ?? p.experience,
+          sex: p.sex);
       _tpl = null;
     });
     await _make(ai: false);
@@ -132,16 +183,45 @@ class _SetupScreenState extends State<SetupScreen> {
       appBar: AppBar(title: Text(widget.firstRun ? "Let's set you up" : 'Your setup'), automaticallyImplyLeading: !widget.firstRun),
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
-          if (widget.firstRun) const Padding(padding: EdgeInsets.only(top: 8), child: Dim('Three quick answers. Everything else has a sensible start and can be changed any time.', size: 13)),
-          // F388 / F390: no questions at all, or bring everything back from a backup
+          if (widget.firstRun) const Padding(padding: EdgeInsets.only(top: 8), child: Dim('A few quick answers. Everything else has a sensible start and can be changed any time.', size: 13)),
+          // research 2 #1: asked first, and Skip does not go round it
+          if (widget.firstRun) ...[
+            const Q('New to lifting?'),
+            Pills<String>(
+              values: const ['new', 'some', 'years'],
+              label: (x) => switch (x) { 'new' => 'Yes, new', 'some' => 'Up to 2 years', _ => 'Years of training' },
+              selected: {if (_exp != null) _exp!},
+              onTap: _setExp,
+            ),
+            Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Dim(
+                    _exp == 'new'
+                        ? 'A gentle start: 3 days a week on machines (the Machine starter), and Simple mode hides the extras. Change any of it later.'
+                        : 'New: 3 days a week on machines, fewer sets to start. Years: a set more on the extras.',
+                    size: 12)),
+          ],
+          // F388 / F390: no more questions, or bring everything back from a backup
           if (widget.firstRun && !busy)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Wrap(spacing: 8, runSpacing: 4, children: [
-                OutlinedButton.icon(key: const Key('skipSetup'), onPressed: _skip, icon: const Icon(Icons.fast_forward_outlined, size: 18), label: const Text('Skip: use the defaults')),
+                OutlinedButton.icon(key: const Key('skipSetup'), onPressed: _asked ? _skip : null, icon: const Icon(Icons.fast_forward_outlined, size: 18), label: const Text('Skip: use the defaults')),
                 OutlinedButton.icon(key: const Key('haveBackup'), onPressed: _backup, icon: const Icon(Icons.restore, size: 18), label: const Text('I have a backup')),
               ]),
             ),
+          // research 2 #2: body weight and sex up front, so the first weights have numbers
+          if (widget.firstRun) ...[
+            const Q('About you (optional)'),
+            const Dim('For a first guess at your weights. Stays on your phone.', size: 12),
+            const SizedBox(height: 4),
+            Row(children: [
+              Expanded(child: _bwField()),
+              const Spacer(),
+            ]),
+            const SizedBox(height: 6),
+            _sexPills(),
+          ],
           const Q('Days per week'),
           Pills(values: const [1, 2, 3, 4, 5, 6, 7], label: (d) => '$d', selected: {p.days}, onTap: (d) => setState(() => p = p.copyWith(days: d, weekdays: p.weekdays.length == d ? null : const []))),
           if (s.gyms.isEmpty) ...[
@@ -187,9 +267,11 @@ class _SetupScreenState extends State<SetupScreen> {
               const Q('Goal'),
               Pills(values: Goal.values, label: (g) => goalLabel[g]!, selected: {p.goal}, onTap: (g) => setState(() => p = p.copyWith(goal: g))),
               Padding(padding: const EdgeInsets.only(top: 4), child: Dim(goalHelp[p.goal]!, size: 12)),
-              const Q('How long have you been lifting?'),
-              Pills<String>(values: experienceLabel.keys.toList(), label: (x) => experienceLabel[x]!, selected: {p.experience}, onTap: (x) => setState(() => p = p.copyWith(experience: x))),
-              const Padding(padding: EdgeInsets.only(top: 4), child: Dim('New: fewer sets to start and machines first for the extras. Years: a set more on the extras.', size: 12)),
+              if (!widget.firstRun) ...[
+                const Q('How long have you been lifting?'),
+                Pills<String>(values: experienceLabel.keys.toList(), label: (x) => experienceLabel[x]!, selected: {p.experience}, onTap: (x) => setState(() => p = p.copyWith(experience: x))),
+                const Padding(padding: EdgeInsets.only(top: 4), child: Dim('New: fewer sets to start and machines first for the extras. Years: a set more on the extras.', size: 12)),
+              ],
               const Q('Time per session'),
               Pills(values: sessionLengths, label: (m) => '$m min', selected: {p.minutes}, onTap: (m) => setState(() => p = p.copyWith(minutes: m))),
               const Q('Train on set weekdays?'),
@@ -245,27 +327,15 @@ class _SetupScreenState extends State<SetupScreen> {
                 onTap: (d) => setState(() => p = p.copyWith(sportDays: _toggle(p.sportDays, d))),
               ),
               const Padding(padding: EdgeInsets.only(top: 4), child: Dim('On those days and the day before, leg exercises get one set fewer.', size: 12)),
-              const Q('About you (optional)'),
+              Q(widget.firstRun ? 'More about you (optional)' : 'About you (optional)'),
               const Dim('Used for a first guess at your starting weights and for the body numbers. Stays on your phone.', size: 12),
               Row(children: [
-                Expanded(
-                    child: TextField(
-                        enableIMEPersonalizedLearning: !keyboardHidden,
-                        controller: _bw,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: InputDecoration(labelText: 'Body weight', suffixText: unitLabel(p.unit), isDense: true))),
-                const SizedBox(width: 10),
+                if (!widget.firstRun) ...[Expanded(child: _bwField()), const SizedBox(width: 10)],
                 Expanded(child: TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: _age, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Age', isDense: true))),
                 const SizedBox(width: 10),
                 Expanded(child: TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: _height, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Height', suffixText: 'cm', isDense: true))),
               ]),
-              const SizedBox(height: 6),
-              Pills<String?>(
-                values: const [null, 'f', 'm'],
-                label: (x) => switch (x) { 'f' => 'Female', 'm' => 'Male', _ => 'Rather not say' },
-                selected: {p.sex},
-                onTap: (x) => setState(() => p = x == null ? Profile.fromJson({...p.toJson()..remove('sex')}).copyWith(items: p.items) : p.copyWith(sex: x)),
-              ),
+              if (!widget.firstRun) ...[const SizedBox(height: 6), _sexPills()],
               if (p.sex != 'm') ...[
                 const Q('Pregnant, or had a baby in the last year?'),
                 Pills<String?>(
@@ -281,10 +351,11 @@ class _SetupScreenState extends State<SetupScreen> {
           Padding(padding: const EdgeInsets.only(top: 6), child: Dim('Days: ${dayNames(p.days, p.split).join(' · ')}')),
           const SizedBox(height: 22),
           if (busy) const Center(child: CircularProgressIndicator()) else ...[
-            FilledButton(onPressed: p.have.isEmpty ? null : () => _make(ai: false), child: const Text('Make my plan')),
+            FilledButton(key: const Key('makePlan'), onPressed: p.have.isEmpty || !_asked ? null : () => _make(ai: false), child: const Text('Make my plan')),
+            if (!_asked) const Padding(padding: EdgeInsets.only(top: 6), child: Dim('Answer "New to lifting?" at the top first.', size: 12)),
             if (s.settings.aiOn) ...[
               const SizedBox(height: 10),
-              OutlinedButton.icon(onPressed: p.have.isEmpty ? null : () => _make(ai: true), icon: const Icon(Icons.auto_awesome, color: C.gold), label: const Text('Make my plan with AI')),
+              OutlinedButton.icon(onPressed: p.have.isEmpty || !_asked ? null : () => _make(ai: true), icon: const Icon(Icons.auto_awesome, color: C.gold), label: const Text('Make my plan with AI')),
             ],
             if (!widget.firstRun) ...[
               const SizedBox(height: 10),

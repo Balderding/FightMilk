@@ -272,6 +272,9 @@ void main() {
     await t.pumpWidget(MaterialApp(theme: buildTheme(), home: SetupScreen(s: s, firstRun: true)));
     await settle(t);
     expect(find.byKey(const Key('haveBackup')), findsOneWidget);
+    // batch D: "New to lifting?" first (Skip waits for it)
+    await t.tap(find.text('Up to 2 years'));
+    await settle(t);
     await t.tap(find.byKey(const Key('skipSetup')));
     await settle(t, 20);
     expect(s.profile, isNotNull);

@@ -45,7 +45,7 @@ const _optional = ['body', 'ex_note'];
 /// P1-3): without them a restore lost every goal and announced every badge again.
 bool _exportable(String k) =>
     !deviceOnlyKeys.contains(k) &&
-    (k == 'profile' || k == 'settings' || k == 'custom_ex' || k == 'ex_prefs' || k == 'gyms' || k == 'gym_active' || k.startsWith('last_day:') || k == 'aims' || k == 'badges_seen' || k == 'block_swaps' || k == 'ramp' || k == 'tape' || k == 'imports' || k == 'imports_undone'); // progress photos stay on the phone, not in the file; the import list goes, so Undo works after a restore
+    (k == 'profile' || k == 'settings' || k == 'custom_ex' || k == 'ex_prefs' || k == 'gyms' || k == 'gym_active' || k.startsWith('last_day:') || k == 'aims' || k == 'badges_seen' || k == 'block_swaps' || k == 'ramp' || k == 'away_weeks' || k == 'tape' || k == 'imports' || k == 'imports_undone'); // progress photos stay on the phone, not in the file; the import list goes, so Undo works after a restore
 
 /// The settings rows that may leave the phone, by allow-list (review 5, P1-1): only the keys a
 /// backup carries, never undo logs or day state (ai_changes, auto_changes, pain, override ...),

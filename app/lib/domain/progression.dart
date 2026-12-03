@@ -174,3 +174,36 @@ LiftState nextLift(LiftState s, Exercise e, List<SetLog> sets, Unit u, {int? rep
   }
   return s.copyWith(workKg: worked, misses: 0, tops: 0, why: 'Same weight: get every set to $hi reps to move up (lowest was $minReps)');
 }
+
+/// How many of a lift's first workouts ask "How did it feel?" once (research 2 #4).
+const catchUpWorkouts = 3;
+
+/// Catch-up for a lift's first workouts (research 2 #4): a first weight that was only a guess may
+/// be far too light, and one step a workout takes long to find the right one. After one Easy /
+/// Good / Hard answer for the whole lift, [next] (what the usual rule worked out) changes:
+/// - 'easy' with every set in the rep range: 2 steps above the weight lifted (3 when every set hit
+///   the top of the range), never less than the usual rule gave;
+/// - 'hard': no jump this time (the weight lifted stays);
+/// - 'good', or nothing to change: null (the usual rule stands).
+/// Bodyweight and assisted lifts are never changed here (an assisted machine's weight is help).
+LiftState? catchUpNext(LiftState next, Exercise e, List<SetLog> sets, String answer, Unit u, {required int repLow, required int repHigh}) {
+  if (sets.isEmpty || e.bodyweight || e.assisted) return null;
+  final worked = sets.map((x) => x.kg).reduce((a, b) => a > b ? a : b);
+  final minReps = sets.map((x) => x.reps).reduce((a, b) => a < b ? a : b);
+  if (worked <= 0) return null;
+  final rules = progressRules;
+  final step = rules.stepKg[e.id] ?? stepKg(e.step, u);
+  double up(int n) => rules.stepKg.containsKey(e.id) ? worked + n * step : roundToStep(worked + n * step, e.step, u);
+  if (answer == 'easy') {
+    if (minReps < repLow) return null; // a set short of the range was not easy
+    final n = minReps >= repHigh ? 3 : 2;
+    final w = up(n);
+    if (w <= next.workKg + 0.01) return null;
+    return next.copyWith(workKg: w, misses: 0, tops: 0, why: '+${fmtWeight(w - worked, u)} ${unitLabel(u)}: it felt easy, so a bigger jump while the app finds your weight');
+  }
+  if (answer == 'hard') {
+    if (next.workKg <= worked + 0.01) return null;
+    return next.copyWith(workKg: worked, tops: 0, why: 'Same weight: it felt hard, so no jump this time');
+  }
+  return null;
+}

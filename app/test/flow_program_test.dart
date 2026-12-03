@@ -82,7 +82,7 @@ void main() {
     await tester.runAsync(() => s.repo.close());
   });
 
-  testWidgets('first workout: Done on a weighted lift with no weight opens the grid, and 0 is never saved (P1-8)', (tester) async {
+  testWidgets('first workout: Done on a weighted lift with no weight opens the grid, logs nothing, and 0 is never saved (P1-8, bug 4)', (tester) async {
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 2.75;
     addTearDown(tester.view.reset);
@@ -109,6 +109,11 @@ void main() {
     await settle();
     expect(find.textContaining('Pick a weight you can do'), findsOneWidget);
     await tester.tap(find.text('95'));
+    await settle();
+    // bug 4: picking the weight logs nothing; Done set (now showing) logs it
+    expect(await tester.runAsync(() => s.repo.setsFor(s.session!.id)), isEmpty);
+    expect(find.text('Done set'), findsOneWidget);
+    await tester.tap(find.text('Done set'));
     await settle();
     final sets = await tester.runAsync(() => s.repo.setsFor(s.session!.id));
     expect(sets!.single.kg, closeTo(lbToKg(95), 0.01));

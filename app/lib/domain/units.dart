@@ -32,6 +32,21 @@ double defaultStep(StepKind k, Unit u) => switch ((k, u)) {
 
 double stepKg(StepKind k, Unit u) => fromUnit(stepIn(k, u), u);
 
+/// #14: the weight-step choices in the user's unit, the same list in Settings and on the Plan
+/// sheet; [extra] (the step the gym's plates make) is added when it is not in the list.
+List<double> stepChoices(Unit u, {double? extra}) {
+  final l = u == Unit.lb ? [1.25, 2.5, 5.0, 10.0] : [0.5, 1.0, 1.25, 2.0, 2.5, 5.0];
+  if (extra != null && extra > 0 && !l.any((x) => (x - extra).abs() < 1e-6)) l.add(extra);
+  return l..sort();
+}
+
+/// #14: the smallest barbell jump a set of plates makes: the smallest plate on each side.
+double? plateStep(List<double>? platesInUnit) {
+  final l = [for (final x in platesInUnit ?? const <double>[]) if (x > 0) x];
+  if (l.isEmpty) return null;
+  return 2 * l.reduce((a, b) => a < b ? a : b);
+}
+
 /// Rounds a kg weight to the nearest step as seen in the user's unit; returns kg.
 double roundToStep(double kg, StepKind k, Unit u) {
   final s = stepIn(k, u);

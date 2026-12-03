@@ -75,7 +75,8 @@ class Settings {
   final bool effortDrives; // Easy/Hard taps change the next weight
   final int dropPct; // percent
   final int missesToDrop;
-  final String progSpeed; // 'slow' | 'steady' | 'fast'
+  final bool plateSteps; // #14: the barbell step comes from the active gym's own plates (unless set by hand)
+  final String progSpeed; // 'slow' | 'steady' | 'fast': saved in step with [method] for older versions; the app reads speedOf(method) (bug 18)
   final bool climb; // F228: fewer extra sets early in a block, one more each week
   final bool tips; // F246: a tip of the day on Today
   final bool chartSmooth; // F267: smooth curves on charts
@@ -94,6 +95,12 @@ class Settings {
   final bool askWeight; // the weight card before each exercise
   final bool kbHidden; // keep typing hidden from the keyboard (no learning, no voice typing); off by default
   final bool speak; // F370: spoken cues in a workout, with the phone's own offline voice (off unless turned on)
+  final bool openWorkout; // #17: a workout left running opens straight away when the app starts (on by default)
+  final bool weightLow; // #4: today's weight card sits at the bottom, by the Done button (on by default)
+  final bool doneTarget; // #7: the Done button and 'Rest over' show the set and its target (on by default)
+  final bool actionRow; // #8: Swap, Skip and Note in a row above the Done button (on by default)
+  final bool catchUp; // research 2 #4: Easy / Good / Hard once after a lift's last set in its first 3 workouts (on by default)
+  final bool beenAWhile; // research 3 #5: one quiet "been a while" notification 10 days after the last workout (off by default)
 
   const Settings({
     this.aiOn = false,
@@ -121,6 +128,7 @@ class Settings {
     this.effortDrives = true,
     this.dropPct = 10,
     this.missesToDrop = 2,
+    this.plateSteps = true,
     this.progSpeed = 'steady',
     this.climb = false,
     this.tips = true,
@@ -129,7 +137,7 @@ class Settings {
     this.badges = true,
     this.weighAt = -1,
     this.leftHanded = false,
-    this.dimRest = false,
+    this.dimRest = true, // 0.9.9 bug 9: the screen stays on by default, so the pocket lock is on too (a stored choice stays)
     this.buzz = true,
     this.strongBuzz = true, // with sound off by default the rest end needs a buzz you notice
     this.speak = false,
@@ -137,9 +145,15 @@ class Settings {
     this.method = 'double',
     this.methodPct = 75,
     this.askWeight = true,
+    this.openWorkout = true,
+    this.weightLow = true,
+    this.doneTarget = true,
+    this.actionRow = true,
+    this.catchUp = true,
+    this.beenAWhile = false,
   });
 
-  Settings copyWith({bool? aiOn, AiConfig? ai, bool? preview, bool? autoPacks, bool? keepAwake, int? rest, bool planRest = false, Map<String, double>? steps, bool? chatProject, bool? smartRest, String? sound, List<int>? remindDays, int? remindAt, bool? autoUpdate, bool? aiAuto, bool? hideRecents, bool? warmups, bool? restOff, bool? checkin, bool? effortChips, bool? simple, int? deloadEvery, String? formula, bool? effortDrives, int? dropPct, int? missesToDrop, String? progSpeed, bool? climb, bool? tips, bool? chartSmooth, bool? chartDots, bool? badges, int? weighAt, bool? leftHanded, bool? dimRest, bool? buzz, bool? strongBuzz, bool? speak, bool? kbHidden, String? method, int? methodPct, bool? askWeight}) => Settings(
+  Settings copyWith({bool? aiOn, AiConfig? ai, bool? preview, bool? autoPacks, bool? keepAwake, int? rest, bool planRest = false, Map<String, double>? steps, bool? chatProject, bool? smartRest, String? sound, List<int>? remindDays, int? remindAt, bool? autoUpdate, bool? aiAuto, bool? hideRecents, bool? warmups, bool? restOff, bool? checkin, bool? effortChips, bool? simple, int? deloadEvery, String? formula, bool? effortDrives, int? dropPct, int? missesToDrop, bool? plateSteps, String? progSpeed, bool? climb, bool? tips, bool? chartSmooth, bool? chartDots, bool? badges, int? weighAt, bool? leftHanded, bool? dimRest, bool? buzz, bool? strongBuzz, bool? speak, bool? kbHidden, String? method, int? methodPct, bool? askWeight, bool? openWorkout, bool? weightLow, bool? doneTarget, bool? actionRow, bool? catchUp, bool? beenAWhile}) => Settings(
         aiOn: aiOn ?? this.aiOn,
         ai: ai ?? this.ai,
         preview: preview ?? this.preview,
@@ -165,6 +179,7 @@ class Settings {
         effortDrives: effortDrives ?? this.effortDrives,
         dropPct: dropPct ?? this.dropPct,
         missesToDrop: missesToDrop ?? this.missesToDrop,
+        plateSteps: plateSteps ?? this.plateSteps,
         progSpeed: progSpeed ?? this.progSpeed,
         climb: climb ?? this.climb,
         tips: tips ?? this.tips,
@@ -181,9 +196,15 @@ class Settings {
         method: method ?? this.method,
         methodPct: methodPct ?? this.methodPct,
         askWeight: askWeight ?? this.askWeight,
+        openWorkout: openWorkout ?? this.openWorkout,
+        weightLow: weightLow ?? this.weightLow,
+        doneTarget: doneTarget ?? this.doneTarget,
+        actionRow: actionRow ?? this.actionRow,
+        catchUp: catchUp ?? this.catchUp,
+        beenAWhile: beenAWhile ?? this.beenAWhile,
       );
 
-  Map<String, dynamic> toJson() => {'aiOn': aiOn, 'ai': ai.toJson(), 'preview': preview, 'autoPacks': autoPacks, 'keepAwake': keepAwake, 'rest': rest, 'steps': steps, 'chatProject': chatProject, 'smartRest': smartRest, 'sound': sound, 'remindDays': remindDays, 'remindAt': remindAt, 'autoUpdate': autoUpdate, 'aiAuto': aiAuto, 'hideRecents': hideRecents, 'warmups': warmups, 'restOff': restOff, 'checkIn': checkin, 'effortChips': effortChips, 'simple': simple, 'deloadEvery': deloadEvery, 'formula': formula, 'effortDrives': effortDrives, 'dropPct': dropPct, 'missesToDrop': missesToDrop, 'progSpeed': progSpeed, 'climb': climb, 'tips': tips, 'chartSmooth': chartSmooth, 'chartDots': chartDots, 'badges': badges, 'weighAt': weighAt, 'leftHanded': leftHanded, 'dimRest': dimRest, 'buzz': buzz, 'strongBuzz': strongBuzz, 'speak': speak, 'kbHidden': kbHidden, 'method': method, 'methodPct': methodPct, 'askWeight': askWeight};
+  Map<String, dynamic> toJson() => {'aiOn': aiOn, 'ai': ai.toJson(), 'preview': preview, 'autoPacks': autoPacks, 'keepAwake': keepAwake, 'rest': rest, 'steps': steps, 'chatProject': chatProject, 'smartRest': smartRest, 'sound': sound, 'remindDays': remindDays, 'remindAt': remindAt, 'autoUpdate': autoUpdate, 'aiAuto': aiAuto, 'hideRecents': hideRecents, 'warmups': warmups, 'restOff': restOff, 'checkIn': checkin, 'effortChips': effortChips, 'simple': simple, 'deloadEvery': deloadEvery, 'formula': formula, 'effortDrives': effortDrives, 'dropPct': dropPct, 'missesToDrop': missesToDrop, 'plateSteps': plateSteps, 'progSpeed': progSpeed, 'climb': climb, 'tips': tips, 'chartSmooth': chartSmooth, 'chartDots': chartDots, 'badges': badges, 'weighAt': weighAt, 'leftHanded': leftHanded, 'dimRest': dimRest, 'buzz': buzz, 'strongBuzz': strongBuzz, 'speak': speak, 'kbHidden': kbHidden, 'method': method, 'methodPct': methodPct, 'askWeight': askWeight, 'openWorkout': openWorkout, 'weightLow': weightLow, 'doneTarget': doneTarget, 'actionRow': actionRow, 'catchUp': catchUp, 'beenAWhile': beenAWhile};
 
   /// Reads saved settings. A field that is missing, of the wrong type or not a known choice takes
   /// its default on its own (the other settings are kept); its name is added to [bad].
@@ -284,6 +305,7 @@ class Settings {
       effortDrives: get('effortDrives', d.effortDrives),
       dropPct: range('dropPct', d.dropPct, 0, 50),
       missesToDrop: range('missesToDrop', d.missesToDrop, 1, 10),
+      plateSteps: get('plateSteps', d.plateSteps),
       progSpeed: speed,
       climb: get('climb', d.climb),
       tips: get('tips', d.tips),
@@ -300,9 +322,18 @@ class Settings {
       method: pick('method', oldWay, methodById.keys),
       methodPct: range('methodPct', d.methodPct, 50, 95),
       askWeight: get('askWeight', d.askWeight),
+      openWorkout: get('openWorkout', d.openWorkout),
+      weightLow: get('weightLow', d.weightLow),
+      doneTarget: get('doneTarget', d.doneTarget),
+      actionRow: get('actionRow', d.actionRow),
+      catchUp: get('catchUp', d.catchUp),
+      beenAWhile: get('beenAWhile', d.beenAWhile),
     );
   }
 }
+
+/// The same weekdays, in any order.
+bool sameDays(List<int> a, List<int> b) => a.toSet().length == b.toSet().length && a.toSet().containsAll(b);
 
 /// What the screens show for one exercise today.
 class Target {
@@ -444,10 +475,43 @@ class AppState extends ChangeNotifier {
     _restAlerted = false;
     _saveRest();
     if (_background) {
-      notifier.restDone(d, restAlert);
-      notifier.restOngoing(restEnd!, restNext);
+      notifier.restDone(d, restAlert, _restPayload);
+      notifier.restOngoing(restEnd!, restNext, _restPayload);
     }
     notifyListeners();
+  }
+
+  /// #5: what the rest notification's buttons need to change the rest without the app.
+  Map<String, dynamic> get _restPayload => Notifier.restPayload(end: restEnd!, next: restNext, dir: packs.dir, session: session?.id, alert: restAlert);
+
+  /// In the background (the rest notification buzzes then, not the workout screen).
+  bool get inBackground => _background;
+
+  /// #5: a +30 s or Skip rest pressed on the notification while the app was away: the change it
+  /// left in [restCommandFile] is taken over (once; the file is then emptied, not deleted).
+  Future<void> takeRestCommand() async {
+    final f = File(p.join(packs.dir, restCommandFile));
+    try {
+      if (!f.existsSync()) return;
+      final txt = await f.readAsString();
+      if (txt.trim().isEmpty || txt.trim() == '{}') return;
+      await f.writeAsString('{}');
+      final c = jsonDecode(txt) as Map<String, dynamic>;
+      if (session == null || c['session'] != session!.id) return;
+      if (c['skip'] == true) {
+        stopRest();
+        return;
+      }
+      final end = (c['end'] as num?)?.toInt();
+      if (end == null) return;
+      final t = DateTime.fromMillisecondsSinceEpoch(end);
+      if (DateTime.now().difference(t) >= const Duration(minutes: 3)) return; // long over: as a normal rest
+      restEnd = t;
+      restTotal += const Duration(seconds: 30); // the "30 seconds left" cue counts from it
+      _restAlerted = !t.isAfter(DateTime.now());
+      _saveRest();
+      notifyListeners();
+    } catch (_) {} // an unreadable note changes nothing
   }
 
   /// A short buzz (a set saved: 40 ms; a rest over: longer), only with its switch on. The phone's own
@@ -510,6 +574,25 @@ class AppState extends ChangeNotifier {
     })).ignore();
   }
 
+  // #4: the lifts whose "Today's weight" card was answered in the running workout; kept with the
+  // workout, so a killed app does not ask again.
+  String? _askedSession;
+  final Set<String> _asked = {};
+
+  bool askedWeight(String slot) => session != null && _askedSession == session!.id && _asked.contains(slot);
+
+  void markAsked(String slot) {
+    if (session == null) return;
+    if (_askedSession != session!.id) {
+      _asked.clear();
+      _askedSession = session!.id;
+    }
+    if (!_asked.add(slot)) return;
+    askedSaving = repo.kvSet('asked', jsonEncode({'session': session!.id, 'slots': _asked.toList()}));
+  }
+
+  Future<void>? askedSaving; // tests wait on it
+
   /// The running rest, kept so a workout survives Android closing the app (0.9.9 bug 7).
   Future<void>? restSaving; // tests wait on it
   void _saveRest() {
@@ -534,6 +617,16 @@ class AppState extends ChangeNotifier {
         }
       }
     } catch (_) {} // an unreadable note: no rest, as before
+    await takeRestCommand(); // #5: a notification button pressed after Android closed the app
+    try {
+      final a = jsonDecode(await repo.kvGet('asked') ?? '{}') as Map<String, dynamic>;
+      if (a['session'] == id && a['slots'] is List) {
+        _asked
+          ..clear()
+          ..addAll([for (final x in a['slots'] as List) if (x is String) x]);
+        _askedSession = id;
+      }
+    } catch (_) {}
     try {
       final f = jsonDecode(await repo.kvGet('fills') ?? '{}') as Map<String, dynamic>;
       if (f['session'] == id && f['slots'] is Map) {
@@ -562,8 +655,8 @@ class AppState extends ChangeNotifier {
     updateHomeWidget().ignore(); // the home-screen widget shows what is next when the app is left (F351)
     final left = restLeft;
     if (left != null && left > Duration.zero) {
-      notifier.restDone(left, restAlert);
-      notifier.restOngoing(restEnd!, restNext);
+      notifier.restDone(left, restAlert, _restPayload);
+      notifier.restOngoing(restEnd!, restNext, _restPayload);
     }
   }
 
@@ -572,6 +665,7 @@ class AppState extends ChangeNotifier {
     notifier.cancel();
     notifier.cancelOngoing();
     notifyListeners();
+    takeRestCommand().ignore(); // #5: a notification button pressed while away
   }
 
   AppState._(this.repo, this.packs, this.baseLib, this.secrets, this.notifier) : lib = baseLib, models = ModelStore(packs.dir);
@@ -781,6 +875,11 @@ class AppState extends ChangeNotifier {
     }
     lastDay = plan == null ? null : await repo.lastDayIndex(plan!.id);
     finishedOnPlan = plan == null ? 0 : await repo.finishedOn(plan!.id); // of the newest 500, as before
+    await _safeLoad('first weeks', _loadFirstWeeks);
+    await _safeLoad('catch-up answers', () async {
+      final c = session == null ? null : await repo.kvGet('catchup:${session!.id}');
+      catchUps = c == null ? {} : (jsonDecode(c) as Map<String, dynamic>).cast<String, String>();
+    });
     pickedDay = null;
     final pk = await repo.kvGet('picked');
     if (pk != null && plan != null) {
@@ -818,6 +917,7 @@ class AppState extends ChangeNotifier {
         if (st != null) programLifts[k] = st;
       }
     }
+    await _safeLoad('staying with it', _loadStaying);
     await _loadChanges();
     notifyListeners();
   }
@@ -945,6 +1045,7 @@ class AppState extends ChangeNotifier {
     final d = today;
     notifier.scheduleReminders(settings.remindDays.toSet(), settings.remindAt, d?.name ?? 'your workout').ignore();
     notifier.scheduleWeighIn(settings.weighAt, skipToday: weighedToday).ignore();
+    _scheduleBeenAWhile();
   }
 
   void applySteps() {
@@ -952,7 +1053,8 @@ class AppState extends ChangeNotifier {
     leftHandedLayout = settings.leftHanded;
     keyboardHidden = settings.kbHidden;
     progressRules = ProgressRules(
-      speed: settings.progSpeed,
+      // bug 18: the speed follows the default way shown on screen; progSpeed is still saved (older backups)
+      speed: speedOf(settings.method),
       missesToDrop: settings.missesToDrop,
       dropPct: settings.dropPct / 100,
       effort: settings.effortDrives,
@@ -968,11 +1070,23 @@ class AppState extends ChangeNotifier {
         stepOverrides[(StepKind.values.byName(p[0]), Unit.values.byName(p[1]))] = v;
       }
     });
+    // #14: no barbell step set by hand: the active gym's own plates decide it
+    final ps = gymPlateStep;
+    if (settings.plateSteps && ps != null) stepOverrides.putIfAbsent((StepKind.barbell, unit), () => ps);
+  }
+
+  /// #14: the barbell step the active gym's own plate list makes (2 × the smallest plate), in the
+  /// user's unit. Null with no gym, the standard plates, or plates in the other unit.
+  double? get gymPlateStep {
+    final g = activeGym;
+    if (g?.plates == null || g!.plates!.isEmpty || g.platesUnit != unit.name) return null;
+    return plateStep(g.plates);
   }
 
   Future<void> saveSettings(Settings s) async {
     if (s.remindDays.isNotEmpty && settings.remindDays.isEmpty) notifier.askOnce().ignore();
     if (s.weighAt >= 0 && settings.weighAt < 0) notifier.askOnce().ignore(); // the weigh-in reminder needs it too (P3-N23)
+    if (s.beenAWhile && !settings.beenAWhile) notifier.askOnce().ignore();
     settings = s;
     applySteps();
     applyPrefs();
@@ -981,9 +1095,21 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> saveProfile(Profile pr) async {
+    final followed = remindOnTrainingDays; // reminders on the training days follow them (#13)
     profile = _withGym(pr);
     await repo.saveProfile(pr);
+    applySteps(); // #14: the unit picks which plates count
+    if (followed && !sameDays(settings.remindDays, pr.weekdays) && pr.weekdays.isNotEmpty) {
+      await saveSettings(settings.copyWith(remindDays: [...pr.weekdays]..sort()));
+      return;
+    }
     notifyListeners();
+  }
+
+  /// #13: the reminders are on exactly the set training weekdays (one switch in Settings → Reminders).
+  bool get remindOnTrainingDays {
+    final wd = profile?.weekdays ?? const <int>[];
+    return wd.isNotEmpty && sameDays(settings.remindDays, wd);
   }
 
   Future<void> usePlan(Plan pl) async {
@@ -1198,10 +1324,31 @@ class AppState extends ChangeNotifier {
     final r = _startRatio[e.id];
     final bw = profile?.bodyKg ?? latestBodyKg;
     if (r == null || bw == null || bw <= 0) return null;
-    var f = r * (profile?.sex == 'f' ? 0.7 : 1.0) * ((profile?.age ?? 30) >= 50 ? 0.85 : 1.0);
+    // research 2 #2: on an install set up since then, "Rather not say" takes the middle of the
+    // two; older installs keep the guess they had (the male one)
+    final sex = switch (profile?.sex) { 'f' => 0.7, 'm' => 1.0, _ => startDay != null ? 0.85 : 1.0 };
+    var f = r * sex * ((profile?.age ?? 30) >= 50 ? 0.85 : 1.0);
     if (profile?.experience == 'years') f *= 1.6;
     if (profile?.experience == 'some') f *= 1.25;
     return roundToStep(bw * f, e.step, unit);
+  }
+
+  /// Research 2 #3: where to start a lift with no guess and no history: the empty bar on a
+  /// barbell, near the lightest pin on a pin-loaded machine or cable. Null for anything else, and
+  /// on installs set up before it (they keep "Pick weight" for a first-time lift).
+  (double, String)? startAnchor(Exercise e) {
+    if (startDay == null || e.bodyweight || e.assisted) return null;
+    final ps = plateSetup;
+    final bar = barFor(e, barKg: ps.bar, smithKg: ps.smith);
+    if (e.equipment == Equipment.barbell) {
+      if (bar == null || bar <= 0) return null;
+      return (bar, 'Start with the empty bar (${fmtWeight(bar, unit)} ${unitLabel(unit)}): add weight if it feels light');
+    }
+    if ((e.equipment == Equipment.machine || e.equipment == Equipment.cable) && bar == null) {
+      final w = roundToStep(fromUnit(unit == Unit.kg ? 5 : 10, unit), e.step, unit);
+      return (w, 'Start near the lightest pin (${fmtWeight(w, unit)} ${unitLabel(unit)}): go up a pin or two if it feels light');
+    }
+    return null;
   }
 
   double? latestBodyKg; // newest weigh-in, for the start guess
@@ -1247,6 +1394,9 @@ class AppState extends ChangeNotifier {
       if (lastMax == null && !e.bodyweight) {
         final g = startGuess(e);
         if (g != null) return Target(g, it.repLow, false, why: 'A first guess from your body weight: change it if it feels wrong');
+        // research 2 #3: no guess, but a safe place to start
+        final a = startAnchor(e);
+        if (a != null) return Target(a.$1, it.repLow, false, why: a.$2);
       }
       if (lastMax != null && !e.bodyweight && ruleFor(plan?.program, it) == null) {
         final m = methodFor(e.id);
@@ -1313,6 +1463,10 @@ class AppState extends ChangeNotifier {
     if (rp > 0) {
       f *= rp >= 2 ? 0.8 : 0.9;
       why = 'Easing back in after it hurt: ${rp >= 2 ? 20 : 10}% lighter';
+    }
+    if ((light[e.id] ?? 0) > 0) {
+      f *= 0.9;
+      why = 'Lighter week for this lift: 10% lighter, and your progress stays where it is';
     }
     if (session != null && !e.bodyweight) {
       final s = session!;
@@ -1484,9 +1638,30 @@ class AppState extends ChangeNotifier {
     final did = {for (final x in await repo.setsFor(sid)) if (x.counts) x.exerciseId};
     final keys = {for (final it in session!.day.items) ...{liftKey(it), tmKey(it), it.exerciseId}};
     final before = {for (final k in keys) k: await repo.lift(k)};
+    final day0 = session!.day;
     final res = await repo.finishSession(session!.id, lib, unit, excuse: excuse, deload: flags['deload'] == true, program: plan?.id == session!.planId ? plan?.program : null);
     sessionDeload = false;
     pickedDay = null;
+    // research 3 #4: a lighter week for a lift keeps its weight and progress where they were
+    if (light.keys.any(did.contains)) {
+      final l = {...light};
+      for (final it in day0.items) {
+        if ((l[it.exerciseId] ?? 0) <= 0 || !did.contains(it.exerciseId)) continue;
+        for (final k in {liftKey(it), tmKey(it)}) {
+          final b = before[k];
+          if (b != null) await repo.saveLift(b.copyWith()); // copyWith dates it today
+        }
+      }
+      for (final k in did) {
+        final n = l[k];
+        if (n == null) continue;
+        n <= 1 ? l.remove(k) : l[k] = n - 1;
+      }
+      light = l;
+      await repo.kvSet('light', jsonEncode(light));
+    }
+    // research 2 #4: Easy / Hard in a lift's first workouts (not on a bad day or in a deload)
+    if (!excuse && flags['deload'] != true) res.notes.addAll(await _applyCatchUps(sid, day0));
     await reload();
     // ladders: the plan moves on to the harder (or easier) exercise
     if (res.climbs.isNotEmpty && plan?.program != null) {
@@ -1823,14 +1998,15 @@ class AppState extends ChangeNotifier {
     }
     if (st?.updated == null) return null;
     final away = DateTime.now().difference(st!.updated!).inDays;
-    final f = backStart(away);
+    final planned = awayBetween(st.updated!, DateTime.now()); // research 3 #3: weeks marked away
+    final f = backShare(away, planned: planned);
     if (f >= 1) return null;
     final steps = ((1 - f) / backStep).round();
     if (session != null) {
       back = {...back, e.id: {'pre': st.workKg, if (st.workReps != null) 'reps': st.workReps, 'f': f, 'away': away, 'from': session!.id, 'at': DateTime.now().millisecondsSinceEpoch}};
       repo.kvSet('back', jsonEncode(back)).ignore();
     }
-    return (f: f, pre: st.workKg, reps: st.workReps, why: 'Back after $away days: ${((1 - f) * 100).round()}% lighter to start, then up again over $steps workout${steps == 1 ? '' : 's'}');
+    return (f: f, pre: st.workKg, reps: st.workReps, why: 'Back after $away days${planned ? ' (a planned break)' : ''}: ${((1 - f) * 100).round()}% lighter to start, then up again over $steps workout${steps == 1 ? '' : 's'}');
   }
 
   /// "Back to normal" on a lift easing back in after a break: full weight from now on.
@@ -2108,6 +2284,22 @@ class AppState extends ChangeNotifier {
 
   Future<Stall?> stallFor(Exercise e) async => stallOf(await repo.setsOf(e.id), e.bodyweight, DateTime.now());
 
+  /// Research 3 #10: the sets of the plan's weighted lifts (not bodyweight, assisted or timed), for
+  /// the strength and body weight chart.
+  Future<Map<String, List<SetLog>>> strengthLiftSets() async {
+    final ids = {for (final d in plan?.days ?? const <PlanDay>[]) for (final it in d.items) it.exerciseId};
+    return {
+      for (final id in ids)
+        if (lib.byId(id) case final e? when !e.bodyweight && !e.assisted && !e.timed) id: await repo.setsOf(id),
+    };
+  }
+
+  /// Research 3 #4: what is behind a stall: falling body weight, or too few weekly sets.
+  Future<StallCause> stallCauseFor(Exercise e) async {
+    final now = DateTime.now();
+    return stallCause(e, body: await bodySeries(), recent: await repo.setsSince(now.subtract(const Duration(days: 28))), lib: lib, profile: profile, now: now);
+  }
+
   /// The closest variation for a stuck lift, ranked (F244/F245).
   Exercise? variationFor(Exercise e) {
     final pr = profile;
@@ -2372,7 +2564,7 @@ class AppState extends ChangeNotifier {
     final seenRaw = await repo.kvGet('badges_seen');
     final seen = seenRaw == null ? <String>{} : {for (final x in jsonDecode(seenRaw) as List) x as String};
     final ws = await workoutDates();
-    final all = seenRaw == null ? badgesEarned(ws, await allSets(), lib, perWeek: perWeekGoal) : await badgesNotSeen(ws, seen);
+    final all = seenRaw == null ? badgesEarned(ws, await allSets(), lib, perWeek: perWeekGoal, away: awayWeeks) : await badgesNotSeen(ws, seen);
     // the first look with older history: what was earned before counts as seen, silently
     if (seenRaw == null && ws.length > 1) {
       await repo.kvSet('badges_seen', jsonEncode([for (final b in all) b.id]));
@@ -2405,13 +2597,13 @@ class AppState extends ChangeNotifier {
       }
       record = anyRecord(byEx, lib);
     }
-    return badgesFrom(ws, liftedKg: kg, record: record, tops: await repo.topKgSince(plateLifts, since), perWeek: perWeekGoal);
+    return badgesFrom(ws, liftedKg: kg, record: record, tops: await repo.topKgSince(plateLifts, since), perWeek: perWeekGoal, away: awayWeeks);
   }
 
   /// This week for the AI (one line): workouts, sets and volume against last week.
   Future<String> weekLine() async {
     final w = await weekCounts(DateTime.now());
-    return 'This week: ${w.workouts} of $perWeekGoal workouts, ${w.sets} sets (last week ${w.lastWorkouts} workouts, ${w.lastSets} sets); week streak ${weekStreak(await workoutDates(), DateTime.now(), perWeek: perWeekGoal)}.'
+    return 'This week: ${w.workouts} of $perWeekGoal workouts, ${w.sets} sets (last week ${w.lastWorkouts} workouts, ${w.lastSets} sets); week streak ${weekStreak(await workoutDates(), DateTime.now(), perWeek: perWeekGoal, away: awayWeeks)}.'
         '${aims.isEmpty ? '' : ' Goals: ${(await Future.wait([for (final g in aims) _aimWords(g)])).join('; ')}.'}';
   }
 
@@ -2574,6 +2766,313 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---------- a beginner's first weeks (research 2, batch D) ----------
+  /// The day the first setup was finished on this phone. Null on installs set up before batch D:
+  /// they keep the app as it was (no day-ordered tips, no first-week cards).
+  DateTime? startDay;
+  bool missedCard = false; // research 2 #8: a kind word after the first missed planned day (once)
+  ({int workouts, int sets})? week1Card; // research 2 #9: "Week 1 done" (once)
+
+  /// Days since [startDay] (0 = the setup day), or null.
+  int? get daysSinceStart {
+    final d = startDay;
+    if (d == null) return null;
+    final n = DateTime.now();
+    return DateTime(n.year, n.month, n.day).difference(d).inDays;
+  }
+
+  /// Research 2 #7: the first 14 days' tips come in order from the setup day; null after that
+  /// (or on an older install), and the tip of the day takes over.
+  String? get firstTip {
+    final d = daysSinceStart;
+    return d == null || d < 0 || d >= firstTips.length ? null : firstTips[d];
+  }
+
+  /// Notes the setup day once (the first setup of a new install).
+  Future<void> markStart() async {
+    if (await repo.kvGet('start_day') != null) return;
+    final n = DateTime.now();
+    startDay = DateTime(n.year, n.month, n.day);
+    await repo.kvSet('start_day', dateKey(startDay!));
+  }
+
+  /// A planned day was missed and nothing has been done since: with set weekdays, one of them
+  /// after the setup day with no workout on it or later; without, a gap longer than the plan's
+  /// rhythm (3 a week: more than 4 days). [workouts]: the start times, oldest first.
+  static bool missedPlannedDay({required DateTime start, required DateTime today, required List<DateTime> workouts, required List<int> weekdays, required int perWeek}) {
+    DateTime dayOf(DateTime t) => DateTime(t.year, t.month, t.day);
+    final last = workouts.isEmpty ? null : dayOf(workouts.last);
+    if (last != null && !last.isBefore(today)) return false; // trained today
+    if (weekdays.isNotEmpty) {
+      for (var d = dayOf(start).add(const Duration(days: 1)); d.isBefore(today); d = d.add(const Duration(days: 1))) {
+        if (!weekdays.contains(d.weekday)) continue;
+        if (last == null || last.isBefore(d)) return true;
+      }
+      return false;
+    }
+    final gap = (7 / perWeek.clamp(1, 7)).ceil() + 1;
+    return today.difference(last ?? dayOf(start)).inDays > gap;
+  }
+
+  Future<void> _loadFirstWeeks() async {
+    final sd = await repo.kvGet('start_day');
+    startDay = sd == null ? null : DateTime.tryParse(sd);
+    missedCard = false;
+    week1Card = null;
+    final d = daysSinceStart;
+    if (startDay == null || d == null || d > 28 || plan == null) return; // the first weeks only
+    final seen = jsonDecode(await repo.kvGet('first_weeks') ?? '{}') as Map<String, dynamic>;
+    final times = await repo.workoutTimes(since: startDay);
+    final n = DateTime.now();
+    final today = DateTime(n.year, n.month, n.day);
+    if (seen['missed'] != true) {
+      missedCard = missedPlannedDay(start: startDay!, today: today, workouts: [for (final t in times) t.$2], weekdays: profile?.weekdays ?? const [], perWeek: plan!.daysPerWeek);
+    }
+    final weekEnd = startDay!.add(const Duration(days: 7));
+    final first = [for (final t in times) if (t.$2.isBefore(weekEnd)) t.$1];
+    if (seen['week1'] != true && d <= 21 && first.isNotEmpty && (!today.isBefore(weekEnd) || first.length >= plan!.daysPerWeek)) {
+      var sets = 0;
+      for (final id in first) {
+        sets += (await repo.setsFor(id)).where((x) => x.counts).length;
+      }
+      week1Card = (workouts: first.length, sets: sets);
+    }
+  }
+
+  /// Puts a first-weeks card away for good ('missed' or 'week1').
+  Future<void> hideFirstWeeksCard(String which) async {
+    final seen = jsonDecode(await repo.kvGet('first_weeks') ?? '{}') as Map<String, dynamic>;
+    await repo.kvSet('first_weeks', jsonEncode({...seen, which: true}));
+    if (which == 'missed') missedCard = false;
+    if (which == 'week1') week1Card = null;
+    notifyListeners();
+  }
+
+  // ---------- staying with it (research 3 #2-#10, batch E) ----------
+
+  /// Weeks marked away (holiday, ill) by their Mondays (kv 'away_weeks', dates): they neither
+  /// break nor count towards the week streak, and a break over them is a planned one (#3).
+  Set<DateTime> awayWeeks = {};
+
+  /// A lighter week for one lift (#4, from the Stuck card): exercise -> its workouts left at 90 %
+  /// (kv 'light'). Its weight and progress stay where they were through them.
+  Map<String, int> light = {};
+
+  /// The "Welcome back" card (#2): days since the last workout, the cut today's lifts start with
+  /// (0 = none), whether the break was marked away, and up to 3 old weights (name, kg).
+  ({int days, int pct, bool planned, List<(String, double)> old, String lastId})? welcomeBack;
+
+  /// A closed month or year to look back on (#7), until it is opened or put away.
+  ({String key, String title, DateTime from, DateTime to, int workouts})? recapCard;
+
+  /// The last finished workout's start (the "been a while" notification, #5).
+  DateTime? lastWorkoutAt;
+
+  static const welcomeBackDays = 10;
+  static const beenAWhileDays = 10;
+  static const _months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+  /// The one message card Today shows at a time, by priority: welcome back, a missed day (batch
+  /// D), week 1 done (batch D), a closed month or year. Null: none.
+  String? get messageCard => welcomeBack != null
+      ? 'back'
+      : missedCard
+          ? 'missed'
+          : week1Card != null
+              ? 'week1'
+              : recapCard != null
+                  ? 'recap'
+                  : null;
+
+  /// The share of the old weight to start at after [away] days (see [backStart]); a planned
+  /// break (weeks marked away) is cut one step less (#3).
+  static double backShare(int away, {bool planned = false}) {
+    final f = backStart(away);
+    return planned && f < 1 ? ((f / backStep).round() + 1) * backStep : f;
+  }
+
+  /// A week marked away lies (partly) between [from] and [to].
+  bool awayBetween(DateTime from, DateTime to) => awayWeeks.any((w) => w.isBefore(to) && addDays(w, 7).isAfter(from));
+
+  /// Marks the week of [day] away (or not) (#3).
+  Future<void> setAway(DateTime day, bool on) async {
+    final w = weekOf(day);
+    awayWeeks = on ? {...awayWeeks, w} : {for (final x in awayWeeks) if (x != w) x};
+    await repo.kvSet('away_weeks', jsonEncode([for (final x in awayWeeks.toList()..sort()) dateKey(x)]));
+    await _loadStaying();
+    notifyListeners();
+  }
+
+  Future<void> _loadStaying() async {
+    final aw = await repo.kvGet('away_weeks');
+    awayWeeks = aw == null ? {} : {for (final x in jsonDecode(aw) as List) if (x is String && DateTime.tryParse(x) != null) weekOf(DateTime.parse(x))};
+    final li = await repo.kvGet('light');
+    light = li == null ? {} : {for (final e in (jsonDecode(li) as Map<String, dynamic>).entries) if (e.value is int) e.key: e.value as int};
+    welcomeBack = null;
+    recapCard = null;
+    final last = (await repo.history(limit: 1)).firstOrNull;
+    lastWorkoutAt = last?.started;
+    final now = DateTime.now();
+    if (last != null && session == null && plan != null) {
+      final days = dayOf(now).difference(dayOf(last.started)).inDays;
+      if (days >= welcomeBackDays && await repo.kvGet('welcome_seen') != last.id) welcomeBack = await _welcomeBack(days, last);
+    }
+    recapCard = await recapDue(now);
+    _scheduleBeenAWhile();
+  }
+
+  Future<({int days, int pct, bool planned, List<(String, double)> old, String lastId})> _welcomeBack(int days, Session last) async {
+    final now = DateTime.now();
+    var pct = 0;
+    final old = <(String, double)>[];
+    for (final it in today?.items ?? const <PlanItem>[]) {
+      final e = lib.byId(it.exerciseId);
+      if (e == null || e.assisted || e.timed) continue;
+      final r = back[e.id];
+      if (r?['off'] == true) continue;
+      final st = await repo.lift(liftKey(it));
+      if (st?.updated == null) continue;
+      final f = r != null ? (r['f'] as num).toDouble() : backShare(now.difference(st!.updated!).inDays, planned: awayBetween(st.updated!, now));
+      if (f < 1) pct = math.max(pct, ((1 - f) * 100).round());
+      final kg = r != null ? (r['pre'] as num).toDouble() : st!.workKg;
+      if (!e.bodyweight && kg > 0 && old.length < 3) old.add((e.name, kg));
+    }
+    return (days: days, pct: pct, planned: awayBetween(last.started, now), old: old, lastId: last.id);
+  }
+
+  /// In the first 10 days of a month: last month (in January: last year), once it had 3 or more
+  /// workouts and its recap was not opened or put away yet.
+  @visibleForTesting
+  Future<({String key, String title, DateTime from, DateTime to, int workouts})?> recapDue(DateTime now) async {
+    if (now.day > 10) return null;
+    final year = now.month == 1;
+    final from = year ? DateTime(now.year - 1) : DateTime(now.year, now.month - 1);
+    final to = year ? DateTime(now.year) : DateTime(now.year, now.month);
+    final key = year ? '${from.year}' : '${from.year}-${from.month.toString().padLeft(2, '0')}';
+    if (await repo.kvGet('recap_seen') == key) return null;
+    final n = (await repo.workoutTimes(since: from)).where((t) => t.$2.isBefore(to)).length;
+    if (n < 3) return null;
+    return (key: key, title: year ? '${from.year}' : '${_months[from.month - 1]} ${from.year}', from: from, to: to, workouts: n);
+  }
+
+  /// The recap card opened or put away: not shown again for that month or year.
+  Future<void> hideRecapCard() async {
+    final r = recapCard;
+    if (r != null) await repo.kvSet('recap_seen', r.key);
+    recapCard = null;
+    notifyListeners();
+  }
+
+  /// The welcome back card put away (until the next long break).
+  Future<void> hideWelcomeBack() async {
+    final w = welcomeBack;
+    if (w != null) await repo.kvSet('welcome_seen', w.lastId);
+    welcomeBack = null;
+    notifyListeners();
+  }
+
+  /// "Not lighter" on the welcome back card: every lift of the plan starts at its old weight
+  /// ([clearBack] for all of them) and the card goes.
+  Future<void> notLighter() async {
+    final ids = {
+      for (final d in plan?.days ?? const <PlanDay>[]) for (final it in d.items) it.exerciseId,
+      for (final it in today?.items ?? const <PlanItem>[]) it.exerciseId,
+    };
+    back = {...back, for (final id in ids) id: {'off': true}};
+    await repo.kvSet('back', jsonEncode(back));
+    await hideWelcomeBack();
+  }
+
+  /// One tap on the Stuck card (#4): this lift's next workouts this week at 90 %, progress kept.
+  Future<void> lighterWeek(String exId) async {
+    final n = (plan?.days.where((d) => d.items.any((it) => it.exerciseId == exId)).length ?? 1).clamp(1, 3);
+    light = {...light, exId: n};
+    await repo.kvSet('light', jsonEncode(light));
+    notifyListeners();
+  }
+
+  Future<void> clearLight(String exId) async {
+    light = {for (final e in light.entries) if (e.key != exId) e.key: e.value};
+    await repo.kvSet('light', jsonEncode(light));
+    notifyListeners();
+  }
+
+  /// When the "been a while" notification (#5) is due: [beenAWhileDays] days after [last] at
+  /// [minutes] past midnight; a day in a week marked away moves to the Monday after. Null when
+  /// there is no workout yet or the time has passed (the app is open: no need).
+  static DateTime? beenAWhileAt(DateTime? last, int minutes, Set<DateTime> away, DateTime now) {
+    if (last == null) return null;
+    var at = DateTime(last.year, last.month, last.day + beenAWhileDays, minutes ~/ 60, minutes % 60);
+    for (var i = 0; i < 104 && away.contains(weekOf(at)); i++) {
+      final m = addDays(weekOf(at), 7);
+      at = DateTime(m.year, m.month, m.day, minutes ~/ 60, minutes % 60);
+    }
+    return at.isAfter(now) ? at : null;
+  }
+
+  /// Sent from the phone only (no server); off by default, Settings → Reminders.
+  void _scheduleBeenAWhile() {
+    final at = settings.beenAWhile ? beenAWhileAt(lastWorkoutAt, settings.remindAt, awayWeeks, DateTime.now()) : null;
+    notifier.scheduleBeenAWhile(at).ignore();
+  }
+
+  /// Research 2 #4: this workout's Easy / Good / Hard answers, lift key -> 'easy' | 'good' | 'hard'
+  /// (kept as `catchup:<session id>`, so a killed app keeps them).
+  Map<String, String> catchUps = {};
+
+  /// A lift that the catch-up may move: a plain weighted lift on a plain way (not Keep my weights or
+  /// a max-based way), no program rule, not easing back after a break or after "That hurt".
+  bool _catchUpFits(Exercise e, PlanItem it) =>
+      !e.bodyweight &&
+      !e.assisted &&
+      !e.timed &&
+      it.perSet == null &&
+      ruleFor(plan?.program, it) == null &&
+      !const {'keep', 'russian80', 'pct_max', 'waves'}.contains(methodFor(e.id)) &&
+      back[e.id] == null &&
+      ((ramp[e.id]?['n'] as int?) ?? 0) == 0;
+
+  /// Ask "How did it feel?" after [it]'s last set: the switch is on, the lift fits, it is not
+  /// answered yet, and it is one of the lift's first [catchUpWorkouts] workouts.
+  Future<bool> catchUpDue(PlanItem it) async {
+    if (!settings.catchUp || session == null || sessionDeload || inDeload || catchUps.containsKey(liftKey(it))) return false;
+    final e = lib.byId(it.exerciseId);
+    if (e == null || !_catchUpFits(e, it)) return false;
+    final before = {for (final x in await repo.setsOf(e.id)) if (x.counts && x.sessionId != session!.id) x.sessionId};
+    return before.length < catchUpWorkouts;
+  }
+
+  Future<void> answerCatchUp(String key, String answer) async {
+    if (session == null) return;
+    catchUps = {...catchUps, key: answer};
+    await repo.kvSet('catchup:${session!.id}', jsonEncode(catchUps));
+    notifyListeners();
+  }
+
+  /// At the finish: the answered lifts' next weights (see [catchUpNext]); returns the lines for
+  /// "After your last workout".
+  Future<List<String>> _applyCatchUps(String sid, PlanDay day) async {
+    final raw = await repo.kvGet('catchup:$sid');
+    if (raw == null) return const [];
+    final a = (jsonDecode(raw) as Map<String, dynamic>).cast<String, String>();
+    final sets = await repo.setsFor(sid);
+    final notes = <String>[];
+    for (final it in day.items) {
+      final key = liftKey(it);
+      final ans = a[key];
+      final e = lib.byId(it.exerciseId);
+      if (ans == null || ans == 'good' || e == null || !_catchUpFits(e, it)) continue;
+      final mine = [for (final x in sets) if (x.key == key && x.counts) x];
+      final st = await repo.lift(key);
+      if (mine.isEmpty || st == null) continue;
+      final nx = catchUpNext(st, e, mine, ans, unit, repLow: it.repLow, repHigh: it.repHigh);
+      if (nx == null) continue;
+      await repo.saveLift(nx);
+      notes.add('${e.name}: ${nx.why}');
+    }
+    return notes;
+  }
+
   // ---------- gyms ----------
   List<Gym> gyms = [];
   String? gymId;
@@ -2588,6 +3087,7 @@ class AppState extends ChangeNotifier {
     gyms = g == null ? [] : [for (final x in jsonDecode(g) as List) Gym.fromJson(x as Map<String, dynamic>)];
     gymId = await repo.kvGet('gym_active');
     if (activeGym == null) gymId = null;
+    applySteps(); // #14: the gym's plates can set the barbell step
     final t = await repo.kvGet('taken');
     takenToday = {};
     if (t != null) {
@@ -2610,6 +3110,7 @@ class AppState extends ChangeNotifier {
     await repo.kvSet('gyms', jsonEncode([for (final g in gyms) g.toJson()]));
     await repo.kvSet('gym_active', gymId ?? '');
     profile = _withGym(profile);
+    applySteps(); // #14
     if (profile != null) await repo.saveProfile(profile!);
     notifyListeners();
   }
@@ -3020,7 +3521,7 @@ class AppState extends ChangeNotifier {
     final names = [for (final it in day.items.take(3)) lib.byId(it.exerciseId)?.name ?? it.exerciseId].join(', ');
     final next = ses != null ? 'In progress: ${ses.day.name}' : '${restDay ? 'Rest day. Next' : 'Today'}: ${day.name}${names.isEmpty ? '' : ' · $names'}';
     final a = await weekCounts(t);
-    final streak = weekStreak(await workoutDates(), t, perWeek: perWeekGoal);
+    final streak = weekStreak(await workoutDates(), t, perWeek: perWeekGoal, away: awayWeeks);
     return (next: next, week: '${a.workouts} of $perWeekGoal this week${streak > 0 ? ' · $streak-week streak' : ''}');
   }
 

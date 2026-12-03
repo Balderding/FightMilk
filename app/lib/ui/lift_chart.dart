@@ -37,7 +37,8 @@ class LiftChart extends StatefulWidget {
 }
 
 class _LiftChartState extends State<LiftChart> {
-  late ChartKind kind = chartKindsFor(widget.e).first; // assisted machines open on their assistance
+  // assisted machines open on their assistance; research 2 #5: Simple mode opens on the heaviest weight, not the est. 1-rep max
+  late ChartKind kind = defaultChartKind(widget.e, simple: widget.s.settings.simple);
   int months = 6, reps = 5;
   bool trend = false, proj = false, variants = false, showBody = false;
   Exercise? compare;
@@ -499,7 +500,10 @@ class _LiftRecordsState extends State<LiftRecords> {
     if (hist.isEmpty) return const SizedBox.shrink();
     final now = DateTime.now();
     final cur = window == 'all' ? currentRecords(hist) : bestSince(widget.sets, e, windowStart(window, now));
-    final kinds = recordKinds(e, widget.sets);
+    // research 2 #5: Simple mode leaves the est. 1-rep max out ("Heaviest" and "Best set" stay)
+    final kinds = [for (final k in recordKinds(e, widget.sets)) if (!(s.settings.simple && k == RecordKind.e1rm)) k];
+    final look = lookBack(widget.sets, now, bodyweight: e.bodyweight);
+    String setText(SetLog x) => e.bodyweight && x.kg <= 0 ? '${x.reps} reps' : '${fmtWeight(x.kg, u)} ${unitLabel(u)} × ${x.reps}';
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -515,6 +519,16 @@ class _LiftRecordsState extends State<LiftRecords> {
               ]),
             ),
           ]),
+          // research 3 #6: how far it has come
+          if (look.first != null || look.yearAgo != null)
+            Padding(
+              key: const Key('lookBack'),
+              padding: const EdgeInsets.only(top: 4),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                if (look.yearAgo != null) Dim('This time last year: ${setText(look.yearAgo!)} (${fmtDate(look.yearAgo!.at!)})', size: 12.5),
+                if (look.first != null) Dim('Where you started: ${setText(look.first!)} (${fmtDate(look.first!.at!)})', size: 12.5),
+              ]),
+            ),
           const SizedBox(height: 4),
           for (final k in kinds)
             Padding(
@@ -580,7 +594,7 @@ class _RecordsScreenState extends State<RecordsScreen> {
           final rows = <Widget>[];
           for (final (e, sets) in l) {
             final cur = window == 'all' ? currentRecords(recordHistory(sets, e)) : bestSince(sets, e, windowStart(window, now));
-            final top = [for (final k in recordKinds(e, sets).take(3)) if (cur[k] != null) cur[k]!];
+            final top = [for (final k in recordKinds(e, sets).where((k) => !(s.settings.simple && k == RecordKind.e1rm)).take(3)) if (cur[k] != null) cur[k]!];
             if (top.isEmpty) continue;
             rows.add(Card(
               child: ListTile(
@@ -626,7 +640,7 @@ class DashboardCard extends StatelessWidget {
         case 'week_sets':
           out[t] = '${week.where((x) => x.counts).length}';
         case 'streak':
-          out[t] = '${weekStreak(await s.workoutDates(), now, perWeek: s.perWeekGoal)}';
+          out[t] = '${weekStreak(await s.workoutDates(), now, perWeek: s.perWeekGoal, away: s.awayWeeks)}';
         case 'records_month':
           final from = windowStart('month', now);
           final days = <String>{}; // days with any new record, however many lifts and kinds

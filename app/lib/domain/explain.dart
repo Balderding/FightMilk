@@ -35,11 +35,15 @@ String exerciseWhy(Exercise e, int index, Profile? p, {Set<Joint> sore = const {
   return b.toString();
 }
 
+/// #17: a Why? text that names a setting Simple mode hides says so, so nobody hunts for it.
+const hiddenInSimple = ', shown when Simple mode is off';
+
 // ---------- why this rest (F240) ----------
 
 /// [setReps]: the reps of the set coming up (a program's own), when known.
 /// [own]: the rest set on this exercise (it wins); [fixed]: one rest for every set (Settings → Workout).
-String restWhy(Exercise e, PlanItem it, {required bool smart, required int planRest, bool own = false, bool fixed = false, int? setReps}) {
+/// [simple]: Simple mode is on (the effort taps' switch is hidden).
+String restWhy(Exercise e, PlanItem it, {required bool smart, required int planRest, bool own = false, bool fixed = false, int? setReps, bool simple = false}) {
   String t(int s) => '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
   if (own) return 'Rest ${t(planRest)}: the rest you set for this exercise (Plan → tap the exercise).';
   if (fixed) return 'Rest ${t(planRest)}: your rest for every set (Settings → Workout → Rest between sets).';
@@ -49,34 +53,35 @@ String restWhy(Exercise e, PlanItem it, {required bool smart, required int planR
   final r = setReps ?? it.repLow;
   final range = setReps != null || it.repLow == it.repHigh ? repsWord(r) : '${it.repLow}-${it.repHigh} reps';
   final heavy = r <= 5 ? 'Heavy ($range)' : (r <= 8 ? 'Medium ($range)' : 'Light ($range)');
-  return 'Rest ${t(base)}: $heavy${e.compound ? ' and a big lift' : ', one muscle'}. A set short of the range adds 0:45, beating the top by 2 takes 0:15 off, and an effort tap moves it. After the last set: 1:30 to set up the next exercise.';
+  return 'Rest ${t(base)}: $heavy${e.compound ? ' and a big lift' : ', one muscle'}. A set short of the range adds 0:45, beating the top by 2 takes 0:15 off, and an effort tap moves it${simple ? ' (Ask "how was that set?" in Settings → Workout$hiddenInSimple)' : ''}. After the last set: 1:30 to set up the next exercise.';
 }
 
 // ---------- the rules, in plain words (F241) ----------
 
-List<(String, String)> rulesText(ProgressRules r, {required int deloadEvery, required bool climb, required Unit u}) => [
+/// [simple]: Simple mode is on; settings it hides are named with [hiddenInSimple].
+List<(String, String)> rulesText(ProgressRules r, {required int deloadEvery, required bool climb, required Unit u, bool simple = false}) => [
       (
         'Your way: ${methodById[r.method]?.name ?? 'Steady'}',
-        '${methodById[r.method]?.about ?? ''}${r.scheme.isEmpty ? '' : ' ${r.scheme.length} exercise${r.scheme.length == 1 ? ' has' : 's have'} a way of ${r.scheme.length == 1 ? 'its' : 'their'} own (Plan → tap the exercise).'} '
+        '${methodById[r.method]?.about ?? ''}${r.scheme.isEmpty ? '' : ' ${r.scheme.length} exercise${r.scheme.length == 1 ? ' has' : 's have'} a way of ${r.scheme.length == 1 ? 'its' : 'their'} own (Plan → tap the exercise → How the weight goes up).'} '
             'The rules below are the Steady ones; the other ways change when and how much the weight moves.'
       ),
       ('All the ways', [for (final m in methods) '${m.name}: ${m.about}'].join('\n\n')),
       (
         'When the weight goes up',
         'When every set reaches the top of the rep range (say 12 of 8-12), next time adds one weight step${r.speed == 'fast' ? ' (two on the fast setting)' : ''}${r.speed == 'slow' ? ', after doing it in two workouts in a row (the slow setting)' : ''}. '
-            '${r.effort ? 'If you tapped Easy on every set, it adds one more step; an all-out set means one step only. ' : ''}A + set that beats the top by 3 or more adds a step too.'
+            '${r.effort ? 'If you tapped Easy on every set, it adds one more step; an all-out set means one step only${simple ? ' (Settings → Progression → Effort taps change the jump$hiddenInSimple)' : ''}. ' : ''}A + set that beats the top by 3 or more adds a step too.'
       ),
       ('Reps first', 'Until then the weight stays and you add reps. Lifts set to "add weight every session" (linear) go up whenever every set reaches the bottom of the range.'),
       (
         'When you miss',
-        'A set below the bottom of the range is a miss. After ${r.missesToDrop} workout${r.missesToDrop == 1 ? '' : 's'} in a row with a miss, the weight drops ${(r.dropPct * 100).round()}%. "Bad day" on the Finish screen keeps the weights where they were.'
+        'A set below the bottom of the range is a miss. After ${r.missesToDrop} workout${r.missesToDrop == 1 ? '' : 's'} in a row with a miss, the weight drops ${(r.dropPct * 100).round()}% (Settings → Progression → Drop the weight after${simple ? hiddenInSimple : ''}). "Bad day" on the Finish screen keeps the weights where they were.'
       ),
       ('Bodyweight lifts', 'Pull-ups, dips and push-ups add a rep at a time. At the top of the range they add a little weight and go back to the bottom.'),
       ('Time away', 'Back after 2 weeks: 10% lighter to start; after 4 weeks 20%; after 8 weeks 30%, with one set fewer the first time. Each workout after that adds 10% back until you are at your old weight.'),
       ('Deloads', deloadEvery == 0 ? 'A lighter week only when you ask or the app suggests one (3 or more lifts stuck). Fewer sets at about 90%; nothing moves during it.' : 'Every $deloadEvery weeks a lighter week: fewer sets at about 90%. Nothing moves during it.'),
       // #17: with deloads off there is no deload to climb to: blocks of 5 weeks start again
       if (climb) ('Volume climb', deloadEvery > 0 ? 'The extra exercises start each block one set lighter and gain a set a week until the deload.' : 'The extra exercises start each 5-week block one set lighter and gain a set a week; then the block starts again (deloads are off).'),
-      ('Programs', 'Programs from the library follow their own rules: % of a training max, stages when a lift stalls, ladders to harder exercises. Plan → Lift rules shows each one.'),
+      ('Programs', 'Programs from the library follow their own rules: % of a training max, stages when a lift stalls, ladders to harder exercises. Plan → Lift rules shows each one, and Plan → tap the exercise → How the weight goes up sets one.'),
       ('Lighter on purpose', 'After "That hurt" a lift starts 20% and then 10% lighter. A rough-day check-in takes a bit off, and a sport day takes a leg set off.'),
       ('Weight steps', 'One step is ${fmtWeight(stepKg(StepKind.barbell, u), u)} ${unitLabel(u)} on a barbell and the smallest change the equipment allows elsewhere; set your own under Settings → Workout → Smallest weight steps.'),
     ];
@@ -114,6 +119,25 @@ const tips = [
   'Stretch after training, not before heavy sets: long holds right before can sap strength.',
   'Chalk or a firm grip on the bar makes everything feel lighter.',
   'Cardio and lifting mix fine. Keep hard runs away from leg day when you can.',
+];
+
+/// Research 2 #7: a new install's first 14 days, one a day in this order from the setup day
+/// (day 1 first). After them the tip of the day takes over.
+const firstTips = [
+  'Start light: the app adds weight for you after each workout. A first weight that feels easy is fine.',
+  'Not sure how an exercise goes? Tap it for the how-to and a short animation.',
+  'Sore a day or two after a new exercise is normal. It fades as your body gets used to it.',
+  'A guess is fine. Every set you log tells the app what to give you next time.',
+  'Rest between sets: the timer starts by itself when you tap Done. Big lifts need longer.',
+  'Leave a rep or two in the tank. Each set should end before your form breaks.',
+  'A missed workout is not lost progress. Just do the next one.',
+  'One week in. Showing up matters more than any single workout.',
+  'Same seat height and grip every time: note them with the pin on the workout screen.',
+  'Control the weight on the way down, about 2 seconds. It is safer and works the muscle more.',
+  'Hard is fine, painful is not. If a joint hurts, tap the set and "That hurt".',
+  'Sleep and protein do much of the work between workouts.',
+  'The weights went up this week? That is the plan working. Flat for a week is normal too.',
+  'Two weeks done. Keep the same days if you can: habits stick by repetition.',
 ];
 
 String tipOfDay(DateTime d) => tips[DateTime(d.year, d.month, d.day).difference(DateTime(2026)).inDays.abs() % tips.length];
@@ -191,8 +215,56 @@ Stall? stallOf(List<SetLog> sets, bool bodyweight, DateTime now, {int minWeeks =
   return Stall(weeks, since);
 }
 
-String stallAdvice(Exercise e, Stall st) =>
-    'No new best on ${e.name} in ${st.weeks} weeks (${st.sessions} workouts). Try a variation for 4 weeks, a deload week, or more sleep and food. Rest a little longer between sets too.';
+String stallAdvice(Exercise e, Stall st, {StallCause? cause, Unit u = Unit.kg}) {
+  final head = 'No new best on ${e.name} in ${st.weeks} weeks (${st.sessions} workouts).';
+  final c = cause;
+  if (c != null && c.bodyDown != null) {
+    return '$head Your body weight is down ${fmtWeight(c.bodyDown!, u)} ${unitLabel(u)} in ${c.bodyWeeks} weeks: holding your strength while you lose weight is a win. Keep the weights and aim to keep the reps.';
+  }
+  if (c != null && c.muscle != null) {
+    return '$head Your ${muscleName(c.muscle!).toLowerCase()} gets about ${fmtSets(c.weekSets)} hard sets a week (most people grow on ${c.low} or more): add a set to ${e.name}.';
+  }
+  return '$head Try a variation for 4 weeks, a lighter week, or more sleep and food. Rest a little longer between sets too.';
+}
+
+/// Research 3 #4: what is likely behind a stall, read from the person's own numbers: body weight
+/// falling (then holding strength is the win), or too few weekly sets for the lift's main muscle.
+class StallCause {
+  final double? bodyDown; // kg lost over [bodyWeeks] weeks, when that is a real drop
+  final int bodyWeeks;
+  final String? muscle; // the lift's main muscle, when its weekly sets are under the person's range
+  final double weekSets; // that muscle's hard sets a week, the last 4 weeks
+  final int low; // the bottom of the person's range for it
+  const StallCause({this.bodyDown, this.bodyWeeks = 0, this.muscle, this.weekSets = 0, this.low = 0});
+}
+
+/// [body]: weigh-ins; [recent]: every counted set of the last 4 weeks (all lifts). A drop counts
+/// when the weigh-ins of the last 8 weeks span 2 weeks or more and fell by 1 kg and 1.5 % or more
+/// (the first and last 3 weigh-ins averaged, so one odd morning does not decide it).
+StallCause stallCause(Exercise e, {required List<(DateTime, double)> body, required List<SetLog> recent, required Library lib, Profile? profile, required DateTime now}) {
+  double? down;
+  var weeks = 0;
+  final b = [for (final x in body) if (now.difference(x.$1).inDays <= 56) x]..sort((a, c) => a.$1.compareTo(c.$1));
+  if (b.length >= 2 && b.last.$1.difference(b.first.$1).inDays >= 14) {
+    final n = b.length >= 6 ? 3 : 1;
+    double avg(Iterable<(DateTime, double)> l) => l.fold<double>(0, (a, x) => a + x.$2) / l.length;
+    final from = avg(b.take(n)), to = avg(b.skip(b.length - n));
+    if (from - to >= 1 && (from - to) / from >= 0.015) {
+      down = from - to;
+      weeks = (b.last.$1.difference(b.first.$1).inDays / 7).round();
+    }
+  }
+  final m = muscleOf(e.primary.first);
+  var sets = 0.0;
+  for (final x in recent) {
+    if (!x.counts) continue;
+    final ex = lib.byId(x.exerciseId);
+    if (ex != null) sets += setShare(ex)[m] ?? 0;
+  }
+  final week = sets / 4;
+  final lo = muscleTarget(m, profile).lo;
+  return StallCause(bodyDown: down, bodyWeeks: weeks, muscle: week + 0.01 < lo ? m : null, weekSets: week, low: lo);
+}
 
 // ---------- a program from a description (F250) ----------
 

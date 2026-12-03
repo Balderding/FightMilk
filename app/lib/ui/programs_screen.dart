@@ -7,6 +7,7 @@ import '../domain/programs.dart';
 import '../domain/progression.dart';
 import '../domain/units.dart';
 import '../domain/explain.dart';
+import '../domain/weight_way.dart';
 import 'app_state.dart';
 import 'coaching_screen.dart';
 import 'muscles_screen.dart';
@@ -238,7 +239,7 @@ class LiftRulesScreen extends StatelessWidget {
             appBar: AppBar(title: const Text('Lift rules')),
             body: SafeArea(
               child: ListView(padding: const EdgeInsets.fromLTRB(14, 8, 14, 24), children: [
-                const Dim('How each lift moves on. Lifts with no rule here use the usual progression (Settings → Progress).', size: 13),
+                const Dim('How each lift moves on. Lifts with no rule here use the usual progression (Settings → Progression).', size: 13),
                 for (final k in keys) _RuleTile(s: s, keyName: k, rule: rules[k]),
                 if (others.isNotEmpty) ...[
                   const SizedBox(height: 16),
@@ -328,7 +329,7 @@ Future<void> ruleSheet(BuildContext context, AppState s, String key, LiftRule st
             const Q('How it moves on'),
             Pills<String>(
               values: [for (final k in ruleKinds.keys) if (k != 'ladder' || r.ladder.isNotEmpty) k],
-              label: (k) => const {'double': 'Reps first', 'linear': 'Every session', 'tm': 'Training max', 'stage': 'Stages', 'ladder': 'Ladder', 'script': 'My own rule'}[k]!,
+              label: (k) => ruleKindNames[k]!, // #5: the same names as the plan sheet picker
               selected: {r.kind},
               onTap: (k) => set(() => r = r.copyWith(kind: k)),
             ),
@@ -373,9 +374,9 @@ Future<void> ruleSheet(BuildContext context, AppState s, String key, LiftRule st
             ],
             if (err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Problem([err!])),
             const SizedBox(height: 14),
-            Row(children: [
+            // a Wrap: the three buttons did not fit one row on a 393 dp phone (found by batch C's test)
+            Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 4, children: [
               TextButton(onPressed: () => Navigator.pop(c, null), child: const Text('Cancel')),
-              const Spacer(),
               if (start.kind.isNotEmpty) TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Usual progression')),
               FilledButton(
                 onPressed: () {

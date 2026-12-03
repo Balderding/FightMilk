@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../domain/exercise.dart';
-import '../domain/methods.dart';
 import '../domain/plan.dart';
 import '../domain/plan_maker.dart';
 import '../domain/program.dart';
 import '../domain/superset.dart';
 import '../domain/units.dart';
+import '../domain/weight_way.dart';
 import 'app_state.dart';
 import 'coaching_screen.dart';
 import 'muscles_screen.dart';
@@ -489,10 +489,16 @@ class _DayEditorState extends State<DayEditor> {
     final e = s.lib.byId(it.exerciseId);
     final simple = s.settings.simple;
     final u = s.unit;
-    final stepOpts = u == Unit.lb ? const [1.25, 2.5, 5.0, 10.0] : const [0.5, 1.0, 1.25, 2.5, 5.0];
+    // #14: the same step list as Settings → Workout, with the step the gym's plates make
+    final stepOpts = stepChoices(u, extra: e?.step == StepKind.barbell ? s.gymPlateStep : null);
     var sets = it.sets, lo = it.repLow, hi = it.repHigh, rest = it.restSec;
     var style = it.style;
-    var scheme = s.exScheme[it.exerciseId] ?? 'default';
+    // #5: one choice for how the weight goes up; it reads (and writes) the stored way or rule
+    final key = liftKey(it);
+    final storedRule = s.plan?.program?.rules[key];
+    final pctSets = storedRule == null && ruleFor(s.plan?.program, it) != null; // % sets: the training max moves it
+    final wayBefore = wayOf(stored: storedRule, scheme: s.exScheme[it.exerciseId]);
+    var way = wayBefore;
     final setsCtl = TextEditingController(text: setsText(it.specs));
     String? setsErr;
     double? step = s.exStep[it.exerciseId];
@@ -509,6 +515,18 @@ class _DayEditorState extends State<DayEditor> {
                 Expanded(child: BigStepper(value: '$val', unit: unit, onMinus: () => set(() => f((val - by).clamp(min, max))), onPlus: () => set(() => f((val + by).clamp(min, max))))),
               ]),
             );
+        // the written sets must read before the sheet closes
+        bool ok() {
+          if (setsCtl.text.trim() == setsText(it.specs)) return true;
+          try {
+            parseSets(setsCtl.text);
+            return true;
+          } on FormatException catch (fe) {
+            set(() => setsErr = fe.message);
+            return false;
+          }
+        }
+
         return DraggableScrollableSheet(
           expand: false,
           initialChildSize: .85,
@@ -533,15 +551,22 @@ class _DayEditorState extends State<DayEditor> {
               if (!simple) ...[
                 const Q('Last set'),
                 Pills<String>(values: lastSetStyles.keys.toList(), label: (k) => lastSetStyles[k]!, selected: {style}, onTap: (k) => set(() => style = k)),
-                const Q('How the weight goes up'),
+              ],
+              const Q('How the weight goes up'),
+              if (pctSets)
+                const Dim('These sets are a % of a training max, so the training max moves this lift (Rule settings below).', size: 12)
+              else ...[
                 Pills<String>(
-                  values: ['default', for (final m in methods) m.id],
-                  label: (k) => k == 'default' ? 'The default (${methodById[s.settings.method]?.name ?? 'Steady'})' : methodById[k]!.name,
-                  selected: {scheme},
-                  onTap: (k) => set(() => scheme = k),
+                  key: const Key('wayPills'),
+                  values: wayChoices(simple: simple, current: way),
+                  label: (k) => wayLabel(k, defaultMethod: s.settings.method),
+                  selected: {way},
+                  onTap: (k) => set(() => way = k),
                 ),
-                Dim(scheme == 'default' ? 'Uses the default from Settings → Progress.' : methodById[scheme]!.about, size: 12),
-                if (e?.bodyweight ?? false) const Dim('Bodyweight lifts climb reps first whatever is picked here.', size: 12),
+                Dim(wayAbout(way), size: 12),
+                if ((e?.bodyweight ?? false) && way != 'keep') const Dim('Bodyweight lifts climb reps first whatever is picked here.', size: 12),
+              ],
+              if (!simple) ...[
                 const Q('Every set, written out'),
                 TextField(
                   enableIMEPersonalizedLearning: !keyboardHidden,
@@ -562,21 +587,14 @@ class _DayEditorState extends State<DayEditor> {
                   height: 52,
                   child: FilledButton(
                       onPressed: () {
-                        if (setsCtl.text.trim() != setsText(it.specs)) {
-                          try {
-                            parseSets(setsCtl.text);
-                          } on FormatException catch (fe) {
-                            set(() => setsErr = fe.message);
-                            return;
-                          }
-                        }
-                        Navigator.pop(c, 'save');
+                        if (ok()) Navigator.pop(c, 'save');
                       },
                       child: const Text('Save'))),
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 if (e != null) OutlinedButton.icon(onPressed: () => Navigator.pop(c, 'info'), icon: const Icon(Icons.info_outline), label: const Text('How to do it')),
-                if (!simple) OutlinedButton.icon(onPressed: () => Navigator.pop(c, 'rule'), icon: const Icon(Icons.trending_up), label: const Text('Lift rule')),
+                // the details of a rule (steps, misses, stages, its lines); saves the sheet first
+                if (pctSets || isRuleWay(way)) OutlinedButton.icon(key: const Key('ruleSettings'), onPressed: () => ok() ? Navigator.pop(c, 'rule') : null, icon: const Icon(Icons.tune), label: const Text('Rule settings')),
                 if (e != null) OutlinedButton.icon(onPressed: () => Navigator.pop(c, 'swap'), icon: const Icon(Icons.swap_horiz), label: const Text('Swap in the plan')),
                 if (it.group == null && i + 1 < items.length) OutlinedButton.icon(onPressed: () => Navigator.pop(c, 'super'), icon: const Icon(Icons.link), label: const Text('Superset with the next')),
                 if (it.group != null) OutlinedButton.icon(onPressed: () => Navigator.pop(c, 'unsuper'), icon: const Icon(Icons.link_off), label: const Text('Out of the superset')),
@@ -590,8 +608,6 @@ class _DayEditorState extends State<DayEditor> {
     if (res == null || !mounted) return;
     switch (res) {
       case 'rule':
-        final k = liftKey(it);
-        await ruleSheet(context, s, k, s.plan?.program?.rules[k] ?? ruleFor(s.plan?.program, it) ?? LiftRule(kind: (scheme == 'default' ? s.settings.method : scheme) == 'linear' ? 'linear' : 'double'));
       case 'save':
         final written = setsCtl.text.trim();
         if (written != setsText(it.specs)) {
@@ -600,8 +616,29 @@ class _DayEditorState extends State<DayEditor> {
         } else {
           await _save(plan.updateItem(di, i, it.copyWith(sets: sets, repLow: lo, repHigh: hi, restSec: rest, style: style, ownRest: it.ownRest || rest != it.restSec)));
         }
-        if (scheme != (s.exScheme[it.exerciseId] ?? 'default')) await s.setScheme(it.exerciseId, scheme);
         if (step != s.exStep[it.exerciseId]) await s.setExStep(it.exerciseId, step);
+        // #5: only a changed choice writes anything, so an untouched lift keeps exactly what it had
+        var details = res == 'rule';
+        if (way != wayBefore) {
+          if (isRuleWay(way)) {
+            final kind = ruleKindOf(way);
+            if (wayRuleNeedsDetails.contains(kind)) {
+              details = true; // stored when its details are saved
+            } else {
+              await s.setRule(key, (storedRule ?? const LiftRule()).copyWith(kind: kind));
+            }
+          } else {
+            if (storedRule != null) await s.setRule(key, null);
+            await s.setScheme(it.exerciseId, way);
+          }
+        }
+        if (details && mounted) {
+          final cur = s.plan?.program?.rules[key] ?? ruleFor(s.plan?.program, it);
+          final kind = isRuleWay(way) ? ruleKindOf(way) : (cur?.kind ?? 'tm');
+          final st = await s.repo.lift(key);
+          if (!mounted) return;
+          await ruleSheet(context, s, key, (cur ?? const LiftRule()).copyWith(kind: kind), tm: st?.tm, stage: st?.stage ?? 0);
+        }
         if (mounted) setState(() {});
       case 'remove':
         await _remove(plan, i);

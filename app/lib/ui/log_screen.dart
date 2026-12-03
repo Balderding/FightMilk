@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -12,6 +13,7 @@ import '../domain/warmup_text.dart';
 import '../domain/plan.dart';
 import '../domain/methods.dart' show methodFor;
 import '../domain/program.dart';
+import '../domain/stats.dart' show workoutRecordLines;
 import '../domain/superset.dart';
 import '../domain/units.dart';
 import '../services/sounds.dart';
@@ -28,6 +30,9 @@ import 'widgets.dart';
 /// The screen that matters most: one tap per set, weight and reps already filled in.
 /// F086: how long after the last touch the screen goes dark in a rest (tests shorten it).
 Duration restDimAfter = const Duration(seconds: 8);
+
+/// #17: a running workout this new opens by itself when the app starts (Settings → Workout).
+const openWorkoutWithin = Duration(hours: 12);
 
 class LogScreen extends StatefulWidget {
   final AppState s;
@@ -52,6 +57,8 @@ class _LogScreenState extends State<LogScreen> {
   DateTime? _setAt; // when the last set was logged (for effort taps)
   int? _lastReps;
   bool _lastWasFinal = false;
+  /// Research 2 #4: the lift just finished in one of its first workouts (key, name): "How did it feel?"
+  (String, String)? _catchUp;
   Effort? _effort;
   String? _lastSetId; // the set the effort tap belongs to
   SetType _type = SetType.work; // what the next "Done set" logs
@@ -59,8 +66,8 @@ class _LogScreenState extends State<LogScreen> {
   double _bestE1rm = 0; // records before today, for the live record flash
   double _bestKg = 0;
   Map<int, int> _bestRepsAt = {}; // weight (rounded to 0.1 kg) -> most reps ever
-  final Set<String> _asked = {}; // the lifts whose 'Today's weight' card was answered (kept when moving between exercises)
-  bool get _askDone => _asked.contains(liftKey(item));
+  // the lifts whose 'Today's weight' card was answered: kept by AppState with the workout (#4)
+  bool get _askDone => s.askedWeight(liftKey(item));
   Map<int, (int, DateTime?)> _lastAt = {}; // weight (0.1 kg) -> reps and day, the last workout at it
 
   PlanDay get day => s.session!.day;
@@ -100,6 +107,18 @@ class _LogScreenState extends State<LogScreen> {
       _saving = false;
       if (mounted) setState(() {});
     }
+  }
+
+  /// #15: what TalkBack says for set row [i] ([m] = the sets done).
+  String _setRowSays(int i, List<SetLog> m) {
+    final no = 'Set ${i + 1}';
+    if (i < m.length) {
+      final x = m[i];
+      final w = e.bodyweight && x.kg == 0 ? '' : '${fmtWeight(x.kg, s.unit)} ${unitLabel(s.unit)}, ';
+      return '$no, done, $w${x.reps} ${e.timed ? 'seconds' : 'reps'}${x.type != SetType.work ? ', ${setTypeLabel[x.type]!.toLowerCase()}' : ''}${x.note.isEmpty ? '' : ', note: ${x.note}'}';
+    }
+    final kgs = _plannedKg(i);
+    return '$no, ${i == m.length ? 'up next' : 'planned'}, ${kgs == '–' ? '' : '$kgs, '}${_plannedReps(i)}';
   }
 
   /// Plates per side for the weight on screen (null = not a plate-loaded lift).
@@ -150,6 +169,13 @@ class _LogScreenState extends State<LogScreen> {
   void _tick() {
     if (!mounted) return;
     final left = s.restLeft;
+    if (left != null && left > Duration.zero) _beeped = false; // a rest still running beeps at its end (also one moved by #5)
+    // in the background the notification tells the rest end (and its +30 s button may have moved
+    // it, #5): this screen stays quiet and only notes it as told
+    if (s.inBackground) {
+      if (left == Duration.zero) _beeped = true;
+      return;
+    }
     // 10 s to go: once per rest (a 500 ms tick could land twice in a fixed window, or miss it; 0.9.9 bug 8)
     if (left != null && left > Duration.zero && left.inMilliseconds <= 10000 && s.restTotal.inSeconds > 10 && _tenFor != s.restEnd) {
       _tenFor = s.restEnd;
@@ -161,6 +187,7 @@ class _LogScreenState extends State<LogScreen> {
       s.restOverBuzz();
       s.sounds.play(Reward.restOver);
       s.cue(restOverCue(_nextCue()));
+      _announce(restOverCue(_nextCue())); // #15: TalkBack says it too
     }
     // "Rest over" counts up for a while, then goes away by itself (nothing to tap away)
     if (left == Duration.zero && (s.restOver?.inMinutes ?? 0) >= 3) s.stopRest();
@@ -242,6 +269,69 @@ class _LogScreenState extends State<LogScreen> {
   /// The 'Today's weight' card: before the first set of a lift that has a weight worked out.
   bool get _askCard => s.settings.askWeight && !_askDone && !e.bodyweight && counted.isEmpty && target?.kg != null && s.fillsFor(liftKey(item)).isEmpty;
 
+  /// #4: the card by the Done button, in thumb reach (Settings → Workout, on by default).
+  bool get _weightLow => s.settings.weightLow;
+
+  /// #4: the card's weight for the first set (a method's own first-set weight when it has one).
+  double get _cardKg {
+    final ps = target!.perSet;
+    return ps != null && ps.isNotEmpty && ps.first != null ? ps.first! : target!.kg!;
+  }
+
+  /// #4 at the bottom: the weight, the sets and the plates in two short lines, and Change.
+  /// Done set right under it uses the weight and logs the set ("Use" is not needed there).
+  Widget _weightCardLow() {
+    final t = target!;
+    final ps = t.perSet;
+    final first = _cardKg;
+    final w = '${fmtWeight(first, s.unit)} ${unitLabel(s.unit)}';
+    final sets = ps != null && ps.length > 1 && ps.any((x) => x != t.kg)
+        ? 'Sets: ${ps.map((x) => x == null ? '?' : fmtWeight(x, s.unit)).join(', ')}'
+        : '${item.sets} × ${t.reps}${e.timed ? ' s' : ''}';
+    final pl = _platesAt(first);
+    final why = t.why ?? t.reason;
+    return Container(
+      key: const Key('weightCard'),
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+      decoration: BoxDecoration(color: C.navy, borderRadius: BorderRadius.circular(12)),
+      child: Row(textDirection: thumbRow, children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text.rich(TextSpan(children: [
+              const TextSpan(text: "Today's weight  ", style: TextStyle(fontSize: 13, color: C.dim)),
+              TextSpan(text: w, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: C.gold)),
+              TextSpan(text: '  $sets', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+            ])),
+            if (pl != null)
+              Padding(
+                key: const Key('weightCardPlates'),
+                padding: EdgeInsets.zero,
+                child: Text(
+                  'Per side: ${platesText(pl.$1)}${(pl.$2 - first).abs() > 0.05 ? '  (closest you can load: ${fmtWeight(pl.$2, s.unit)})' : ''}',
+                  style: const TextStyle(fontSize: 13, color: C.teal),
+                ),
+              ),
+            if (why != null) Text(why, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.dim, fontSize: 12)),
+          ]),
+        ),
+        const SizedBox(width: 6),
+        SizedBox(
+          height: 48,
+          child: OutlinedButton(
+            key: const Key('changeWeight'),
+            style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48), padding: const EdgeInsets.symmetric(horizontal: 12)),
+            onPressed: () {
+              setState(() => s.markAsked(liftKey(item)));
+              _pickWeight();
+            },
+            child: const Text('Change'),
+          ),
+        ),
+      ]),
+    );
+  }
+
   Widget _weightCard() {
     final t = target!;
     final ps = t.perSet;
@@ -284,7 +374,7 @@ class _LogScreenState extends State<LogScreen> {
           FilledButton(
             key: const Key('useWeight'),
             onPressed: () => setState(() {
-              _asked.add(liftKey(item));
+              s.markAsked(liftKey(item));
               kg = ps != null && ps.isNotEmpty && ps.first != null ? ps.first! : t.kg!;
             }),
             child: Text('Use $w'),
@@ -292,7 +382,7 @@ class _LogScreenState extends State<LogScreen> {
           OutlinedButton(
             key: const Key('changeWeight'),
             onPressed: () {
-              setState(() => _asked.add(liftKey(item)));
+              setState(() => s.markAsked(liftKey(item)));
               _pickWeight();
             },
             child: const Text('Change'),
@@ -355,10 +445,14 @@ class _LogScreenState extends State<LogScreen> {
   Future<void> _done() async {
     if (_saving) return; // a quick double tap logs one set, not two
     if (_needsWeight) {
+      // "Pick weight" only picks it: the set is logged by the next tap on Done set, after
+      // a look at the plates (it used to log the set straight away, bug 4)
       await _pickWeight();
-      if (!mounted || kg <= 0) return; // nothing picked: nothing logged
+      return;
     }
     _saving = true;
+    // #4: Done set with the weight card up = that weight is used (it is the one on the stepper)
+    if (_askCard) s.markAsked(liftKey(item));
     setState(() {});
     try {
       s.buzz();
@@ -375,8 +469,13 @@ class _LogScreenState extends State<LogScreen> {
       final wasBest = _bestE1rm, wasKg = _bestKg;
       await _load();
       if (mounted) _afterSet(logged, ex, it, wasBest, wasKg, type);
+      // #15: TalkBack hears what was saved ("Set 2 logged: 80 kg, 8 reps")
+      final said = ex.bodyweight && logged.kg <= 0 ? '' : '${fmtWeight(logged.kg, s.unit)} ${unitLabel(s.unit)}, ';
+      final counts = type != SetType.warmup && type != SetType.drop;
+      _announce('${counts ? 'Set ${before + 1}' : setTypeLabel[type]!} logged: $said${logged.reps} ${ex.timed ? 'seconds' : 'reps'}');
       final exerciseDone = type != SetType.warmup && type != SetType.drop && before + 1 == it.sets;
       final allDone = day.items.every((x) => _countedFor(x) >= x.sets);
+      if (exerciseDone && await s.catchUpDue(it)) _catchUp = (liftKey(it), ex.name);
       // a drop set right after the planned last set: lighter weight, go again with no rest
       if (exerciseDone && it.style == 'drop') {
         _type = SetType.drop;
@@ -434,8 +533,14 @@ class _LogScreenState extends State<LogScreen> {
     m.hideCurrentSnackBar();
     String? msg;
     final counts = type != SetType.warmup && type != SetType.drop;
+    final simple = s.settings.simple;
     if (counts && !exr.bodyweight && !exr.assisted && wasBest > 0 && e1rm(x.kg, x.reps) > wasBest + 0.05) { // assisted: more help is not a record
-      msg = '🏆 New record: est. 1RM ${fmtWeight(e1rm(x.kg, x.reps), s.unit)} ${unitLabel(s.unit)}';
+      // research 2 #5: Simple mode says it in plain words, not "est. 1RM"
+      msg = !simple
+          ? '🏆 New record: est. 1RM ${fmtWeight(e1rm(x.kg, x.reps), s.unit)} ${unitLabel(s.unit)}'
+          : x.kg > wasKg + 0.05
+              ? '🏆 Heaviest yet: ${fmtWeight(x.kg, s.unit)} ${unitLabel(s.unit)}'
+              : '🏆 Best set yet: ${fmtWeight(x.kg, s.unit)} ${unitLabel(s.unit)} × ${x.reps}';
       s.sounds.play(Reward.exercise);
     } else if (counts && !exr.bodyweight && !exr.assisted && wasKg > 0 && x.kg > wasKg + 0.05) {
       msg = '🏆 Heaviest yet: ${fmtWeight(x.kg, s.unit)} ${unitLabel(s.unit)}';
@@ -443,7 +548,9 @@ class _LogScreenState extends State<LogScreen> {
     final done = counted.length >= it.sets && counts;
     if (msg == null && done && ruleFor(s.plan?.program, it) == null) {
       final c = counted;
-      if (c.every((y) => y.reps >= it.repHigh)) {
+      if (methodFor(exr.id) == 'keep') {
+        msg = 'Keep my weights is on: the weight stays where you put it.';
+      } else if (c.every((y) => y.reps >= it.repHigh)) {
         msg = 'All sets at the top of the range: next time the weight goes up.';
       } else if (c.any((y) => y.reps < it.repLow)) {
         msg = 'Some sets short: same weight next time.';
@@ -454,6 +561,36 @@ class _LogScreenState extends State<LogScreen> {
     // a plain set shows nothing (Undo sits in the bottom bar); only records and "next time" get a short line
     if (msg == null) return;
     m.showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
+  }
+
+  /// Research 2 #4: one Easy / Good / Hard for a lift just finished in its first workouts. Easy
+  /// makes a bigger jump next time, Hard no jump; the card can be closed without an answer.
+  Widget _catchUpCard() {
+    final (key, name) = _catchUp!;
+    void answer(String a) {
+      s.answerCatchUp(key, a).ignore();
+      setState(() => _catchUp = null);
+      toast(context, switch (a) { 'easy' => 'Noted: a bigger jump next time.', 'hard' => 'Noted: no jump next time.', _ => 'Noted.' });
+    }
+
+    return Container(
+      key: const Key('catchUpCard'),
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+      decoration: BoxDecoration(color: C.navy, borderRadius: BorderRadius.circular(12)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text('How did $name feel?', style: const TextStyle(fontWeight: FontWeight.w700))),
+          IconButton(tooltip: 'Not now', icon: const Icon(Icons.close, size: 18), onPressed: () => setState(() => _catchUp = null)),
+        ]),
+        const Dim('Your first workouts with it: the app is still finding your weight. Easy = a bigger jump next time.', size: 12),
+        const SizedBox(height: 6),
+        Wrap(spacing: 8, runSpacing: 6, children: [
+          for (final (a, l) in const [('easy', 'Easy'), ('good', 'Good'), ('hard', 'Hard')])
+            OutlinedButton(key: Key('catchUp-$a'), style: OutlinedButton.styleFrom(minimumSize: const Size(72, 48)), onPressed: () => answer(a), child: Text(l)),
+        ]),
+      ]),
+    );
   }
 
   /// Undo the last logged set (the button in the bottom bar).
@@ -733,7 +870,7 @@ class _LogScreenState extends State<LogScreen> {
       nextName: next,
       workoutDone: allDone,
       firstOfWorkout: sets.isEmpty,
-      warmupShown: sets.isEmpty && s.warmupsOn && !s.settings.simple,
+      warmupShown: sets.isEmpty && s.warmupsOn,
     );
   }
 
@@ -778,15 +915,17 @@ class _LogScreenState extends State<LogScreen> {
                   ChoiceChip(label: Text(setTypeLabel[t]!), selected: type == t, showCheckmark: false, onSelected: (_) => set(() => type = t)),
               ]),
               const SizedBox(height: 8),
-              const Dim('RPE: how hard it was. 10 = not one more rep, 9 = one left, 8 = two left.', size: 12),
-              Row(children: [
-                const Text('RPE  '),
-                Expanded(
-                  child: Wrap(spacing: 4, children: [
-                    for (final v in const [6.0, 7.0, 8.0, 9.0, 10.0])
-                      ChoiceChip(label: Text(v.toStringAsFixed(0)), selected: rpe == v, showCheckmark: false, onSelected: (_) => set(() => rpe = rpe == v ? null : v)),
-                  ]),
-                ),
+              // research 2 #11: in plain words; the saved value is still the RPE (10 = none left)
+              const Text('Reps left in the tank'),
+              const Dim('How many more you could have done. Saved as RPE: 0 left = 10, 1 left = 9, 2 left = 8.', size: 12),
+              Wrap(spacing: 4, children: [
+                for (final v in const [6.0, 7.0, 8.0, 9.0, 10.0])
+                  ChoiceChip(
+                      key: ValueKey('rpe-${v.toStringAsFixed(0)}'),
+                      label: Text(v == 6 ? '4+' : (10 - v).toStringAsFixed(0)),
+                      selected: rpe == v,
+                      showCheckmark: false,
+                      onSelected: (_) => set(() => rpe = rpe == v ? null : v)),
               ]),
               const SizedBox(height: 6),
               Wrap(spacing: 6, children: [
@@ -899,7 +1038,7 @@ class _LogScreenState extends State<LogScreen> {
               crossAxisCount: 5,
               mainAxisSpacing: 6,
               crossAxisSpacing: 6,
-              childAspectRatio: 1.6,
+              childAspectRatio: 1.2, // #10: cells at least 48 dp tall (1.6 made them about 42)
               physics: const NeverScrollableScrollPhysics(),
               children: [
                 for (final w in values)
@@ -1150,12 +1289,11 @@ class _LogScreenState extends State<LogScreen> {
     final records = <String>[];
     for (final id in {for (final x in work) x.exerciseId}) {
       final ex = s.lib.byId(id);
-      if (ex == null || ex.bodyweight) continue;
+      if (ex == null) continue;
       final before = [for (final x in await s.repo.setsOf(id)) if (x.counts && x.sessionId != s.session!.id) x];
-      if (before.isEmpty) continue;
-      final best = before.fold<double>(0, (a, x) => e1rm(x.kg, x.reps) > a ? e1rm(x.kg, x.reps) : a);
-      final now = work.where((x) => x.exerciseId == id).fold<double>(0, (a, x) => e1rm(x.kg, x.reps) > a ? e1rm(x.kg, x.reps) : a);
-      if (now > best + 0.05) records.add('${ex.name}: est. 1RM ${fmtWeight(now, s.unit)} ${unitLabel(s.unit)}');
+      // research 3 #9: strength, rep and volume records, so a week with no new max still has a win;
+      // research 2 #5: Simple mode names the set itself (heaviest yet, best set), not est. 1RM
+      records.addAll(workoutRecordLines(ex, before, work.where((x) => x.exerciseId == id).toList(), s.unit, simple: s.settings.simple));
     }
     final short = [for (final it in day.items) if (_countedFor(it) < it.sets) s.lib.byId(it.exerciseId)?.name ?? it.exerciseId];
     final b = StringBuffer()
@@ -1206,16 +1344,112 @@ class _LogScreenState extends State<LogScreen> {
 
   String _mmss(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
-  /// Always at the bottom, in thumb reach: the rest timer, Undo, Done set and Finish.
+  /// #7: the set coming up and its numbers, "Set 2/4 · 80×8" (a drop set or warm-up: just the numbers).
+  String get _setLine {
+    final n = counted.length;
+    if (_type == SetType.drop || _type == SetType.warmup) return _numbers;
+    return '${n < item.sets ? 'Set ${n + 1}/${item.sets}' : 'Extra set'} · $_numbers';
+  }
+
+  /// "80×8" (bodyweight: "8 reps"; timed: "30 s").
+  String get _numbers => e.bodyweight && kg <= 0 ? '$reps ${e.timed ? 's' : 'reps'}' : '${fmtWeight(kg, s.unit)}×$reps${e.timed ? ' s' : ''}';
+
+  /// #7: what "Rest over" says comes next ("Rest over: Set 3 · 80×8").
+  String get _restOverLine {
+    if (day.items.every((x) => _countedFor(x) >= x.sets)) return 'Rest over';
+    final n = counted.length;
+    return 'Rest over: ${n < item.sets ? 'Set ${n + 1}' : 'Extra set'} · $_numbers';
+  }
+
+  /// #8: Skip this exercise for today in one tap, with Undo. Sets already logged stay and count;
+  /// with none, it leaves today's list (the only exercise left cannot be skipped: Finish instead).
+  Future<void> _skip() async {
+    final before = day;
+    final cur = ex;
+    final name = e.name;
+    final done = _countedFor(item);
+    final l = [...day.items];
+    if (done >= item.sets) return _go(_nextOpen(cur));
+    if (done > 0) {
+      final ps = item.perSet;
+      l[cur] = ps == null || ps.length <= done ? item.copyWith(sets: done) : item.copyWith(sets: done, perSet: ps.sublist(0, done));
+    } else if (l.length > 1) {
+      l.removeAt(cur);
+    } else {
+      toast(context, 'A workout needs one exercise. Finish it, or throw it away, instead.');
+      return;
+    }
+    HapticFeedback.selectionClick();
+    await s.setToday(day.copyWith(items: l));
+    _dropOffered = false;
+    ex = done > 0 ? cur : cur.clamp(0, l.length - 1);
+    await _load();
+    final open = _nextOpen(done > 0 ? cur : cur - 1);
+    if (open != ex) _go(open);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(done > 0 ? '$name: the rest of its sets skipped for today.' : '$name skipped for today.'),
+        action: SnackBarAction(label: 'Undo', onPressed: () async {
+          await s.setToday(before);
+          ex = cur.clamp(0, before.items.length - 1);
+          await _load();
+        }),
+      ));
+    _announce(done > 0 ? '$name: the rest of its sets skipped' : '$name skipped');
+  }
+
+  /// The first exercise after [from] (going round) with sets still to do; else [from] + 1.
+  int _nextOpen(int from) {
+    final n = day.items.length;
+    for (var k = 1; k <= n; k++) {
+      final j = (from + k) % n;
+      if (j >= 0 && _countedFor(day.items[j]) < day.items[j].sets) return j;
+    }
+    return (from + 1).clamp(0, n - 1);
+  }
+
+  /// #15: TalkBack reads [msg] out (nothing happens without a screen reader).
+  void _announce(String msg) {
+    if (!mounted) return;
+    SemanticsService.sendAnnouncement(View.of(context), msg, Directionality.of(context)).ignore();
+  }
+
+  /// Always at the bottom, in thumb reach: the weight card (#4), Swap/Skip/Note (#8), the rest
+  /// timer, Undo, Done set and Finish. Left-handed: every row mirrored (#10).
   Widget _bottomBar() {
     final left = s.restLeft;
     final resting = left != null && left > Duration.zero;
     final over = left != null && left == Duration.zero;
     final allDone = day.items.every((x) => _countedFor(x) >= x.sets);
-    Widget small(String t, VoidCallback f) => Padding(
-          padding: const EdgeInsets.only(left: 6),
-          child: SizedBox(height: 48, child: OutlinedButton(style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10), minimumSize: const Size(48, 48)), onPressed: f, child: Text(t))),
+    final st = s.settings;
+    // the rest buttons keep to a share of the row, their text shrinking to fit at large text sizes (#16)
+    Widget small(String t, VoidCallback f, double maxW, {Key? key}) => ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxW < 48 ? 48 : maxW),
+          child: SizedBox(
+            height: 48,
+            child: OutlinedButton(
+              key: key,
+              style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(48, 48)),
+              onPressed: f,
+              child: FittedBox(fit: BoxFit.scaleDown, child: Text(t, maxLines: 1)),
+            ),
+          ),
         );
+    Widget action(String t, IconData i, VoidCallback f, Key key) => Expanded(
+          child: SizedBox(
+            height: 48,
+            child: OutlinedButton.icon(
+              key: key,
+              style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6), minimumSize: const Size(48, 48)),
+              onPressed: f,
+              icon: Icon(i, size: 18),
+              label: FittedBox(fit: BoxFit.scaleDown, child: Text(t, maxLines: 1)),
+            ),
+          ),
+        );
+    final doneLabel = _needsWeight ? 'Pick weight' : (_type == SetType.work ? 'Done set' : 'Done: ${setTypeLabel[_type]!.toLowerCase()}');
     return Material(
       color: C.card,
       elevation: 8,
@@ -1224,9 +1458,22 @@ class _LogScreenState extends State<LogScreen> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (_askCard && _weightLow) RepaintBoundary(child: _weightCardLow()), // its own layer: its golden is just the card
+            if (st.actionRow && !allDone)
+              Padding(
+                key: const Key('actionRow'),
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(textDirection: thumbRow, children: [
+                  action('Swap', Icons.swap_horiz, _swap, const Key('actSwap')),
+                  const SizedBox(width: 6),
+                  action('Skip', Icons.skip_next, _skip, const Key('actSkip')),
+                  const SizedBox(width: 6),
+                  action('Note', Icons.edit_note, _note, const Key('actNote')),
+                ]),
+              ),
             if (resting)
-              Row(children: [
-                Expanded(child: Align(alignment: Alignment.centerLeft, child: FittedBox(fit: BoxFit.scaleDown, child: PopupMenuButton<int>(
+              LayoutBuilder(builder: (c, box) => Row(textDirection: thumbRow, children: [
+                Expanded(child: Align(alignment: leftHandedLayout ? Alignment.centerRight : Alignment.centerLeft, child: FittedBox(fit: BoxFit.scaleDown, child: PopupMenuButton<int>(
                   tooltip: 'Set the rest',
                   onSelected: (sec) {
                     if (sec < 0) {
@@ -1252,17 +1499,27 @@ class _LogScreenState extends State<LogScreen> {
                     const Icon(Icons.arrow_drop_down, color: C.dim),
                   ]),
                 )))),
-                small('−30s', () => _addRest(-30)),
-                small('+30s', () => _addRest(30)),
-                small('Skip', _stopRest),
-              ]),
+                const SizedBox(width: 6),
+                small('−30s', () => _addRest(-30), box.maxWidth * .2),
+                const SizedBox(width: 6),
+                small('+30s', () => _addRest(30), box.maxWidth * .2),
+                const SizedBox(width: 6),
+                small('Skip rest', _stopRest, box.maxWidth * .25, key: const Key('skipRest')),
+              ])),
             if (over)
               Padding(
+                key: const Key('restOverLine'),
                 padding: const EdgeInsets.only(bottom: 4),
-                child: Row(children: [
+                child: Row(textDirection: thumbRow, children: [
                   const Icon(Icons.timer_off_outlined, color: C.gold),
                   const SizedBox(width: 8),
-                  Expanded(child: Text('Rest over${s.restOver == null ? '' : ' · +${_mmss(s.restOver!)}'}', style: const TextStyle(color: C.gold, fontWeight: FontWeight.w600))),
+                  // #7: big, with the set that comes next
+                  Expanded(
+                    child: st.doneTarget
+                        ? Text(_restOverLine, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.gold, fontSize: 22, fontWeight: FontWeight.w800))
+                        : const Text('Rest over', style: TextStyle(color: C.gold, fontWeight: FontWeight.w600)),
+                  ),
+                  if (s.restOver != null) Text(' +${_mmss(s.restOver!)}', style: const TextStyle(color: C.gold, fontWeight: FontWeight.w600)),
                 ]),
               ),
             const SizedBox(height: 4),
@@ -1274,7 +1531,21 @@ class _LogScreenState extends State<LogScreen> {
                   height: 56,
                   child: allDone
                       ? FilledButton(onPressed: _finish, child: const Text('Finish workout', style: TextStyle(fontSize: 18)))
-                      : FilledButton(onPressed: _saving ? null : _done, child: Text(_needsWeight ? 'Pick weight' : (_type == SetType.work ? 'Done set' : 'Done: ${setTypeLabel[_type]!.toLowerCase()}'), style: const TextStyle(fontSize: 18))),
+                      : FilledButton(
+                          key: const Key('doneSet'),
+                          style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12)),
+                          onPressed: _saving ? null : _done,
+                          // #7: the set and its target under the label ("Set 2/4 · 80×8")
+                          child: st.doneTarget && !_needsWeight
+                              ? FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                                    Text(doneLabel, style: const TextStyle(fontSize: 18, height: 1.1)),
+                                    Text(_setLine, key: const Key('doneSetLine'), style: const TextStyle(fontSize: 13, height: 1.1, fontWeight: FontWeight.w600)),
+                                  ]),
+                                )
+                              : Text(doneLabel, style: const TextStyle(fontSize: 18)),
+                        ),
                 ),
               ),
               // all done: "Finish workout" fills the bar, so a tap where "Finish" was still finishes
@@ -1302,6 +1573,9 @@ class _LogScreenState extends State<LogScreen> {
     final warm = all.where((x) => x.type == SetType.warmup).length;
     final reps = item.repLow == item.repHigh ? '${item.repLow}' : '${item.repLow}-${item.repHigh}';
     final dim = _dimmed;
+    // #16: the "Set 1" column grows with the text size (up to 112 dp), so it stays one line
+    final setCol = MediaQuery.textScalerOf(context).scale(64).clamp(64, 112).toDouble();
+    final bigText = setCol > 80; // text at 125 % or more
     return PopScope(
       // dark in a rest: the first Back only wakes the screen, like a touch (review 5, P3-N39)
       canPop: !dim,
@@ -1314,9 +1588,12 @@ class _LogScreenState extends State<LogScreen> {
         child: Stack(children: [
       Scaffold(
         appBar: AppBar(
-          title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(day.name),
-            Dim('$_clock · ${sets.where((x) => x.counts).length} sets · ${fmtNum(toUnit(sets.where((x) => x.counts).fold<double>(0, (a, x) => a + x.kg * x.reps), s.unit).roundToDouble())} ${unitLabel(s.unit)}', size: 12),
+          // #16: at large text the bar grows (up to 1.75×) and each line stays one line
+          toolbarHeight: MediaQuery.textScalerOf(context).scale(56).clamp(56, 98).toDouble(),
+          title: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text(day.name, key: const Key('logTitle'), maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text('$_clock · ${sets.where((x) => x.counts).length} sets · ${fmtNum(toUnit(sets.where((x) => x.counts).fold<double>(0, (a, x) => a + x.kg * x.reps), s.unit).roundToDouble())} ${unitLabel(s.unit)}',
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.dim, fontSize: 12)),
           ]),
           actions: [
             IconButton(tooltip: 'All exercises', icon: const Icon(Icons.list_alt), onPressed: _overview),
@@ -1348,27 +1625,32 @@ class _LogScreenState extends State<LogScreen> {
         bottomNavigationBar: RepaintBoundary(key: const Key('bottomBar'), child: _bottomBar()),
         body: SafeArea(
           child: ListView(padding: const EdgeInsets.fromLTRB(14, 0, 14, 16), children: [
-            SizedBox(
-              height: 48,
-              child: ListView.separated(
+            // #16: the chip row is as tall as its chips (a fixed 48 dp cut them at large text)
+            ConstrainedBox(
+              key: const Key('chipRow'),
+              constraints: const BoxConstraints(minHeight: 48),
+              child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                itemCount: day.items.length + 1,
-                separatorBuilder: (_, _) => const SizedBox(width: 6),
-                itemBuilder: (c, i) {
-                  if (i == day.items.length) return ActionChip(label: const Text('+ Add'), onPressed: _addExercise);
-                  final it = day.items[i];
-                  final done = _countedFor(it) >= it.sets;
-                  final gl = groupLabel(day.items, i);
-                  return ChoiceChip(
-                    label: Text('${gl.isEmpty ? '${i + 1}' : gl}${done ? ' ✓' : ''}', style: TextStyle(color: i == ex ? C.onTeal : (done ? C.green : C.text))),
-                    selected: i == ex,
-                    showCheckmark: false,
-                    onSelected: (_) => _go(i),
-                  );
-                },
+                child: Row(children: [
+                  for (var i = 0; i < day.items.length; i++) ...[
+                    () {
+                      final it = day.items[i];
+                      final done = _countedFor(it) >= it.sets;
+                      final gl = groupLabel(day.items, i);
+                      return ChoiceChip(
+                        label: Text('${gl.isEmpty ? '${i + 1}' : gl}${done ? ' ✓' : ''}', style: TextStyle(color: i == ex ? C.onTeal : (done ? C.green : C.text))),
+                        selected: i == ex,
+                        showCheckmark: false,
+                        onSelected: (_) => _go(i),
+                      );
+                    }(),
+                    const SizedBox(width: 6),
+                  ],
+                  ActionChip(label: const Text('+ Add'), onPressed: _addExercise),
+                ]),
               ),
             ),
-            if (sets.isEmpty && s.warmupsOn && !s.settings.simple)
+            if (sets.isEmpty && s.warmupsOn)
               Card(
                 child: ExpansionTile(
                   leading: const Icon(Icons.local_fire_department_outlined, color: C.gold),
@@ -1472,7 +1754,7 @@ class _LogScreenState extends State<LogScreen> {
                   label: const Text('Same as last time'),
                 ),
               ),
-            if (_askCard) _weightCard(),
+            if (_askCard && !_weightLow) _weightCard(),
             if (_firstTimeLift)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
@@ -1499,9 +1781,18 @@ class _LogScreenState extends State<LogScreen> {
             if (!e.bodyweight)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: Wrap(spacing: 6, runSpacing: 4, children: [
+                // #10: on the thumb's side (right, or left when left-handed), each 48 dp tall
+                child: Wrap(key: const Key('jumpChips'), alignment: WrapAlignment.end, textDirection: thumbRow, spacing: 6, runSpacing: 4, children: [
                   for (final d in _jumps)
-                    ActionChip(label: Text('${d > 0 ? '+' : '−'}${fmtNum(d.abs())}'), onPressed: () => _jump(d)),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48, minWidth: 56),
+                      child: ActionChip(
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                        label: Text('${d > 0 ? '+' : '−'}${fmtNum(d.abs())}'),
+                        onPressed: () => _jump(d),
+                      ),
+                    ),
                 ]),
               ),
             if (!e.bodyweight && kg > 0 && _lastAt[(kg * 10).round()] != null)
@@ -1599,7 +1890,7 @@ class _LogScreenState extends State<LogScreen> {
                           child: DefaultTextStyle.merge(
                             style: TextStyle(color: warm > i ? C.green : C.sky),
                             child: Row(children: [
-                              SizedBox(width: 64, child: Text('Warm-up ${i + 1}')),
+                              SizedBox(width: setCol, child: Text('Warm-up ${i + 1}')),
                               Expanded(child: Text('${fmtWeight(wkg, s.unit)} ${unitLabel(s.unit)}')),
                               Expanded(child: Text(repsWord(wreps))), // "1 rep" (P3-N10)
                               Text(warm > i ? '✓' : 'tap when done', style: const TextStyle(fontSize: 12)),
@@ -1615,7 +1906,7 @@ class _LogScreenState extends State<LogScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         alignment: Alignment.centerLeft,
                         child: Row(children: [
-                          SizedBox(width: 64, child: Text(setTypeLabel[x.type]!, style: const TextStyle(color: C.sky, fontWeight: FontWeight.w700))),
+                          SizedBox(width: setCol, child: Text(setTypeLabel[x.type]!, style: const TextStyle(color: C.sky, fontWeight: FontWeight.w700))),
                           Expanded(child: Text('${fmtWeight(x.kg, s.unit)} ${unitLabel(s.unit)}', style: const TextStyle(color: C.sky))),
                           Expanded(child: Text('${x.reps} ${e.timed ? 's' : 'reps'}', style: const TextStyle(color: C.sky))),
                           SizedBox(width: 20, child: Text(x.note.isEmpty ? '' : '✎', style: const TextStyle(color: C.sky))),
@@ -1636,18 +1927,49 @@ class _LogScreenState extends State<LogScreen> {
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                           child: Row(children: [
-                            SizedBox(width: 64, child: Text(i < m.length && m[i].type != SetType.work ? 'Set ${i + 1} ${setTypeLetter[m[i].type]}' : 'Set ${i + 1}')),
-                            Expanded(child: Text(i < m.length ? '${fmtWeight(m[i].kg, s.unit)} ${unitLabel(s.unit)}' : _plannedKg(i))),
-                            Expanded(child: Text(i < m.length ? '${m[i].reps} ${e.timed ? 's' : 'reps'}' : _plannedReps(i))),
-                            if (i >= m.length && i < lt.length)
-                              // last time's numbers for this set: tap to use them
-                              TextButton(
-                                style: TextButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 8)),
-                                onPressed: () => setState(() {
-                                  kg = lt[i].kg;
-                                  this.reps = lt[i].reps;
+                            // #15: TalkBack reads the row as one line ("Set 2, up next, 60 kg, 8 reps")
+                            Expanded(
+                              child: Semantics(
+                                key: Key('setRowSem$i'),
+                                container: true,
+                                label: _setRowSays(i, m),
+                                excludeSemantics: true,
+                                // #16: "Set 2" stays one line: its column grows with the text, up to
+                                // 40 % of the row, and the words shrink to fit after that
+                                child: LayoutBuilder(builder: (c, box) {
+                                  final w = setCol < box.maxWidth * .4 ? setCol : box.maxWidth * .4;
+                                  Widget fit(Widget t) => SizedBox(width: w, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: t));
+                                  return Row(children: [
+                                    if (i == m.length)
+                                      // #17: the set up next has a shape too, not only gold (done rows have their ✓)
+                                      fit(Text.rich(
+                                        key: const Key('currentSetMark'),
+                                        TextSpan(children: [
+                                          const WidgetSpan(alignment: PlaceholderAlignment.middle, child: Icon(Icons.play_arrow, size: 16, color: C.gold)),
+                                          TextSpan(text: 'Set ${i + 1}'),
+                                        ]),
+                                      ))
+                                    else
+                                      fit(Text(i < m.length && m[i].type != SetType.work ? 'Set ${i + 1} ${setTypeLetter[m[i].type]}' : 'Set ${i + 1}')),
+                                    Expanded(child: Text(i < m.length ? '${fmtWeight(m[i].kg, s.unit)} ${unitLabel(s.unit)}' : _plannedKg(i))),
+                                    Expanded(child: Text(i < m.length ? '${m[i].reps} ${e.timed ? 's' : 'reps'}' : _plannedReps(i))),
+                                  ]);
                                 }),
-                                child: Text('use ${fmtWeight(lt[i].kg, s.unit)}×${lt[i].reps}', style: const TextStyle(fontSize: 12, color: C.sky, fontWeight: FontWeight.normal)),
+                              ),
+                            ),
+                            if (i >= m.length && i < lt.length)
+                              // last time's numbers for this set: tap to use them (#16: at large text it may shrink)
+                              Flexible(
+                                fit: FlexFit.loose,
+                                flex: bigText ? 1 : 0,
+                                child: TextButton(
+                                  style: TextButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 8)),
+                                  onPressed: () => setState(() {
+                                    kg = lt[i].kg;
+                                    this.reps = lt[i].reps;
+                                  }),
+                                  child: FittedBox(fit: BoxFit.scaleDown, child: Text('use ${fmtWeight(lt[i].kg, s.unit)}×${lt[i].reps}', maxLines: 1, style: const TextStyle(fontSize: 12, color: C.sky, fontWeight: FontWeight.normal))),
+                                ),
                               ),
                             if (i < m.length && m[i].effort != null)
                               Container(
@@ -1692,11 +2014,14 @@ class _LogScreenState extends State<LogScreen> {
                     ),
                 ]),
               ),
+            if (_catchUp != null) _catchUpCard(),
             const SizedBox(height: 8),
-            Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8, runSpacing: 8, children: [
+            // #8: Swap and Note sit by the Done button (with Skip) unless that row is off
+            // #10: left-handed, Next is on the left (the thumb's side) and Back on the right
+            Wrap(alignment: WrapAlignment.spaceBetween, textDirection: thumbRow, spacing: 8, runSpacing: 8, children: [
               OutlinedButton.icon(onPressed: ex > 0 ? () => _go(ex - 1) : null, icon: const Icon(Icons.chevron_left), label: const Text('Back')),
-              OutlinedButton(onPressed: _note, child: const Text('Note')),
-              OutlinedButton(onPressed: _swap, child: const Text('Swap')),
+              if (!s.settings.actionRow) OutlinedButton(onPressed: _note, child: const Text('Note')),
+              if (!s.settings.actionRow) OutlinedButton(onPressed: _swap, child: const Text('Swap')),
               OutlinedButton.icon(onPressed: ex < day.items.length - 1 ? () => _go(ex + 1) : null, icon: const Icon(Icons.chevron_right), label: const Text('Next')),
             ]),
           ]),
@@ -1708,21 +2033,26 @@ class _LogScreenState extends State<LogScreen> {
           // a Material above the text: no yellow "no Material" underline, the app's font (review 5, P2-6)
           child: Material(
             type: MaterialType.transparency,
+            // #15: TalkBack says what the dark screen is and what a tap does
+            child: Semantics(
+            label: 'Resting, ${left!.inMinutes} minutes ${left.inSeconds % 60} seconds left. Tap to wake the screen.',
+            button: true,
             child: GestureDetector(
             key: const Key('restDim'),
             behavior: HitTestBehavior.opaque,
             onTap: () => setState(() => _touchAt = DateTime.now()),
-            child: ColoredBox(
+            excludeFromSemantics: false,
+            child: ExcludeSemantics(child: ColoredBox(
               color: restDimOverlay,
               child: Center(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text(_mmss(left!), style: const TextStyle(fontSize: 56, fontWeight: FontWeight.w300, color: restDimTimeColor, fontFeatures: [FontFeature.tabularFigures()])),
+                  Text(_mmss(left), style: const TextStyle(fontSize: 56, fontWeight: FontWeight.w300, color: restDimTimeColor, fontFeatures: [FontFeature.tabularFigures()])),
                   const SizedBox(height: 8),
                   const Text('Resting · tap to wake', style: TextStyle(color: restDimNoteColor, fontSize: 14)),
                 ]),
               ),
-            ),
-          ),
+            )),
+          )),
         )),
         ]),
       ),

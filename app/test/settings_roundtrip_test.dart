@@ -36,6 +36,7 @@ void main() {
     effortDrives: false,
     dropPct: 15,
     missesToDrop: 3,
+    plateSteps: false,
     progSpeed: 'fast',
     climb: true,
     tips: false,
@@ -44,7 +45,7 @@ void main() {
     badges: false,
     weighAt: 6 * 60 + 45,
     leftHanded: true,
-    dimRest: true,
+    dimRest: false,
     buzz: false,
     strongBuzz: false,
     speak: true,
@@ -52,6 +53,12 @@ void main() {
     method: 'waves',
     methodPct: 82,
     askWeight: false,
+    openWorkout: false,
+    weightLow: false,
+    doneTarget: false,
+    actionRow: false,
+    catchUp: false,
+    beenAWhile: true,
   );
 
   String enc(Object? v) => jsonEncode(v);
@@ -98,9 +105,9 @@ void main() {
       chatProject: odd.chatProject, smartRest: odd.smartRest, sound: odd.sound, remindDays: odd.remindDays, remindAt: odd.remindAt, autoUpdate: odd.autoUpdate,
       aiAuto: odd.aiAuto, hideRecents: odd.hideRecents, warmups: odd.warmups, restOff: odd.restOff, checkin: odd.checkin, effortChips: odd.effortChips,
       simple: odd.simple, deloadEvery: odd.deloadEvery, formula: odd.formula, effortDrives: odd.effortDrives, dropPct: odd.dropPct, missesToDrop: odd.missesToDrop,
-      progSpeed: odd.progSpeed, climb: odd.climb, tips: odd.tips, chartSmooth: odd.chartSmooth, chartDots: odd.chartDots, badges: odd.badges, weighAt: odd.weighAt,
+      plateSteps: odd.plateSteps, progSpeed: odd.progSpeed, climb: odd.climb, tips: odd.tips, chartSmooth: odd.chartSmooth, chartDots: odd.chartDots, badges: odd.badges, weighAt: odd.weighAt,
       leftHanded: odd.leftHanded, dimRest: odd.dimRest, buzz: odd.buzz, strongBuzz: odd.strongBuzz, speak: odd.speak, kbHidden: odd.kbHidden, method: odd.method, methodPct: odd.methodPct,
-      askWeight: odd.askWeight,
+      askWeight: odd.askWeight, openWorkout: odd.openWorkout, weightLow: odd.weightLow, doneTarget: odd.doneTarget, actionRow: odd.actionRow, catchUp: odd.catchUp, beenAWhile: odd.beenAWhile,
     );
     expect(enc(s.toJson()), enc(odd.toJson()));
   });

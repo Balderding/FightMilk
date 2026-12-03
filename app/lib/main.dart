@@ -15,6 +15,7 @@ import 'ui/recovery_screen.dart';
 import 'ui/app_state.dart';
 import 'domain/plan_share.dart' show linkPrefix, readSharedPlan;
 import 'ui/history_screen.dart';
+import 'ui/log_screen.dart' show LogScreen, openWorkoutWithin;
 import 'ui/plan_receive.dart';
 import 'ui/plan_screen.dart';
 import 'ui/progress_screen.dart';
@@ -120,9 +121,19 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     _restTick; // start it
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _openRunning();
       _checkIncoming();
       widget.s.dailyBackup().ignore();
     });
+  }
+
+  /// #17: a workout left running opens straight away when the app starts (its own switch in
+  /// Settings → Workout). Only one from the last 12 hours: an old one waits on Today to be finished.
+  void _openRunning() {
+    final s = widget.s, x = s.session;
+    if (!s.settings.openWorkout || x == null || x.finished != null || s.plan == null) return;
+    if (DateTime.now().difference(x.started) > openWorkoutWithin) return;
+    Navigator.push(context, MaterialPageRoute(builder: (_) => LogScreen(s: s)));
   }
 
   /// A plan someone sent opens here: checked and shown before anything is saved (batch 20).

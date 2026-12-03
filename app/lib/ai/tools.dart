@@ -77,7 +77,7 @@ DO: exercise favourite|unfavourite|hide|unhide <exercise_id>   favourites come f
 DO: exercise rename <exercise_id> <new name>
 DO: deload on|off                    a lighter week (fewer sets, ~90%), progress does not move
 DO: feeling rough|ok|great          today's check-in (rough = one set fewer, a bit lighter)
-DO: setting progression steady|slow|fast|linear|reps_first|small|percent|by_feel|total_reps|russian80|pct_max|waves|top_backoff|pyramid|reverse_pyramid   the default way the weight goes up
+DO: setting progression steady|slow|fast|linear|reps_first|small|percent|by_feel|total_reps|russian80|pct_max|waves|top_backoff|pyramid|reverse_pyramid|keep   the default way the weight goes up
 DO: setting pct_of_max 75           the % for pct_max
 DO: setting weight_card on|off      the "Today's weight" card before each exercise
 DO: method <exercise_id> <way>|default   one exercise's own way (same words as setting progression)
@@ -786,7 +786,7 @@ AppAction _setting(String k, String v, AppState s) {
       // the old speed words still work; 'steady' is the Steady method
       final m = v == 'steady' ? 'double' : v;
       if (!methodById.containsKey(m)) throw _Bad('progression is ${methods.map((x) => x.id == 'double' ? 'steady' : x.id).join(', ')}.');
-      return AppAction('How the weight goes up: ${methodById[m]!.name}', (s) => s.saveSettings(s.settings.copyWith(method: m, progSpeed: m == 'slow' || m == 'fast' ? m : 'steady')));
+      return AppAction('How the weight goes up: ${methodById[m]!.name}', (s) => s.saveSettings(s.settings.copyWith(method: m, progSpeed: speedOf(m))));
     case 'pct_of_max':
       final n = _int(v.replaceAll('%', ''), 50, 95, 'pct_of_max');
       return AppAction('Fixed % of my max: $n%', (s) => s.saveSettings(s.settings.copyWith(methodPct: n)));

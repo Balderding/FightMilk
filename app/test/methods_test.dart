@@ -7,7 +7,7 @@ import 'package:workout/domain/methods.dart';
 import 'package:workout/domain/progression.dart';
 import 'package:workout/domain/units.dart';
 
-/// The 15 ways the weight goes up (methods.dart): each one does what its `about` text promises.
+/// The 16 ways the weight goes up (methods.dart): each one does what its `about` text promises.
 void main() {
   final lib = Library.fromJsonString(File('assets/exercises.json').readAsStringSync());
   final bench = lib.byId('bench_press')!; // barbell: 2.5 kg / 5 lb
@@ -38,8 +38,8 @@ void main() {
   }
 
   test('every method has a unique id, a name and its promise', () {
-    expect(methods.length, 15);
-    expect(methodById.length, 15);
+    expect(methods.length, 16); // 'keep' (Keep my weights) since batch C #6
+    expect(methodById.length, 16);
     for (final m in methods) {
       expect(m.name, isNotEmpty);
       expect(m.about, isNotEmpty);
@@ -364,8 +364,14 @@ void main() {
     }
   });
 
-  test('bodyweight lifts keep climbing reps first, whatever the method', () {
+  test('bodyweight lifts keep climbing reps first, whatever the method (Keep my weights keeps them too)', () {
     for (final m in methods) {
+      if (m.id == 'keep') {
+        // batch C #6: the one way that never moves anything; its reps stay put (batch_c_test)
+        progressRules = const ProgressRules(method: 'keep');
+        expect(nextLiftBy(LiftState(exerciseId: 'pull_up', workKg: 0, workReps: 6), pull, sets([6, 6, 6], 0, id: 'pull_up'), Unit.kg, repLow: 6, repHigh: 10).workReps, 6);
+        continue;
+      }
       progressRules = ProgressRules(method: m.id);
       expect(methodTarget(m.id, LiftState(exerciseId: 'pull_up', workKg: 0, workReps: 6, tm: 100), pull, 3, 6, 10, 100, 1, Unit.kg), isNull, reason: m.id);
       final s = nextLiftBy(LiftState(exerciseId: 'pull_up', workKg: 0, workReps: 6), pull, sets([6, 6, 6], 0, id: 'pull_up'), Unit.kg, repLow: 6, repHigh: 10);

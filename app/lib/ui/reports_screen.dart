@@ -54,7 +54,7 @@ class WeekStripCard extends StatelessWidget {
           final strip = weekStrip(ws, now);
           final done = strip.where((x) => x).length;
           final goal = s.perWeekGoal;
-          final streak = weekStreak(ws, now, perWeek: goal);
+          final streak = weekStreak(ws, now, perWeek: goal, away: s.awayWeeks);
           final planned = s.profile?.weekdays ?? const <int>[];
           return Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -91,7 +91,7 @@ class WeekStripCard extends StatelessWidget {
                       ),
                   ]),
                   const SizedBox(height: 2),
-                  Dim('$done of $goal training days this week${streak > 0 && !s.settings.simple ? ' · $streak week${streak == 1 ? '' : 's'} in a row on plan' : ''}', size: 12),
+                  Dim('${s.awayWeeks.contains(weekOf(now)) ? 'Away this week: no streak lost' : '$done of $goal training days this week'}${streak > 0 && !s.settings.simple ? ' · $streak week${streak == 1 ? '' : 's'} in a row on plan' : ''}', size: 12),
                 ]),
               ),
             ]),
@@ -268,7 +268,7 @@ class _YearTab extends StatelessWidget {
     return ListView(padding: const EdgeInsets.all(12), children: [
       for (final y in years)
         () {
-          final w = yearWrap(y, a.ws, a.sets, s.lib, perWeek: s.perWeekGoal);
+          final w = yearWrap(y, a.ws, a.sets, s.lib, perWeek: s.perWeekGoal, away: s.awayWeeks);
           final r = reportFor(DateTime(y), DateTime(y + 1), a.ws, a.sets, s.lib, body: a.body);
           return Card(
             child: Padding(
@@ -331,7 +331,7 @@ class _AllTimeTab extends StatelessWidget {
     final run = runningVolume(a.ws, a.sets);
     final grid = whenGrid(a.ws);
     final (level, into, need) = levelOf(a.ws.length);
-    final badges = badgesEarned(a.ws, a.sets, s.lib, perWeek: s.perWeekGoal);
+    final badges = badgesEarned(a.ws, a.sets, s.lib, perWeek: s.perWeekGoal, away: s.awayWeeks);
     return ListView(padding: const EdgeInsets.all(12), children: [
       Card(
         child: Padding(
@@ -390,6 +390,16 @@ class _AllTimeTab extends StatelessWidget {
 }
 
 /// Recap as swipe pages (F287): one card a page.
+/// The closed month or year on Today's recap card (research 3 #7): its recap pages, and the card
+/// goes.
+Future<void> openClosedRecap(BuildContext context, AppState s) async {
+  final c = s.recapCard;
+  if (c == null) return;
+  final r = reportFor(c.from, c.to, await s.workouts(), await s.allSets(), s.lib, body: await s.bodySeries());
+  await s.hideRecapCard();
+  if (context.mounted) await _recap(context, s, c.title, r);
+}
+
 Future<void> _recap(BuildContext context, AppState s, String title, Report r) => Navigator.push(
       context,
       MaterialPageRoute(builder: (_) {
@@ -399,7 +409,7 @@ Future<void> _recap(BuildContext context, AppState s, String title, Report r) =>
           ('Lifted', bigWeight(r.volume, u), funWeight(r.volume).isEmpty ? '${r.sets} sets, ${r.reps} reps' : 'That is ${funWeight(r.volume)}.'),
           ('Records', '${r.records}', r.records == 0 ? 'Next time.' : 'new bests'),
           if (r.mostDone.isNotEmpty) ('Most done', r.mostDone.first.$1.name, '${r.mostDone.first.$2} set${r.mostDone.first.$2 == 1 ? '' : 's'}'),
-          if (r.mostImproved.isNotEmpty) ('Most improved', r.mostImproved.first.$1.name, '+${fmtWeight(r.mostImproved.first.$2, u)} ${unitLabel(u)} est. 1-rep max'),
+          if (r.mostImproved.isNotEmpty && !s.settings.simple) ('Most improved', r.mostImproved.first.$1.name, '+${fmtWeight(r.mostImproved.first.$2, u)} ${unitLabel(u)} est. 1-rep max'),
         ];
         return Scaffold(
           appBar: AppBar(title: Text('$title recap'), actions: [

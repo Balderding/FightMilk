@@ -41,7 +41,8 @@ Future<void> openShortcut(BuildContext context, AppState s, String go, void Func
     case 'today':
       tab(0);
       // a workout in progress opens where it was left
-      if (s.session != null) await Navigator.push(context, MaterialPageRoute(builder: (_) => LogScreen(s: s)));
+      // (not a second time when it is open already, e.g. opened at start: #17)
+      if (s.session != null && s.restScreens == 0) await Navigator.push(context, MaterialPageRoute(builder: (_) => LogScreen(s: s)));
     case 'weight':
       tab(0);
       // the person sees the weigh-in and taps Save

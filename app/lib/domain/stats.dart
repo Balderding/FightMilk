@@ -42,6 +42,14 @@ List<ChartKind> chartKindsFor(Exercise e) => [
           k
     ];
 
+/// The chart a lift opens on: the first of [chartKindsFor]; in Simple mode the heaviest weight
+/// instead of the est. 1-rep max (research 2 #5).
+ChartKind defaultChartKind(Exercise e, {bool simple = false}) {
+  final l = chartKindsFor(e);
+  if (simple && l.first == ChartKind.e1rm && l.contains(ChartKind.heaviest)) return ChartKind.heaviest;
+  return l.first;
+}
+
 bool isWeightKind(ChartKind k) => const {ChartKind.e1rm, ChartKind.heaviest, ChartKind.bestSetVolume, ChartKind.workoutVolume, ChartKind.weightAt}.contains(k);
 
 /// The unit word for a chart's values.
@@ -353,4 +361,63 @@ List<Exercise> variantsOf(Exercise e, Library lib) {
   // bench kinds go by the movement (close-grip bench is still a bench press, a bench dip is not)
   bool same(Exercise x) => c == 'bench' ? x.pattern != 'dip' : x.primary.first == e.primary.first;
   return [for (final x in lib.all) if (x.id == e.id || (same(x) && x.bodyweight == e.bodyweight && x.id.split('_').contains(c))) x];
+}
+
+// ---------- the finish summary's records (research 3 #9) ----------
+
+/// The records one lift set in the workout just done, as plain lines for the finish summary:
+/// a strength record (est. 1-rep max; in Simple mode the heaviest yet or the best set, research
+/// 2 #5), else a rep record (more reps at a weight than ever at it or heavier), and a volume
+/// record (the most lifted in one workout). Bodyweight lifts: most reps in a set, else in a
+/// workout. So a week with no new max can still end with a win. [before]: the lift's counted sets
+/// of earlier workouts; [mine]: its counted sets now. Nothing for a first time, an assisted
+/// machine (its weight is help) or a timed hold.
+List<String> workoutRecordLines(Exercise e, List<SetLog> before, List<SetLog> mine, Unit u, {bool simple = false}) {
+  if (before.isEmpty || mine.isEmpty || e.assisted || e.timed) return const [];
+  final out = <String>[];
+  String w(double kg) => '${fmtWeight(kg, u)} ${unitLabel(u)}';
+  String big(double kg) => '${fmtNum(toUnit(kg, u).roundToDouble())} ${unitLabel(u)}';
+  double most(Iterable<double> l) => l.fold<double>(0, (a, x) => x > a ? x : a);
+  Map<String, List<SetLog>> bySession(List<SetLog> l) {
+    final m = <String, List<SetLog>>{};
+    for (final x in l) {
+      (m[x.sessionId] ??= []).add(x);
+    }
+    return m;
+  }
+
+  if (e.bodyweight) {
+    final reps = most(mine.map((x) => x.reps.toDouble()));
+    if (reps > most(before.map((x) => x.reps.toDouble()))) return ['${e.name}: most reps in a set, ${reps.round()}'];
+    final total = mine.fold<int>(0, (a, x) => a + x.reps);
+    final was = most(bySession(before).values.map((l) => l.fold<double>(0, (a, x) => a + x.reps)));
+    if (total > was) out.add('${e.name}: most reps in one workout, $total');
+    return out;
+  }
+  final best = most(before.map((x) => e1rm(x.kg, x.reps)));
+  final now = most(mine.map((x) => e1rm(x.kg, x.reps)));
+  if (now > best + 0.05) {
+    if (!simple) {
+      out.add('${e.name}: est. 1RM ${w(now)}');
+    } else {
+      final top = mine.reduce((a, b) => e1rm(b.kg, b.reps) > e1rm(a.kg, a.reps) ? b : a);
+      final heaviest = most(before.map((x) => x.kg));
+      final kgMax = most(mine.map((x) => x.kg));
+      out.add(kgMax > heaviest + 0.05 ? '${e.name}: heaviest yet, ${w(kgMax)}' : '${e.name}: best set, ${w(top.kg)} × ${top.reps}');
+    }
+  } else {
+    // the heaviest set that beat every earlier set at its weight or more for reps
+    final l = [...mine]..sort((a, b) => b.kg.compareTo(a.kg));
+    for (final x in l) {
+      final was = most([for (final y in before) if (y.kg >= x.kg - 0.05) y.reps.toDouble()]);
+      if (was > 0 && x.reps > was) {
+        out.add('${e.name}: ${x.reps} reps at ${w(x.kg)}, your most at that weight');
+        break;
+      }
+    }
+  }
+  final vol = mine.fold<double>(0, (a, x) => a + x.kg * x.reps);
+  final wasVol = most(bySession(before).values.map((l) => l.fold<double>(0, (a, x) => a + x.kg * x.reps)));
+  if (wasVol > 0 && vol > wasVol + 0.05) out.add('${e.name}: most lifted in one workout, ${big(vol)}');
+  return out;
 }

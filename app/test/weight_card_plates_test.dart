@@ -37,6 +37,7 @@ void main() {
       }
       await s.finishWorkout();
       await s.startWorkout();
+      await s.saveSettings(s.settings.copyWith(weightLow: false)); // the card above the steppers, with Use (batch B #4 has its own test)
     });
     return s;
   }

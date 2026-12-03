@@ -2,7 +2,7 @@ import 'exercise.dart';
 import 'progression.dart';
 import 'units.dart';
 
-/// Ways for the weight to go up (2026-11-30). One is the default (Settings → Progress); any
+/// Ways for the weight to go up (2026-11-30). One is the default (Settings → Progression); any
 /// exercise can use its own (its plan sheet). Programs with their own lift rules keep those, and
 /// bodyweight lifts keep climbing reps first.
 class Method {
@@ -23,12 +23,27 @@ const methods = <Method>[
   Method('by_feel', 'By feel', 'Uses your Easy / Good / Hard taps: all Easy adds two steps, Easy or Good adds one, Hard keeps the weight, All-out keeps it too.'),
   Method('total_reps', 'Total reps goal', 'Adds weight when the reps of all sets together reach the goal (sets × the top of the range), even if one set was short.'),
   Method('russian80', 'Russian 80%', '80% of your estimated max for 6 sets. Starts at 6×2 and adds a rep to every set each workout up to 6×6; then the max goes up 5% and it starts again at 6×2.'),
-  Method('pct_max', 'Fixed % of my max', 'Every set at a fixed % of your estimated max (Settings → Progress). The max is worked out from your best sets, and goes up a step when every set reaches the top of the range.'),
+  Method('pct_max', 'Fixed % of my max', 'Every set at a fixed % of your estimated max (Settings → Progression). The max is worked out from your best sets, and goes up a step when every set reaches the top of the range.'),
   Method('waves', 'Waves (light, medium, heavy)', 'Three workouts in a row: light 70%×8, medium 80%×5, heavy 87.5%×3 of your estimated max. A good heavy day adds a step to the max and the wave starts again.'),
   Method('top_backoff', 'Top set + back-off sets', 'One heavy top set, then the other sets at 85% of it. The top set moves up when it reaches the top of the range.'),
   Method('pyramid', 'Pyramid (up)', 'Each set heavier than the last: the last set is the work weight, the ones before 7.5% lighter each. Moves up when the heaviest set reaches the top of the range.'),
   Method('reverse_pyramid', 'Reverse pyramid', 'Heaviest set first, then 10% lighter each set. Moves up when the first set reaches the top of the range.'),
+  // COMPETITOR A2 / #6: the app never moves the weight; you change it yourself on the workout screen
+  Method('keep', 'Keep my weights', 'The app never moves the weight: next time starts at the weight you last lifted. Change it yourself on the workout screen whenever you like. Bodyweight lifts keep their reps too.'),
 ];
+
+/// #6: the only ways shown in Simple mode (any other way already picked still shows and works).
+const simpleMethods = ['double', 'linear', 'keep'];
+
+/// The ways to show: all of them, or in Simple mode the three simple ones plus [current] if it is
+/// another one (so a choice made before is never hidden).
+List<String> methodChoices({required bool simple, String? current}) => simple
+    ? [...simpleMethods, if (current != null && methodById.containsKey(current) && !simpleMethods.contains(current)) current]
+    : [for (final m in methods) m.id];
+
+/// Bug 18: the old slow / steady / fast speed follows the default way (it is not a setting of its
+/// own anywhere on screen). Program "reps first" rules and the explanations still read it.
+String speedOf(String method) => method == 'slow' || method == 'fast' ? method : 'steady';
 
 final methodById = {for (final m in methods) m.id: m};
 
@@ -110,6 +125,11 @@ double _roundHalf(double x, Exercise e, Unit u) {
 LiftState nextLiftBy(LiftState s, Exercise e, List<SetLog> sets, Unit u, {int? repLow, int? repHigh, double histBest = 0}) {
   if (sets.isEmpty) return s;
   final m = methodFor(e.id);
+  if (m == 'keep') {
+    // Keep my weights (#6): what was lifted stays, bodyweight and assisted lifts too
+    final worked = sets.map((x) => x.kg).reduce((a, b) => a > b ? a : b);
+    return s.copyWith(workKg: worked, misses: 0, tops: 0, why: 'Same weight: Keep my weights is on, so you move it yourself');
+  }
   if (e.bodyweight) return nextLift(s, e, sets, u, repLow: repLow, repHigh: repHigh);
   final rules = progressRules;
   ProgressRules as({String? speed, String? scheme}) => ProgressRules(

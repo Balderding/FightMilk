@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../domain/exercise.dart';
 import '../domain/plan.dart';
 import '../domain/program.dart';
+import '../domain/reports.dart' show addDays, weekOf;
 import '../domain/units.dart';
 import '../domain/volume.dart';
 import 'ai_sheet.dart';
@@ -12,6 +13,7 @@ import '../ai/prompt.dart';
 import 'coach_screen.dart';
 import 'coaching_screen.dart';
 import 'gyms_screen.dart';
+import 'history_screen.dart' show fmtDate;
 import '../domain/plan_maker.dart';
 import 'timers_screen.dart';
 import 'app_state.dart';
@@ -102,6 +104,8 @@ class TodayScreen extends StatelessWidget {
               onSelected: (v) async {
                 if (v == 'deload') {
                   await s.setDeload(!s.inDeload);
+                } else if (v == 'away') {
+                  if (context.mounted) await awaySheet(context, s);
                 } else if (v == 'timers') {
                   if (context.mounted) await Navigator.push(context, MaterialPageRoute(builder: (_) => TimersScreen(s: s)));
                 }
@@ -109,6 +113,7 @@ class TodayScreen extends StatelessWidget {
               itemBuilder: (c) => [
                 if (!s.settings.simple) const PopupMenuItem(value: 'timers', child: Text('Timers (stopwatch, EMOM, Tabata)')),
                 if (s.session == null) PopupMenuItem(value: 'deload', child: Text(s.inDeload ? 'End the deload week' : 'Deload this week (lighter)')),
+                const PopupMenuItem(value: 'away', child: Text('Weeks away (holiday, ill)')),
               ],
             ),
           ]),
@@ -130,8 +135,18 @@ class TodayScreen extends StatelessWidget {
                         '• Plan: your week. Tap an exercise to change sets, reps and rest.\n'
                         '• History and Progress: every workout, records and charts.\n'
                         '• Ask AI: "chest and arms with drop sets", "the bench is taken". Works even with the AI off.\n'
-                        '• Settings: your gym, rest, reminders, backup. Simple mode hides the extras.', size: 13),
-                    Align(alignment: Alignment.centerRight, child: TextButton(onPressed: s.hideTour, child: const Text('Got it'))),
+                        '• Settings: your gym, rest, reminders, backup. Simple mode hides the extras.\n'
+                        '• First weights: a guess is fine. The app adjusts them after each workout. Tap an exercise for how to do it.', size: 13),
+                    // research 2 #6: Simple mode is on for a new lifter; one tap shows everything
+                    Wrap(alignment: WrapAlignment.end, spacing: 8, children: [
+                      if (s.settings.simple)
+                        TextButton(
+                          key: const Key('tourShowAll'),
+                          onPressed: () => s.saveSettings(s.settings.copyWith(simple: false)),
+                          child: const Text('Show everything'),
+                        ),
+                      TextButton(onPressed: s.hideTour, child: const Text('Got it')),
+                    ]),
                   ]),
                 ),
               ),
@@ -226,6 +241,46 @@ class TodayScreen extends StatelessWidget {
                       ),
                     ),
                 ]),
+              ),
+            // research 3 #2 and #7: back after a break, a closed month or year; research 2 #8 and #9:
+            // a new install's first weeks. One of these message cards at a time ([AppState.messageCard]).
+            if (s.session == null && s.messageCard == 'back') _WelcomeBackCard(s: s),
+            if (s.session == null && s.messageCard == 'missed')
+              Card(
+                key: const Key('missedCard'),
+                margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: ListTile(
+                  leading: const Icon(Icons.favorite_border, color: C.gold),
+                  title: const Text('Missed a day? That is fine'),
+                  subtitle: const Dim('A missed workout is not lost progress: your weights are where you left them. Just do the next one when you can.', size: 12),
+                  trailing: TextButton(onPressed: () => s.hideFirstWeeksCard('missed'), child: const Text('OK')),
+                ),
+              ),
+            if (s.session == null && s.messageCard == 'week1')
+              Card(
+                key: const Key('week1Card'),
+                margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: ListTile(
+                  leading: const Icon(Icons.emoji_events_outlined, color: C.gold),
+                  title: const Text('Week 1 done'),
+                  subtitle: Dim('${s.week1Card!.workouts} workout${s.week1Card!.workouts == 1 ? '' : 's'} and ${s.week1Card!.sets} sets in your first week. The first week is the hardest; from here the weights start to climb.', size: 12),
+                  trailing: TextButton(onPressed: () => s.hideFirstWeeksCard('week1'), child: const Text('OK')),
+                ),
+              ),
+            if (s.session == null && s.messageCard == 'recap')
+              Card(
+                key: const Key('recapCard'),
+                margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: ListTile(
+                  leading: const Icon(Icons.auto_stories_outlined, color: C.gold),
+                  title: Text('${s.recapCard!.title} done'),
+                  subtitle: Dim('${s.recapCard!.workouts} workouts. Your recap is ready: what you lifted, your records and your most done lift.', size: 12),
+                  onTap: () => openClosedRecap(context, s),
+                  trailing: Wrap(children: [
+                    TextButton(onPressed: () => openClosedRecap(context, s), child: const Text('See it')),
+                    IconButton(tooltip: 'Put away', icon: const Icon(Icons.close, color: C.dim), onPressed: s.hideRecapCard),
+                  ]),
+                ),
               ),
             if (s.session == null) WeekStripCard(s: s),
             if (s.session == null && plan.program != null) _GraduateHint(s: s),
@@ -621,6 +676,81 @@ class _GraduateHintState extends State<_GraduateHint> {
     );
   }
 }
+
+/// Research 3 #2: back after 10 or more days: how long, how much lighter today's lifts start, and
+/// the weights from before. "Not lighter" starts every lift at its old weight.
+class _WelcomeBackCard extends StatelessWidget {
+  final AppState s;
+  const _WelcomeBackCard({required this.s});
+  @override
+  Widget build(BuildContext context) {
+    final w = s.welcomeBack!;
+    final u = s.unit;
+    final old = w.old.map((x) => '${x.$1} ${fmtWeight(x.$2, u)} ${unitLabel(u)}').join(', ');
+    return Card(
+      key: const Key('welcomeBackCard'),
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.waving_hand_outlined, color: C.gold),
+            const SizedBox(width: 10),
+            Expanded(child: Text('Welcome back', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+            IconButton(tooltip: 'Put away', icon: const Icon(Icons.close, color: C.dim), onPressed: s.hideWelcomeBack),
+          ]),
+          Dim(
+              [
+                '${w.days} days since your last workout${w.planned ? ' (a planned break)' : ''}.',
+                w.pct > 0
+                    ? 'Today starts ${w.pct}% lighter and climbs back to your old weights over the next few workouts.'
+                    : 'Your weights are where you left them.',
+                if (old.isNotEmpty) 'Before the break: $old.',
+              ].join(' '),
+              size: 13),
+          Wrap(alignment: WrapAlignment.end, spacing: 8, children: [
+            if (w.pct > 0) TextButton(key: const Key('notLighter'), onPressed: s.notLighter, child: const Text('Not lighter')),
+            TextButton(onPressed: s.hideWelcomeBack, child: const Text('OK')),
+          ]),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Research 3 #3: mark weeks as away (holiday, ill). They neither break nor count towards the
+/// week streak, and the weights after a planned break start one step less light.
+Future<void> awaySheet(BuildContext context, AppState s) => showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: C.card,
+      isScrollControlled: true,
+      builder: (c) => ListenableBuilder(
+        listenable: s,
+        builder: (c, _) {
+          final now = weekOf(DateTime.now());
+          final weeks = [for (var i = -8; i <= 8; i++) addDays(now, 7 * i)];
+          return SafeArea(
+            child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(16), children: [
+              const Text('Weeks away', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              const Dim('A holiday or a week ill? Mark it. Those weeks do not break your week streak (and do not count towards it), and after a planned break your weights start one step less light.', size: 12.5),
+              const SizedBox(height: 8),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final w in weeks)
+                  FilterChip(
+                    key: Key('away-${AppState.dateKey(w)}'),
+                    label: Text(w == now ? 'This week' : 'Week of ${fmtDate(w)}'),
+                    selected: s.awayWeeks.contains(w),
+                    onSelected: (on) => s.setAway(w, on),
+                  ),
+              ]),
+              const SizedBox(height: 8),
+              Align(alignment: Alignment.centerRight, child: TextButton(onPressed: () => Navigator.pop(c), child: const Text('Done'))),
+            ]),
+          );
+        },
+      ),
+    );
 
 class _StallHint extends StatelessWidget {
   final AppState s;

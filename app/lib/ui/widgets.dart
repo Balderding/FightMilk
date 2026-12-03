@@ -166,14 +166,22 @@ class _BigStepperState extends State<BigStepper> {
         return Row(textDirection: thumbRow, children: [
           b(Icons.remove, onMinus, side, 'Less, $unit'),
           Expanded(
-            child: InkWell(
+            // #15: TalkBack reads "60 kg" as one thing, and says that a tap picks another
+            child: Semantics(
+              label: '$value $unit',
+              hint: onTapValue == null ? null : 'Tap to pick',
+              button: onTapValue != null,
+              excludeSemantics: true,
               onTap: onTapValue,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  FittedBox(child: Text(value, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()]))),
-                  Dim(unit, size: 12),
-                ]),
+              child: InkWell(
+                onTap: onTapValue,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    FittedBox(child: Text(value, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()]))),
+                    Dim(unit, size: 12),
+                  ]),
+                ),
               ),
             ),
           ),
