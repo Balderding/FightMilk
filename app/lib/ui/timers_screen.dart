@@ -64,7 +64,7 @@ class _TimersScreenState extends State<TimersScreen> {
   }
 
   void _beep() {
-    HapticFeedback.heavyImpact();
+    widget.s.buzz(250); // a real buzz that follows the Vibrate switch (heavyImpact was a few ms, and off with touch feedback off)
     widget.s.sounds.play(Reward.restOver);
   }
 

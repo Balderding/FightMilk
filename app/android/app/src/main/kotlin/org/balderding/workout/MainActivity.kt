@@ -227,6 +227,26 @@ class MainActivity : FlutterActivity() {
         } catch (_: Exception) {}
     }
 
+    private fun buzzPattern(t: List<Long>) {
+        if (t.size < 2) return
+        try {
+            @Suppress("DEPRECATION")
+            val v = getSystemService(VIBRATOR_SERVICE) as? Vibrator ?: return
+            if (!v.hasVibrator()) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val amp = IntArray(t.size) { if (it % 2 == 1) 255 else 0 } // full strength on the "on" steps
+                val effect = VibrationEffect.createWaveform(t.toLongArray(), amp, -1)
+                // as an alarm: it still comes in silent mode, with touch feedback off, and as the app
+                // goes to the background (a plain app buzz is dropped there since Android 10)
+                if (Build.VERSION.SDK_INT >= 33) v.vibrate(effect, android.os.VibrationAttributes.createForUsage(android.os.VibrationAttributes.USAGE_ALARM))
+                else v.vibrate(effect, android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).build())
+            } else {
+                @Suppress("DEPRECATION")
+                v.vibrate(t.toLongArray(), -1)
+            }
+        } catch (_: Exception) {}
+    }
+
     override fun onDestroy() {
         tts?.shutdown()
         tts = null
@@ -417,6 +437,8 @@ class MainActivity : FlutterActivity() {
                 "abi" -> result.success(Build.SUPPORTED_ABIS.firstOrNull() ?: "")
                 // a short buzz when a set is saved or a rest ends (Settings → Workout, its own switch)
                 "buzz" -> { buzz((call.argument<Int>("ms") ?: 40).toLong().coerceIn(10, 600)); result.success(true) }
+                // "Strong buzz" at the rest end (improvement #1): off/on timings in ms, at most 8 steps of 1 s
+                "buzzPattern" -> { buzzPattern((call.argument<List<Int>>("ms") ?: emptyList()).take(8).map { it.toLong().coerceIn(0, 1000) }); result.success(true) }
                 // spoken cues: the voices on this phone (the app picks an offline one), then speak
                 "voices" -> withTts(result)
                 "say" -> {

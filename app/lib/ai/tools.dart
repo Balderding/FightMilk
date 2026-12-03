@@ -753,7 +753,7 @@ AppAction _setting(String k, String v, AppState s) {
       return AppAction('Left-handed layout: ${lh ? 'on' : 'off'}', (s) => s.saveSettings(s.settings.copyWith(leftHanded: lh)));
     case 'buzz':
       final bz = _onOff(v);
-      return AppAction('Buzz when a set is saved: ${bz ? 'on' : 'off'}', (s) => s.saveSettings(s.settings.copyWith(buzz: bz)));
+      return AppAction('Vibrate: ${bz ? 'on' : 'off'}', (s) => s.saveSettings(s.settings.copyWith(buzz: bz)));
     case 'spoken_cues':
       final sp = _onOff(v);
       return AppAction('Spoken cues: ${sp ? 'on' : 'off'}', (s) => s.saveSettings(s.settings.copyWith(speak: sp)));

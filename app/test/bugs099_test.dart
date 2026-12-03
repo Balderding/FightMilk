@@ -306,7 +306,7 @@ void main() {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 700)));
     }
     await t.pump(const Duration(milliseconds: 500));
-    expect(s.buzzLog.where((x) => x == 25).length, 1);
+    expect(s.buzzLog.where((x) => x == 120).length, 1); // two pulses since 12-03 (was one 25 ms tap)
     await close(t, s);
   });
 

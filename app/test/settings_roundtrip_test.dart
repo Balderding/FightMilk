@@ -46,6 +46,7 @@ void main() {
     leftHanded: true,
     dimRest: true,
     buzz: false,
+    strongBuzz: false,
     speak: true,
     kbHidden: true,
     method: 'waves',
@@ -98,7 +99,7 @@ void main() {
       aiAuto: odd.aiAuto, hideRecents: odd.hideRecents, warmups: odd.warmups, restOff: odd.restOff, checkin: odd.checkin, effortChips: odd.effortChips,
       simple: odd.simple, deloadEvery: odd.deloadEvery, formula: odd.formula, effortDrives: odd.effortDrives, dropPct: odd.dropPct, missesToDrop: odd.missesToDrop,
       progSpeed: odd.progSpeed, climb: odd.climb, tips: odd.tips, chartSmooth: odd.chartSmooth, chartDots: odd.chartDots, badges: odd.badges, weighAt: odd.weighAt,
-      leftHanded: odd.leftHanded, dimRest: odd.dimRest, buzz: odd.buzz, speak: odd.speak, kbHidden: odd.kbHidden, method: odd.method, methodPct: odd.methodPct,
+      leftHanded: odd.leftHanded, dimRest: odd.dimRest, buzz: odd.buzz, strongBuzz: odd.strongBuzz, speak: odd.speak, kbHidden: odd.kbHidden, method: odd.method, methodPct: odd.methodPct,
       askWeight: odd.askWeight,
     );
     expect(enc(s.toJson()), enc(odd.toJson()));
@@ -118,7 +119,7 @@ void main() {
     const d = Settings();
     final base = d.toJson();
     final one = <String, Settings>{
-      'aiOn': d.copyWith(aiOn: true), 'sound': d.copyWith(sound: 'off'), 'method': d.copyWith(method: 'pyramid'),
+      'aiOn': d.copyWith(aiOn: true), 'sound': d.copyWith(sound: 'cute'), 'method': d.copyWith(method: 'pyramid'),
       'methodPct': d.copyWith(methodPct: 90), 'remindDays': d.copyWith(remindDays: [1]), 'steps': d.copyWith(steps: {'x': 2.0}),
       'checkIn': d.copyWith(checkin: true), 'weighAt': d.copyWith(weighAt: 300), 'kbHidden': d.copyWith(kbHidden: true),
     };

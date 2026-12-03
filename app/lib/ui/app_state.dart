@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'dart:math' as math;
 
 import '../domain/cues.dart' show restOverCue;
 import 'dart:io' show Directory, File;
@@ -87,6 +88,7 @@ class Settings {
   final bool hideRecents; // blank thumbnail in recent apps, no screenshots
   final bool aiAuto; // Ask AI: true = the AI just makes the changes (undo stays), false = ask first
   final bool buzz; // a short buzz when a set is saved and when a rest ends (its own switch)
+  final bool strongBuzz; // the rest end buzzes three long times at full strength (needs buzz); on by default since 12-03
   final String method; // default weight method (methods.dart)
   final int methodPct; // 'Fixed % of my max'
   final bool askWeight; // the weight card before each exercise
@@ -103,7 +105,7 @@ class Settings {
     this.steps = const {},
     this.chatProject = false,
     this.smartRest = true,
-    this.sound = 'cute',
+    this.sound = 'off', // the user 12-03: sound off by default, the phone vibrates instead (a stored choice stays)
     this.remindDays = const [],
     this.remindAt = 17 * 60 + 30,
     this.autoUpdate = false,
@@ -129,6 +131,7 @@ class Settings {
     this.leftHanded = false,
     this.dimRest = false,
     this.buzz = true,
+    this.strongBuzz = true, // with sound off by default the rest end needs a buzz you notice
     this.speak = false,
     this.kbHidden = false,
     this.method = 'double',
@@ -136,7 +139,7 @@ class Settings {
     this.askWeight = true,
   });
 
-  Settings copyWith({bool? aiOn, AiConfig? ai, bool? preview, bool? autoPacks, bool? keepAwake, int? rest, bool planRest = false, Map<String, double>? steps, bool? chatProject, bool? smartRest, String? sound, List<int>? remindDays, int? remindAt, bool? autoUpdate, bool? aiAuto, bool? hideRecents, bool? warmups, bool? restOff, bool? checkin, bool? effortChips, bool? simple, int? deloadEvery, String? formula, bool? effortDrives, int? dropPct, int? missesToDrop, String? progSpeed, bool? climb, bool? tips, bool? chartSmooth, bool? chartDots, bool? badges, int? weighAt, bool? leftHanded, bool? dimRest, bool? buzz, bool? speak, bool? kbHidden, String? method, int? methodPct, bool? askWeight}) => Settings(
+  Settings copyWith({bool? aiOn, AiConfig? ai, bool? preview, bool? autoPacks, bool? keepAwake, int? rest, bool planRest = false, Map<String, double>? steps, bool? chatProject, bool? smartRest, String? sound, List<int>? remindDays, int? remindAt, bool? autoUpdate, bool? aiAuto, bool? hideRecents, bool? warmups, bool? restOff, bool? checkin, bool? effortChips, bool? simple, int? deloadEvery, String? formula, bool? effortDrives, int? dropPct, int? missesToDrop, String? progSpeed, bool? climb, bool? tips, bool? chartSmooth, bool? chartDots, bool? badges, int? weighAt, bool? leftHanded, bool? dimRest, bool? buzz, bool? strongBuzz, bool? speak, bool? kbHidden, String? method, int? methodPct, bool? askWeight}) => Settings(
         aiOn: aiOn ?? this.aiOn,
         ai: ai ?? this.ai,
         preview: preview ?? this.preview,
@@ -172,6 +175,7 @@ class Settings {
         leftHanded: leftHanded ?? this.leftHanded,
         dimRest: dimRest ?? this.dimRest,
         buzz: buzz ?? this.buzz,
+        strongBuzz: strongBuzz ?? this.strongBuzz,
         speak: speak ?? this.speak,
         kbHidden: kbHidden ?? this.kbHidden,
         method: method ?? this.method,
@@ -179,7 +183,7 @@ class Settings {
         askWeight: askWeight ?? this.askWeight,
       );
 
-  Map<String, dynamic> toJson() => {'aiOn': aiOn, 'ai': ai.toJson(), 'preview': preview, 'autoPacks': autoPacks, 'keepAwake': keepAwake, 'rest': rest, 'steps': steps, 'chatProject': chatProject, 'smartRest': smartRest, 'sound': sound, 'remindDays': remindDays, 'remindAt': remindAt, 'autoUpdate': autoUpdate, 'aiAuto': aiAuto, 'hideRecents': hideRecents, 'warmups': warmups, 'restOff': restOff, 'checkIn': checkin, 'effortChips': effortChips, 'simple': simple, 'deloadEvery': deloadEvery, 'formula': formula, 'effortDrives': effortDrives, 'dropPct': dropPct, 'missesToDrop': missesToDrop, 'progSpeed': progSpeed, 'climb': climb, 'tips': tips, 'chartSmooth': chartSmooth, 'chartDots': chartDots, 'badges': badges, 'weighAt': weighAt, 'leftHanded': leftHanded, 'dimRest': dimRest, 'buzz': buzz, 'speak': speak, 'kbHidden': kbHidden, 'method': method, 'methodPct': methodPct, 'askWeight': askWeight};
+  Map<String, dynamic> toJson() => {'aiOn': aiOn, 'ai': ai.toJson(), 'preview': preview, 'autoPacks': autoPacks, 'keepAwake': keepAwake, 'rest': rest, 'steps': steps, 'chatProject': chatProject, 'smartRest': smartRest, 'sound': sound, 'remindDays': remindDays, 'remindAt': remindAt, 'autoUpdate': autoUpdate, 'aiAuto': aiAuto, 'hideRecents': hideRecents, 'warmups': warmups, 'restOff': restOff, 'checkIn': checkin, 'effortChips': effortChips, 'simple': simple, 'deloadEvery': deloadEvery, 'formula': formula, 'effortDrives': effortDrives, 'dropPct': dropPct, 'missesToDrop': missesToDrop, 'progSpeed': progSpeed, 'climb': climb, 'tips': tips, 'chartSmooth': chartSmooth, 'chartDots': chartDots, 'badges': badges, 'weighAt': weighAt, 'leftHanded': leftHanded, 'dimRest': dimRest, 'buzz': buzz, 'strongBuzz': strongBuzz, 'speak': speak, 'kbHidden': kbHidden, 'method': method, 'methodPct': methodPct, 'askWeight': askWeight};
 
   /// Reads saved settings. A field that is missing, of the wrong type or not a known choice takes
   /// its default on its own (the other settings are kept); its name is added to [bad].
@@ -290,6 +294,7 @@ class Settings {
       leftHanded: get('leftHanded', d.leftHanded),
       dimRest: get('dimRest', d.dimRest),
       buzz: get('buzz', d.buzz),
+      strongBuzz: get('strongBuzz', d.strongBuzz),
       speak: get('speak', d.speak),
       kbHidden: get('kbHidden', d.kbHidden),
       method: pick('method', oldWay, methodById.keys),
@@ -424,7 +429,7 @@ class AppState extends ChangeNotifier {
     } else if (!_restAlerted) {
       _restAlerted = true;
       restAlertsElsewhere++;
-      buzz(250);
+      restOverBuzz();
       sounds.play(Reward.restOver).ignore();
       cue(restOverCue(restNext));
       notifyListeners();
@@ -439,7 +444,7 @@ class AppState extends ChangeNotifier {
     _restAlerted = false;
     _saveRest();
     if (_background) {
-      notifier.restDone(d);
+      notifier.restDone(d, restAlert);
       notifier.restOngoing(restEnd!, restNext);
     }
     notifyListeners();
@@ -453,6 +458,30 @@ class AppState extends ChangeNotifier {
     if (!settings.buzz) return;
     if (buzzLog.length < 200) buzzLog.add(ms);
     _sys.invokeMethod('buzz', {'ms': ms}).catchError((_) => null);
+  }
+
+  /// The rest is over: a longer buzz, or with "Strong buzz" three long ones at full strength
+  /// (improvement #1, for a loud gym). buzzLog gets 250, or 1500 for the strong one.
+  static const strongPattern = [0, 500, 250, 500, 250, 500]; // off, on, off, on, ... in ms
+
+  /// How the scheduled rest-end notification alerts: it follows the app's sound and vibrate
+  /// switches (it used to play the system sound even with the app's sound off).
+  RestAlert get restAlert => RestAlert(sound: settings.sound != 'off', vibrate: settings.buzz, strong: settings.strongBuzz);
+
+  /// The 10-seconds-left warning: two short pulses (one 25 ms tap was hardly felt). buzzLog gets 120.
+  static const tenPattern = [0, 60, 100, 60];
+
+  void tenLeftBuzz() {
+    if (!settings.buzz) return;
+    if (buzzLog.length < 200) buzzLog.add(120);
+    _sys.invokeMethod('buzzPattern', {'ms': tenPattern}).catchError((_) => null);
+  }
+
+  void restOverBuzz() {
+    if (!settings.buzz) return;
+    if (!settings.strongBuzz) return buzz(250);
+    if (buzzLog.length < 200) buzzLog.add(1500);
+    _sys.invokeMethod('buzzPattern', {'ms': strongPattern}).catchError((_) => null);
   }
 
   /// Says a cue when spoken cues are on and the app is on screen (F370).
@@ -533,7 +562,7 @@ class AppState extends ChangeNotifier {
     updateHomeWidget().ignore(); // the home-screen widget shows what is next when the app is left (F351)
     final left = restLeft;
     if (left != null && left > Duration.zero) {
-      notifier.restDone(left);
+      notifier.restDone(left, restAlert);
       notifier.restOngoing(restEnd!, restNext);
     }
   }
@@ -1227,8 +1256,18 @@ class AppState extends ChangeNotifier {
       return Target(lastMax == null ? null : (e.bodyweight ? lastMax : roundToStep(lastMax, e.step, unit)), it.repLow, false);
     }
     final (f, why) = await _lighter(e, st);
+    // back after a break: the weight is a share of the one before the break (not of the lighter
+    // one done since), or more when the lift has already climbed past it (return ramp, 12-03)
+    final b = _backOf(e, st);
+    if (b != null && !e.bodyweight) {
+      // progress made since the ramp began counts (as its share); before that the weight is the old one
+      final at = back[e.id]?['at'] as int?;
+      final since = at != null && st.updated != null && st.updated!.millisecondsSinceEpoch > at;
+      st = st.copyWith(workKg: since ? math.max(b.pre, st.workKg / b.f) : b.pre);
+    }
     var kg = e.bodyweight ? st.workKg : roundToStep(st.workKg * f, e.step, unit);
     var reps = e.bodyweight ? (st.workReps ?? it.repLow).clamp(it.repLow, it.repHigh) : it.repLow;
+    if (b != null && e.bodyweight && b.reps != null) reps = math.max(1, (b.reps! * b.f).round());
     final m = methodFor(e.id);
     // the best max is read only by the max methods: no whole-history read for the others (item #6)
     final mt = ruleFor(plan?.program, it) != null ? null : methodTarget(m, st, e, it.sets, it.repLow, it.repHigh, methodReadsBest(m) ? await _bestMax(e.id) : 0, f, unit);
@@ -1256,13 +1295,10 @@ class AppState extends ChangeNotifier {
   Future<(double, String?)> _lighter(Exercise e, LiftState? st) async {
     var f = 1.0;
     String? why;
-    final away = st?.updated == null ? 0 : DateTime.now().difference(st!.updated!).inDays;
-    if (away >= 28) {
-      f = 0.8;
-      why = 'Back after $away days: 20% lighter to start';
-    } else if (away >= 14) {
-      f = 0.9;
-      why = 'Back after $away days: 10% lighter to start';
+    final b = _backOf(e, st);
+    if (b != null) {
+      f = b.f;
+      why = b.why;
     }
     if (inDeload) {
       f *= 0.9;
@@ -1381,6 +1417,25 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
+  /// "Always for this exercise" from the running rest timer: today's item [i] and its
+  /// plan slot both get [sec] as their own rest, which then wins over Smart rest.
+  /// Returns false when the plan slot could not be found (today still changes).
+  Future<bool> keepRest(int i, int sec) async {
+    final d = today!;
+    final old = d.items[i];
+    await setToday(d.copyWith(items: [...d.items]..[i] = old.copyWith(restSec: sec, ownRest: true)));
+    if (plan == null) return false;
+    final di = session?.dayIndex ?? todayIndex;
+    if (di < 0 || di >= plan!.days.length) return false;
+    final items = plan!.days[di].items;
+    final pi = items.indexWhere((x) => x.exerciseId == old.exerciseId);
+    if (pi < 0) return false;
+    final keep = session == null ? override : null;
+    await savePlanEdits(plan!.updateItem(di, pi, items[pi].copyWith(restSec: sec, ownRest: true)));
+    if (keep != null) await setToday(keep);
+    return true;
+  }
+
   Future<Session> startWorkout() async {
     if (session != null) return session!;
     final d = today!;
@@ -1389,7 +1444,10 @@ class AppState extends ChangeNotifier {
     for (final it in d.items) {
       final e = lib.byId(it.exerciseId);
       if (e == null) continue;
-      items.add(await _byMethod(it, e));
+      var x = await _byMethod(it, e);
+      // the first workout back after a break: one set fewer (return ramp, 12-03)
+      if (x.perSet == null && x.sets > 2 && back[e.id] == null && _backOf(e, await repo.lift(liftKey(it))) != null) x = x.copyWith(sets: x.sets - 1);
+      items.add(x);
     }
     session = await repo.startSession(plan!, todayIndex, d.copyWith(items: items));
     sessionDeload = deload;
@@ -1462,6 +1520,18 @@ class AppState extends ChangeNotifier {
       }
       ramp = r;
       await repo.kvSet('ramp', jsonEncode(ramp));
+    }
+    if (back.keys.any(did.contains)) {
+      final r = {...back};
+      for (final k in did) {
+        final v = r[k];
+        if (v == null) continue;
+        final f = v['off'] == true ? 1.0 : (v['f'] as num).toDouble() + backStep;
+        // kept for one workout at 1.0 (the old weight itself), then the lift goes on as usual
+        f >= 1.05 ? r.remove(k) : r[k] = {...v, 'f': f};
+      }
+      back = r;
+      await repo.kvSet('back', jsonEncode(back));
     }
     final newBadges = await _newBadges();
     if (newBadges.isNotEmpty && settings.badges && !settings.simple) {
@@ -1729,6 +1799,46 @@ class AppState extends ChangeNotifier {
   // ---------- volume, recovery, pain and sore joints (batch 15) ----------
   Set<Joint> soreToday = {}; // F236: sore today only (cleared tomorrow)
   Map<String, Map<String, dynamic>> ramp = {}; // F235: exercise -> {n: workouts left lighter, from: session id}
+
+  /// Return ramp after a break (the user's pick, 12-03): exercise -> {pre: the weight before the
+  /// break, reps: bodyweight reps then, f: today's share of it, away: days away, from: session}
+  /// or {off: true} after "Back to normal". Each finished workout with the lift adds [backStep].
+  Map<String, Map<String, dynamic>> back = {};
+  static const backStep = 0.1;
+
+  /// The first share after [away] days: 2 weeks 90 %, 4 weeks 80 %, 8 weeks 70 % (1 = no break).
+  static double backStart(int away) => away >= 56 ? 0.7 : away >= 28 ? 0.8 : away >= 14 ? 0.9 : 1.0;
+
+  /// The lift's return ramp, or null. The first time back (during a workout) it is remembered, so
+  /// the next workouts climb from it instead of jumping straight back to full.
+  ({double f, double pre, int? reps, String why})? _backOf(Exercise e, LiftState? st) {
+    if (e.assisted) return null; // less help is harder: a "lighter" machine would be heavier
+    final r = back[e.id];
+    if (r != null) {
+      if (r['off'] == true) return null;
+      final f = (r['f'] as num).toDouble();
+      final left = ((1 - f) / backStep).round();
+      if (left <= 0) return (f: 1.0, pre: (r['pre'] as num).toDouble(), reps: r['reps'] as int?, why: 'Back after a break: your old weight again');
+      return (f: f, pre: (r['pre'] as num).toDouble(), reps: r['reps'] as int?, why: 'Back after a break: ${((1 - f) * 100).round()}% lighter today; your old weight in $left more workout${left == 1 ? '' : 's'}');
+    }
+    if (st?.updated == null) return null;
+    final away = DateTime.now().difference(st!.updated!).inDays;
+    final f = backStart(away);
+    if (f >= 1) return null;
+    final steps = ((1 - f) / backStep).round();
+    if (session != null) {
+      back = {...back, e.id: {'pre': st.workKg, if (st.workReps != null) 'reps': st.workReps, 'f': f, 'away': away, 'from': session!.id, 'at': DateTime.now().millisecondsSinceEpoch}};
+      repo.kvSet('back', jsonEncode(back)).ignore();
+    }
+    return (f: f, pre: st.workKg, reps: st.workReps, why: 'Back after $away days: ${((1 - f) * 100).round()}% lighter to start, then up again over $steps workout${steps == 1 ? '' : 's'}');
+  }
+
+  /// "Back to normal" on a lift easing back in after a break: full weight from now on.
+  Future<void> clearBack(String exId) async {
+    back = {...back, exId: {'off': true}};
+    await repo.kvSet('back', jsonEncode(back));
+    notifyListeners();
+  }
   List<Map<String, dynamic>> pains = []; // F235: {ex, joint?, at}
   String? restHintOff; // the day the rest suggestion was put away
 
@@ -1742,6 +1852,8 @@ class AppState extends ChangeNotifier {
     }
     final r = await repo.kvGet('ramp');
     ramp = r == null ? {} : {for (final e in (jsonDecode(r) as Map<String, dynamic>).entries) e.key: (e.value as Map).cast<String, dynamic>()};
+    final bk = await repo.kvGet('back');
+    back = bk == null ? {} : {for (final e in (jsonDecode(bk) as Map<String, dynamic>).entries) e.key: (e.value as Map).cast<String, dynamic>()};
     final pa = await repo.kvGet('pain');
     pains = pa == null ? [] : [for (final x in jsonDecode(pa) as List) (x as Map).cast<String, dynamic>()];
     restHintOff = await repo.kvGet('rest_hint_off');

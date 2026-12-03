@@ -1,25 +1,46 @@
+import 'dart:typed_data';
+
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
+
+/// How the rest-end notification alerts (from the app's sound and Vibrate switches).
+class RestAlert {
+  final bool sound, vibrate, strong;
+  const RestAlert({this.sound = false, this.vibrate = true, this.strong = true});
+
+  /// A channel's sound and vibration are fixed once Android has it, so each mix gets its own
+  /// channel. The old 'rest_timer' channel is no longer used (left in place, nothing deleted).
+  String get channel => 'rest_end_${sound ? 'sound' : 'quiet'}_${!vibrate ? 'still' : strong ? 'strong' : 'buzz'}';
+
+  String get channelName {
+    final how = [if (sound) 'sound', if (vibrate) strong ? 'strong buzz' : 'buzz'];
+    return 'Rest over (${how.isEmpty ? 'silent' : how.join(' + ')})';
+  }
+
+  /// Off/on timings in ms: the same as the in-app buzzes (app_state.dart strongPattern).
+  List<int> get pattern => strong ? const [0, 500, 250, 500, 250, 500] : const [0, 250];
+
+  NotificationDetails get details => NotificationDetails(
+        android: AndroidNotificationDetails(
+          channel,
+          channelName,
+          channelDescription: 'Tells you when your rest between sets is over',
+          importance: Importance.high,
+          priority: Priority.high,
+          enableVibration: vibrate,
+          vibrationPattern: vibrate ? Int64List.fromList(pattern) : null,
+          playSound: sound,
+          category: AndroidNotificationCategory.alarm,
+        ),
+      );
+}
 
 /// The rest timer's "time's up" buzz, scheduled with the system so it fires with the screen off.
 class Notifier {
   final _p = FlutterLocalNotificationsPlugin();
   bool _ready = false;
   bool _asked = false;
-
-  static const _details = NotificationDetails(
-    android: AndroidNotificationDetails(
-      'rest_timer',
-      'Rest timer',
-      channelDescription: 'Buzzes when your rest between sets is over',
-      importance: Importance.high,
-      priority: Priority.high,
-      enableVibration: true,
-      playSound: true,
-      category: AndroidNotificationCategory.alarm,
-    ),
-  );
 
   Future<void> init() async {
     try {
@@ -42,15 +63,16 @@ class Notifier {
     } catch (_) {}
   }
 
-  Future<void> restDone(Duration after) async {
+  Future<void> restDone(Duration after, [RestAlert alert = const RestAlert()]) async {
     if (!_ready) return;
+    final details = alert.details;
     await cancel();
     final when = tz.TZDateTime.now(tz.UTC).add(after);
     try {
-      await _p.zonedSchedule(id: 1, scheduledDate: when, notificationDetails: _details, androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle, title: 'Rest over', body: 'Time for your next set');
+      await _p.zonedSchedule(id: 1, scheduledDate: when, notificationDetails: details, androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle, title: 'Rest over', body: 'Time for your next set');
     } catch (_) {
       try {
-        await _p.zonedSchedule(id: 1, scheduledDate: when, notificationDetails: _details, androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle, title: 'Rest over', body: 'Time for your next set');
+        await _p.zonedSchedule(id: 1, scheduledDate: when, notificationDetails: details, androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle, title: 'Rest over', body: 'Time for your next set');
       } catch (_) {}
     }
   }

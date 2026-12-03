@@ -69,8 +69,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   List<_Section> get _sections {
     final st = s.settings;
     return [
-      _Section(Icons.fitness_center, 'Workout', 'Screen, warm-ups, rest, sounds, weight steps',
-          ['keep the screen on', 'warm-up help', 'rest between sets', 'smart rest', 'rest off', 'reward sounds', 'smallest weight steps', 'how was that set', 'effort chips', 'buzz', 'vibrate', 'spoken cues', 'voice', 'speak', 'talk', "today's weight", 'weight card', 'what weight', 'left-handed', 'left hand', 'dark screen', 'dim', 'pocket', 'rest timer', 'timer', 'awake', 'screen on'], _workout),
+      _Section(Icons.fitness_center, 'Workout', 'Units, screen, warm-ups, rest, sounds, weight steps',
+          ['weights in', 'units', 'kg', 'lb', 'pounds', 'kilos', 'keep the screen on', 'warm-up help', 'rest between sets', 'smart rest', 'rest off', 'reward sounds', 'smallest weight steps', 'how was that set', 'effort chips', 'buzz', 'vibrate', 'strong buzz', 'loud gym', 'spoken cues', 'voice', 'speak', 'talk', "today's weight", 'weight card', 'what weight', 'left-handed', 'left hand', 'dark screen', 'dim', 'pocket', 'rest timer', 'timer', 'awake', 'screen on'], _workout),
       _Section(Icons.notifications_none, 'Reminders', st.remindDays.isEmpty ? 'Off' : 'On ${st.remindDays.length} days', ['remind me to train', 'reminder time', 'notifications'], _reminders),
       _Section(Icons.trending_up, 'Progress', 'How weights go up, deloads, check-in', ['progression speed', 'how the weight goes up', 'russian', '80%', 'percent of max', 'waves', 'pyramid', 'top set', 'back-off', 'linear', 'double progression', 'by feel', 'total reps', 'drop the weight after', 'missed sessions', 'effort taps change the jump', 'deload week', 'how I feel', 'check-in', 'one-rep max formula', 'epley', 'brzycki', 'tip of the day', 'tips', 'chart', 'smooth lines', 'dots', 'badges', 'climb', 'volume climbs', 'method'], _progress),
       _Section(Icons.store_mall_directory_outlined, 'Gyms & equipment', s.activeGym == null ? 'Set up your gym' : 'At ${s.activeGym!.name}', ['your gyms', 'machines', 'bar and plates', 'planet fitness', 'your setup', 'goal', 'days', 'units', 'kg', 'lb', 'sore joints', 'split'], _gyms),
@@ -142,6 +142,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   List<Widget> _workout(BuildContext context) {
     final st = s.settings;
     return [
+      // improvement #9: kg/lb first, 2 taps instead of 4 (it also stays in Gyms & equipment → Your setup)
+      if (s.profile != null) ...[
+        const Q('Weights in'),
+        Pills(key: const Key('unitPills'), values: Unit.values, label: unitLabel, selected: {s.unit}, onTap: (u) => s.saveProfile(s.profile!.copyWith(unit: u))),
+      ],
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
         value: st.keepAwake,
@@ -168,8 +173,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
         contentPadding: EdgeInsets.zero,
         value: st.buzz,
         onChanged: (v) => s.saveSettings(st.copyWith(buzz: v)),
-        title: const Text('Buzz when a set is saved'),
-        subtitle: const Dim('A short buzz on Done, and a longer one when the rest is over, so you know without looking.', size: 12),
+        title: const Text('Vibrate'),
+        subtitle: const Dim('A short buzz on Done, two pulses 10 seconds before the rest ends, and a longer one when it is over, so you know without looking or sound.', size: 12),
+      ),
+      SwitchListTile(
+        key: const Key('strongBuzzSwitch'),
+        contentPadding: EdgeInsets.zero,
+        value: st.strongBuzz,
+        onChanged: st.buzz ? (v) => s.saveSettings(st.copyWith(strongBuzz: v)) : null,
+        title: const Text('Strong buzz when the rest is over'),
+        subtitle: Dim(st.buzz ? 'Three long buzzes at full strength, for a loud gym.' : 'Needs "Vibrate".', size: 12),
       ),
       SwitchListTile(
         key: const Key('askWeightSwitch'),
@@ -368,7 +381,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onChanged: (v) => s.saveSettings(st.copyWith(climb: v)),
         title: const Text('Climb volume through each block'),
         subtitle: Dim(
-            'The extra exercises start a block one set lighter and gain a set each week until the deload (${st.deloadEvery > 0 ? 'every ${st.deloadEvery} weeks' : 'blocks of 5 weeks'}). Main lifts and programs keep their sets.',
+            st.deloadEvery > 0 ? 'The extra exercises start a block one set lighter and gain a set each week until the deload (every ${st.deloadEvery} weeks). Main lifts and programs keep their sets.' : 'The extra exercises start a 5-week block one set lighter and gain a set each week, then the block starts again (deloads are off). Main lifts and programs keep their sets.',
             size: 12),
       ),
       SwitchListTile(

@@ -72,9 +72,10 @@ List<(String, String)> rulesText(ProgressRules r, {required int deloadEvery, req
         'A set below the bottom of the range is a miss. After ${r.missesToDrop} workout${r.missesToDrop == 1 ? '' : 's'} in a row with a miss, the weight drops ${(r.dropPct * 100).round()}%. "Bad day" on the Finish screen keeps the weights where they were.'
       ),
       ('Bodyweight lifts', 'Pull-ups, dips and push-ups add a rep at a time. At the top of the range they add a little weight and go back to the bottom.'),
-      ('Time away', 'Back after 2 weeks: 10% lighter to start. After 4 weeks: 20% lighter.'),
+      ('Time away', 'Back after 2 weeks: 10% lighter to start; after 4 weeks 20%; after 8 weeks 30%, with one set fewer the first time. Each workout after that adds 10% back until you are at your old weight.'),
       ('Deloads', deloadEvery == 0 ? 'A lighter week only when you ask or the app suggests one (3 or more lifts stuck). Fewer sets at about 90%; nothing moves during it.' : 'Every $deloadEvery weeks a lighter week: fewer sets at about 90%. Nothing moves during it.'),
-      if (climb) ('Volume climb', 'The extra exercises start each block one set lighter and gain a set a week until the deload.'),
+      // #17: with deloads off there is no deload to climb to: blocks of 5 weeks start again
+      if (climb) ('Volume climb', deloadEvery > 0 ? 'The extra exercises start each block one set lighter and gain a set a week until the deload.' : 'The extra exercises start each 5-week block one set lighter and gain a set a week; then the block starts again (deloads are off).'),
       ('Programs', 'Programs from the library follow their own rules: % of a training max, stages when a lift stalls, ladders to harder exercises. Plan → Lift rules shows each one.'),
       ('Lighter on purpose', 'After "That hurt" a lift starts 20% and then 10% lighter. A rough-day check-in takes a bit off, and a sport day takes a leg set off.'),
       ('Weight steps', 'One step is ${fmtWeight(stepKg(StepKind.barbell, u), u)} ${unitLabel(u)} on a barbell and the smallest change the equipment allows elsewhere; set your own under Settings → Workout → Smallest weight steps.'),

@@ -153,12 +153,12 @@ class _LogScreenState extends State<LogScreen> {
     // 10 s to go: once per rest (a 500 ms tick could land twice in a fixed window, or miss it; 0.9.9 bug 8)
     if (left != null && left > Duration.zero && left.inMilliseconds <= 10000 && s.restTotal.inSeconds > 10 && _tenFor != s.restEnd) {
       _tenFor = s.restEnd;
-      s.buzz(25);
+      s.tenLeftBuzz();
     }
     if (left != null && sayThirtyNow(left, s.restTotal)) s.cue(thirtyLeftCue);
     if (left != null && left == Duration.zero && !_beeped) {
       _beeped = true;
-      s.buzz(250);
+      s.restOverBuzz();
       s.sounds.play(Reward.restOver);
       s.cue(restOverCue(_nextCue()));
     }
@@ -1189,6 +1189,21 @@ class _LogScreenState extends State<LogScreen> {
     return '${t.day} ${mo[t.month - 1]}${t.year == n.year ? '' : ' ${t.year}'}';
   }
 
+  /// The running rest, to the nearest 15 s (at least 15 s): what "Always … for this exercise" keeps.
+  int get _keepSec {
+    final t = s.restTotal.inSeconds;
+    return t < 15 ? 15 : ((t + 7) ~/ 15) * 15;
+  }
+
+  /// Improvement #3: this lift's own rest, today and in the plan; it wins over Smart rest.
+  Future<void> _keepRest(int sec) async {
+    final name = e.name;
+    final inPlan = await s.keepRest(ex, sec);
+    if (!mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(inPlan ? 'Rest for $name: always ${_mmss(Duration(seconds: sec))}' : 'Rest for $name: ${_mmss(Duration(seconds: sec))} today (not in the plan)')));
+  }
+
   String _mmss(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
   /// Always at the bottom, in thumb reach: the rest timer, Undo, Done set and Finish.
@@ -1214,13 +1229,22 @@ class _LogScreenState extends State<LogScreen> {
                 Expanded(child: Align(alignment: Alignment.centerLeft, child: FittedBox(fit: BoxFit.scaleDown, child: PopupMenuButton<int>(
                   tooltip: 'Set the rest',
                   onSelected: (sec) {
+                    if (sec < 0) {
+                      _keepRest(-sec);
+                      return;
+                    }
                     final since = _setAt == null ? Duration.zero : DateTime.now().difference(_setAt!);
                     final n = Duration(seconds: sec) - since;
                     if (n.inSeconds <= 0) return _stopRest();
                     _beeped = false;
                     s.startRest(n);
                   },
-                  itemBuilder: (c) => [for (final sec in const [60, 90, 120, 180]) PopupMenuItem(value: sec, child: Text('Rest ${_mmss(Duration(seconds: sec))}'))],
+                  itemBuilder: (c) => [
+                    for (final sec in const [60, 90, 120, 180]) PopupMenuItem(value: sec, child: Text('Rest ${_mmss(Duration(seconds: sec))}')),
+                    const PopupMenuDivider(),
+                    // improvement #3: keep this rest for the lift, in 2 taps instead of 4 in the plan
+                    PopupMenuItem(value: -_keepSec, child: Text('Always ${_mmss(Duration(seconds: _keepSec))} for ${e.name}')),
+                  ],
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     const Icon(Icons.timer_outlined, color: C.gold),
                     const SizedBox(width: 6),
@@ -1393,11 +1417,13 @@ class _LogScreenState extends State<LogScreen> {
                     Row(children: [
                       Flexible(child: Text(target!.why!, style: const TextStyle(color: C.teal, fontSize: 12.5))),
                       // it does not hurt any more: back to the normal weights (P3-3)
-                      if (s.ramp.containsKey(item.exerciseId))
+                      // ... or after a break: the return ramp (12-03) ends too
+                      if (s.ramp.containsKey(item.exerciseId) || (s.back[item.exerciseId] != null && s.back[item.exerciseId]!['off'] != true))
                         TextButton(
                             style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
                             onPressed: () async {
-                              await s.clearRamp(item.exerciseId);
+                              if (s.ramp.containsKey(item.exerciseId)) await s.clearRamp(item.exerciseId);
+                              if (s.back.containsKey(item.exerciseId)) await s.clearBack(item.exerciseId);
                               await _load();
                             },
                             child: const Text('Back to normal')),
@@ -1687,12 +1713,12 @@ class _LogScreenState extends State<LogScreen> {
             behavior: HitTestBehavior.opaque,
             onTap: () => setState(() => _touchAt = DateTime.now()),
             child: ColoredBox(
-              color: const Color(0xF2000000),
+              color: restDimOverlay,
               child: Center(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text(_mmss(left!), style: const TextStyle(fontSize: 56, fontWeight: FontWeight.w300, color: Color(0xFF5E6B73), fontFeatures: [FontFeature.tabularFigures()])),
+                  Text(_mmss(left!), style: const TextStyle(fontSize: 56, fontWeight: FontWeight.w300, color: restDimTimeColor, fontFeatures: [FontFeature.tabularFigures()])),
                   const SizedBox(height: 8),
-                  const Text('Resting · tap to wake', style: TextStyle(color: Color(0xFF4A555C), fontSize: 14)),
+                  const Text('Resting · tap to wake', style: TextStyle(color: restDimNoteColor, fontSize: 14)),
                 ]),
               ),
             ),
@@ -1703,6 +1729,12 @@ class _LogScreenState extends State<LogScreen> {
     );
   }
 }
+
+/// The dark rest screen's colours (improvement #11): still muted, but at least 4.5:1 against the
+/// overlay even over a white screen (they were about 3.5:1 and 2.5:1).
+const restDimOverlay = Color(0xF2000000);
+const restDimTimeColor = Color(0xFF8796A0);
+const restDimNoteColor = Color(0xFF7E8C96);
 
 /// The bar drawn with its plates (one side), in plain colours with the number on each plate.
 Future<void> plateSheet(BuildContext context, AppState s, double kg, Exercise e) {

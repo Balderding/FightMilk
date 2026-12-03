@@ -176,7 +176,7 @@ void main() {
       }, bad: bad);
       expect(st.rest, isNull);
       expect(st.remindAt, 1095);
-      expect(st.sound, 'cute');
+      expect(st.sound, 'off'); // a bad value falls back to the default (off since 12-03)
       expect(st.method, 'fast', reason: 'an unknown way falls back to the old speed');
       expect(st.methodPct, 75);
       expect(st.remindDays, [1, 3]);
@@ -205,7 +205,7 @@ void main() {
       await s.reload();
       expect(s.settings.buzz, isFalse);
       expect(s.settings.rest, 150);
-      expect(s.settings.sound, 'cute');
+      expect(s.settings.sound, 'off'); // the default since 12-03
       expect(s.loadProblems, ['setting "sound"']);
       expect(s.exScheme, {'back_squat': 'linear'});
       await s.repo.close();
