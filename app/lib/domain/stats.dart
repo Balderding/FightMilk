@@ -23,6 +23,25 @@ const chartLabel = {
 };
 
 /// Kinds whose values are weights (shown in the person's unit).
+/// The chart name for this exercise: an assisted machine's weight is its help.
+String chartLabelFor(ChartKind k, Exercise e) => !e.assisted
+    ? chartLabel[k]!
+    : switch (k) {
+        ChartKind.heaviest => 'Assistance (lower is better)',
+        ChartKind.weightAt => 'Assistance at N reps (lower is better)',
+        _ => chartLabel[k]!,
+      };
+
+/// The charts that make sense for an exercise, the default first.
+List<ChartKind> chartKindsFor(Exercise e) => [
+      if (e.assisted) ChartKind.heaviest,
+      for (final k in ChartKind.values)
+        if (!(e.bodyweight && (k == ChartKind.perBody || k == ChartKind.weightAt || k == ChartKind.bestSetVolume)) &&
+            !(e.timed && k == ChartKind.weightAt) &&
+            !(e.assisted && const {ChartKind.e1rm, ChartKind.heaviest, ChartKind.bestSetVolume, ChartKind.workoutVolume, ChartKind.perBody}.contains(k)))
+          k
+    ];
+
 bool isWeightKind(ChartKind k) => const {ChartKind.e1rm, ChartKind.heaviest, ChartKind.bestSetVolume, ChartKind.workoutVolume, ChartKind.weightAt}.contains(k);
 
 /// The unit word for a chart's values.
@@ -46,13 +65,17 @@ class Pt {
 
 /// One point per workout, oldest first. [minutes]: workout length per session (for
 /// [ChartKind.length]); [body]: weigh-ins (for [ChartKind.perBody]); [reps] for weight-at-N-reps.
-List<Pt> seriesOf(List<SetLog> sets, ChartKind k, {int reps = 5, bool bodyweight = false, Map<String, int> minutes = const {}, List<(DateTime, double)> body = const []}) {
+/// [assisted]: the weight is an assisted machine's help: its charts take the least per workout,
+/// and e1RM, volume and per-body-weight are not drawn (help is not load).
+List<Pt> seriesOf(List<SetLog> sets, ChartKind k, {int reps = 5, bool bodyweight = false, bool assisted = false, Map<String, int> minutes = const {}, List<(DateTime, double)> body = const []}) {
+  if (assisted && const {ChartKind.e1rm, ChartKind.bestSetVolume, ChartKind.workoutVolume, ChartKind.perBody}.contains(k)) return const [];
   final by = <String, List<SetLog>>{};
   for (final x in sets) {
     if (!x.counts || x.at == null) continue;
     (by[x.sessionId] ??= []).add(x);
   }
   double best(List<SetLog> l, double Function(SetLog) f) => l.map(f).reduce((a, b) => a > b ? a : b);
+  double least(List<SetLog> l, double Function(SetLog) f) => l.map(f).reduce((a, b) => a < b ? a : b);
   final out = <Pt>[];
   for (final e in by.entries) {
     final l = e.value;
@@ -63,7 +86,7 @@ List<Pt> seriesOf(List<SetLog> sets, ChartKind k, {int reps = 5, bool bodyweight
         v = bodyweight ? best(l, (x) => x.reps.toDouble()) : best(l, (x) => e1rm(x.kg, x.reps));
       case ChartKind.heaviest:
         final done = l.where((x) => x.reps > 0 || (x.secs ?? 0) > 0).toList(); // a missed rep lifted nothing
-        v = done.isEmpty ? null : best(done, (x) => x.kg);
+        v = done.isEmpty ? null : (assisted ? least(done, (x) => x.kg) : best(done, (x) => x.kg));
       case ChartKind.bestSetVolume:
         v = best(l, (x) => x.kg * x.reps);
       case ChartKind.workoutVolume:
@@ -74,7 +97,7 @@ List<Pt> seriesOf(List<SetLog> sets, ChartKind k, {int reps = 5, bool bodyweight
         v = l.length.toDouble();
       case ChartKind.weightAt:
         final ok = l.where((x) => x.reps >= reps && x.reps > 0).toList();
-        v = ok.isEmpty ? null : best(ok, (x) => x.kg);
+        v = ok.isEmpty ? null : (assisted ? least(ok, (x) => x.kg) : best(ok, (x) => x.kg));
       case ChartKind.length:
         v = minutes[e.key]?.toDouble();
       case ChartKind.effort:
@@ -167,7 +190,10 @@ List<(int reps, double? best, double est)> repMaxGrid(List<SetLog> sets) {
 
 // ---------- records (F268-F274) ----------
 
-enum RecordKind { e1rm, heaviest, bestSetVolume, bestWorkoutVolume, mostReps, addedWeight, longestHold, farthest }
+enum RecordKind { e1rm, heaviest, bestSetVolume, bestWorkoutVolume, mostReps, addedWeight, longestHold, farthest, leastAssist }
+
+/// Records where a lower value wins (an assisted machine's help).
+bool lowerWins(RecordKind k) => k == RecordKind.leastAssist;
 
 const recordLabel = {
   RecordKind.e1rm: 'Est. 1-rep max',
@@ -178,6 +204,7 @@ const recordLabel = {
   RecordKind.addedWeight: 'Most added weight',
   RecordKind.longestHold: 'Longest',
   RecordKind.farthest: 'Farthest',
+  RecordKind.leastAssist: 'Least assistance',
 };
 
 /// One record: what it was, when, which set (null for a whole-workout record), and what it beat.
@@ -197,6 +224,7 @@ class Rec {
 List<RecordKind> recordKinds(Exercise e, List<SetLog> sets) {
   if (e.timed) return [RecordKind.longestHold, if (sets.any((x) => (x.meters ?? 0) > 0)) RecordKind.farthest, if (sets.any((x) => x.kg > 0)) RecordKind.heaviest];
   if (e.bodyweight) return [RecordKind.mostReps, if (sets.any((x) => x.kg > 0)) RecordKind.addedWeight];
+  if (e.assisted) return const [RecordKind.leastAssist, RecordKind.mostReps]; // the weight is help: less wins, no e1RM
   return const [RecordKind.e1rm, RecordKind.heaviest, RecordKind.bestSetVolume, RecordKind.bestWorkoutVolume, RecordKind.mostReps];
 }
 
@@ -209,6 +237,7 @@ double? _setValue(RecordKind k, SetLog x) => switch (k) {
       RecordKind.longestHold => (x.secs ?? (x.reps > 0 ? x.reps : null))?.toDouble(),
       RecordKind.farthest => x.meters,
       RecordKind.bestWorkoutVolume => null,
+      RecordKind.leastAssist => x.reps > 0 ? x.kg : null,
     };
 
 /// Every time a record was set, oldest first (F270). Each workout is compared with the best of
@@ -237,15 +266,15 @@ List<Rec> recordHistory(List<SetLog> sets, Exercise e) {
       } else {
         for (final x in ses) {
           final sv = _setValue(k, x);
-          if (sv != null && (v == null || sv > v)) {
+          if (sv != null && (v == null || (lowerWins(k) ? sv < v : sv > v))) {
             v = sv;
             top = x;
           }
         }
       }
-      if (v == null || v <= 0) continue;
+      if (v == null || v < 0 || (v == 0 && !lowerWins(k))) continue;
       final b = best[k];
-      if (b == null || v > b + 0.05) {
+      if (b == null || (lowerWins(k) ? v < b - 0.05 : v > b + 0.05)) {
         out.add(Rec(k, v, top?.at ?? at, sid, setId: top?.id, before: b, set: top, beforeSet: bestSet[k]));
         best[k] = v;
         bestSet[k] = top;
@@ -269,8 +298,8 @@ Map<RecordKind, Rec> bestSince(List<SetLog> sets, Exercise e, DateTime since) {
   for (final x in l) {
     for (final k in recordKinds(e, l)) {
       final v = _setValue(k, x);
-      if (v == null || v <= 0) continue;
-      if (out[k] == null || v > out[k]!.value) out[k] = Rec(k, v, x.at!, x.sessionId, setId: x.id, set: x);
+      if (v == null || v < 0 || (v == 0 && !lowerWins(k))) continue;
+      if (out[k] == null || (lowerWins(k) ? v < out[k]!.value : v > out[k]!.value)) out[k] = Rec(k, v, x.at!, x.sessionId, setId: x.id, set: x);
     }
     final c = vol[x.sessionId];
     vol[x.sessionId] = (c?.$1 ?? x.at!, (c?.$2 ?? 0) + x.kg * x.reps);
@@ -298,6 +327,7 @@ String recordText(Rec r, Unit u, {bool bodyweight = false}) => switch (r.kind) {
       RecordKind.mostReps => '${r.value.round()} reps${r.set != null && r.set!.kg > 0 && !bodyweight ? ' at ${fmtWeight(r.set!.kg, u)} ${unitLabel(u)}' : (r.set != null && r.set!.kg > 0 ? ' +${fmtWeight(r.set!.kg, u)} ${unitLabel(u)}' : '')}',
       RecordKind.longestHold => '${r.value ~/ 60}:${(r.value.round() % 60).toString().padLeft(2, '0')}',
       RecordKind.farthest => '${fmtNum(r.value)} m',
+      RecordKind.leastAssist => '${r.value <= 0 ? 'No help' : '${fmtWeight(r.value, u)} ${unitLabel(u)} help'}${r.set == null ? '' : ' × ${r.set!.reps}'}',
       RecordKind.addedWeight => '+${fmtWeight(r.value, u)} ${unitLabel(u)}${r.set == null ? '' : ' × ${r.set!.reps}'}',
       RecordKind.e1rm || RecordKind.heaviest => '${fmtWeight(r.value, u)} ${unitLabel(u)}${r.kind == RecordKind.heaviest && r.set != null ? ' × ${r.set!.reps}' : ''}',
       RecordKind.bestSetVolume when r.set != null => '${fmtWeight(r.set!.kg, u)} ${unitLabel(u)} × ${r.set!.reps}',

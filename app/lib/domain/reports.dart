@@ -63,7 +63,7 @@ Report reportFor(DateTime from, DateTime to, List<Workout> ws, List<SetLog> sets
     final all = [for (final x in sets) if (x.exerciseId == id) x];
     // a lift that set any new record in a workout counts once, however many kinds it broke
     records += {for (final r in recordHistory(all, e)) if (r.before != null && inside(r.at)) r.session}.length;
-    if (e.bodyweight || e.timed) continue;
+    if (e.bodyweight || e.timed || e.assisted) continue; // assisted: the weight is help, not an e1RM
     final per = seriesOf([for (final x in all) if (x.at != null && inside(x.at!)) x], ChartKind.e1rm);
     if (per.length >= 2) improved.add((e, per.last.v - per.first.v));
   }

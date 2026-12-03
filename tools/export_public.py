@@ -5,10 +5,10 @@
 - scans every file for e-mail addresses, keys, passwords and private files; stops on any hit
   (binary files too, by their printable strings; there a build-PC path is a hit as well)
 - also checks the owner's private name via work/name_guard.py (kept out of git); without it, exit 2
-- commits as the GitHub no-reply address
+- commits as the GitHub no-reply address, dated in UTC (+0000) so no local time zone shows
 Run: python -I tools/export_public.py "message"   (then push from work/pub)
 """
-import io, pathlib, re, subprocess, sys, tarfile
+import datetime, io, os, pathlib, re, subprocess, sys, tarfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PUB = ROOT / "work" / "pub"
@@ -97,5 +97,10 @@ git("add", "-A", cwd=PUB)
 if not git("status", "--porcelain", cwd=PUB).strip():
     print("nothing changed")
     sys.exit(0)
-git("commit", "-q", "-m", msg, cwd=PUB)
+now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+0000")
+env = dict(os.environ, TZ="UTC", GIT_AUTHOR_DATE=now, GIT_COMMITTER_DATE=now)
+subprocess.run(["git", "commit", "-q", "-m", msg], cwd=PUB, env=env, capture_output=True, text=True, check=True)
+zones = git("log", "-1", "--format=%ai|%ci", cwd=PUB).strip()
+if any(not z.endswith("+0000") for z in zones.split("|")):
+    sys.exit(f"commit carries a local time zone ({zones}) - not UTC; do not push")
 print(f"scanned {len(members)} files, clean; committed in {PUB}: {git('log', '--oneline', '-1', cwd=PUB).strip()}")

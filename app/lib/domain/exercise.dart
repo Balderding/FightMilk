@@ -40,6 +40,10 @@ class Exercise {
   /// How the body lies (P1-10): 'supine' on the back, 'prone' on the front, '' otherwise.
   final String position;
 
+  /// An assisted machine (not a bodyweight lift): the logged weight is the help the machine
+  /// gives, so less of it is progress. Stored sets keep the assistance as their weight.
+  bool get assisted => !bodyweight && RegExp(r'(^|[ _])assisted([ _]|$)').hasMatch('$id ${name.toLowerCase()}');
+
   const Exercise({
     required this.id,
     required this.name,

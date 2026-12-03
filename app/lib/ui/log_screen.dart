@@ -410,10 +410,10 @@ class _LogScreenState extends State<LogScreen> {
     m.hideCurrentSnackBar();
     String? msg;
     final counts = type != SetType.warmup && type != SetType.drop;
-    if (counts && !exr.bodyweight && wasBest > 0 && e1rm(x.kg, x.reps) > wasBest + 0.05) {
+    if (counts && !exr.bodyweight && !exr.assisted && wasBest > 0 && e1rm(x.kg, x.reps) > wasBest + 0.05) { // assisted: more help is not a record
       msg = '🏆 New record: est. 1RM ${fmtWeight(e1rm(x.kg, x.reps), s.unit)} ${unitLabel(s.unit)}';
       s.sounds.play(Reward.exercise);
-    } else if (counts && !exr.bodyweight && wasKg > 0 && x.kg > wasKg + 0.05) {
+    } else if (counts && !exr.bodyweight && !exr.assisted && wasKg > 0 && x.kg > wasKg + 0.05) {
       msg = '🏆 Heaviest yet: ${fmtWeight(x.kg, s.unit)} ${unitLabel(s.unit)}';
     }
     final done = counted.length >= it.sets && counts;
@@ -669,8 +669,8 @@ class _LogScreenState extends State<LogScreen> {
     setState(() => _effort = ef);
     if (_lastSetId != null) s.repo.updateSetInfo(_lastSetId!, effort: ef.index + 1).ignore();
     if (ef == Effort.max && _lastReps! < item.repLow && !e.bodyweight && counted.length < item.sets) {
-      kg = (kg - _step).clamp(0, 2000);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('All-out and short on reps: next set is one step lighter.')));
+      kg = e.assisted ? kg + _step : (kg - _step).clamp(0, 2000);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.assisted ? 'All-out and short on reps: next set has one step more assistance.' : 'All-out and short on reps: next set is one step lighter.')));
     }
     if (left.inSeconds <= 0) return _stopRest();
     _beeped = false;
@@ -817,7 +817,7 @@ class _LogScreenState extends State<LogScreen> {
               ),
               ListTile(leading: const Icon(Icons.swap_horiz), title: Text('Swap ${e.name} for today'), onTap: () => Navigator.pop(c, 'swap')),
               ListTile(leading: const Icon(Icons.stop_circle_outlined), title: const Text('Stop it for today'), subtitle: const Dim('The sets done so far count.', size: 12), onTap: () => Navigator.pop(c, 'stop')),
-              if (!e.bodyweight) ListTile(leading: const Icon(Icons.south), title: const Text('Keep going 20% lighter'), onTap: () => Navigator.pop(c, 'lighter')), // P3-4
+              if (!e.bodyweight) ListTile(leading: const Icon(Icons.south), title: Text(e.assisted ? 'Keep going with 20% more assistance' : 'Keep going 20% lighter'), onTap: () => Navigator.pop(c, 'lighter')), // P3-4
               ListTile(leading: const Icon(Icons.edit_note), title: const Text('Just note it'), onTap: () => Navigator.pop(c, 'note')),
               const Dim('Every choice notes it on the set, and the next two times you do it start 20% and then 10% lighter.', size: 12),
             ]),
@@ -837,7 +837,7 @@ class _LogScreenState extends State<LogScreen> {
       await s.setToday(day.copyWith(items: l));
     }
     await _load();
-    if (what == 'lighter' && mounted && !e.bodyweight) setState(() => kg = roundToStep(kg * 0.8, e.step, s.unit));
+    if (what == 'lighter' && mounted && !e.bodyweight) setState(() => kg = e.assisted ? roundToStep(kg > 0 ? kg * 1.2 : _step, e.step, s.unit) : roundToStep(kg * 0.8, e.step, s.unit));
   }
 
   /// Tap the weight: a grid of nearby weights to pick with one tap; typing is the fallback.
@@ -1379,6 +1379,7 @@ class _LogScreenState extends State<LogScreen> {
                   if (e.equipment == Equipment.dumbbell || e.equipment == Equipment.kettlebell) const Dim('Weight per dumbbell', size: 12),
                   if (e.equipment == Equipment.band) const Dim('Band: log reps (weight optional) · tap for how-to', size: 12)
                   else if (e.bodyweight) const Dim('Weight = added weight (0 = bodyweight) · tap for how-to', size: 12)
+                  else if (e.assisted) const Dim("Weight = the machine's help: less is progress · tap for how-to", size: 12)
                   else const Dim('Tap for how to do it', size: 12),
                 ]),
               ),

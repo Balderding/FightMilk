@@ -37,7 +37,7 @@ class LiftChart extends StatefulWidget {
 }
 
 class _LiftChartState extends State<LiftChart> {
-  ChartKind kind = ChartKind.e1rm;
+  late ChartKind kind = chartKindsFor(widget.e).first; // assisted machines open on their assistance
   int months = 6, reps = 5;
   bool trend = false, proj = false, variants = false, showBody = false;
   Exercise? compare;
@@ -64,10 +64,7 @@ class _LiftChartState extends State<LiftChart> {
         _data = _load();
       });
 
-  List<ChartKind> get _kinds => [
-        for (final k in ChartKind.values)
-          if (!(e.bodyweight && (k == ChartKind.perBody || k == ChartKind.weightAt || k == ChartKind.bestSetVolume)) && !(e.timed && k == ChartKind.weightAt)) k
-      ];
+  List<ChartKind> get _kinds => chartKindsFor(e);
 
   @override
   Widget build(BuildContext context) {
@@ -79,9 +76,9 @@ class _LiftChartState extends State<LiftChart> {
         final d = snap.data;
         if (d == null) return const SizedBox(height: 220, child: Center(child: CircularProgressIndicator()));
         final now = DateTime.now();
-        final all = seriesOf(d.sets, kind, reps: reps, bodyweight: e.bodyweight, minutes: d.minutes, body: d.body);
+        final all = seriesOf(d.sets, kind, reps: reps, bodyweight: e.bodyweight, assisted: e.assisted, minutes: d.minutes, body: d.body);
         final pts = inRange(all, months, now);
-        final cmp = compare == null ? const <Pt>[] : inRange(seriesOf(d.other, kind, reps: reps, bodyweight: compare!.bodyweight, minutes: d.minutes, body: d.body), months, now);
+        final cmp = compare == null ? const <Pt>[] : inRange(seriesOf(d.other, kind, reps: reps, bodyweight: compare!.bodyweight, assisted: compare!.assisted, minutes: d.minutes, body: d.body), months, now);
         final bodyPts = showBody ? [for (final b in d.body) if (months == 0 || !b.$1.isBefore(DateTime(now.year, now.month - months, now.day))) Pt(b.$1, b.$2, '')] : const <Pt>[];
         final pr = proj ? projection(pts) : null;
         double show(double v) => isWeightKind(kind) ? toUnit(v, u) : v;
@@ -98,7 +95,7 @@ class _LiftChartState extends State<LiftChart> {
                     Padding(
                       padding: const EdgeInsets.only(right: 6),
                       child: ChoiceChip(
-                          label: Text(chartLabel[k]!, style: TextStyle(fontSize: 12, color: k == kind ? C.onTeal : C.text)),
+                          label: Text(chartLabelFor(k, e), style: TextStyle(fontSize: 12, color: k == kind ? C.onTeal : C.text)),
                           selected: k == kind,
                           showCheckmark: false,
                           visualDensity: VisualDensity.compact,
@@ -107,8 +104,8 @@ class _LiftChartState extends State<LiftChart> {
                                 sel = null;
                               })),
                     ),
-                  // F322: the est. 1-rep max chart as a picture (never body weight)
-                  IconButton(
+                  // F322: the est. 1-rep max chart as a picture (never body weight; none for assisted help)
+                  if (!e.assisted) IconButton(
                     tooltip: 'Share as a picture',
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.share, size: 18),
@@ -207,7 +204,7 @@ class _LiftChartState extends State<LiftChart> {
                     v1 = 1;
                   }), child: const Text('Show all'))),
               Wrap(spacing: 10, children: [
-                Dim('${chartLabel[kind]}${kind == ChartKind.weightAt ? ' ($reps+)' : ''} · ${kindUnit(kind, u)}', size: 12),
+                Dim('${chartLabelFor(kind, e)}${kind == ChartKind.weightAt ? ' ($reps+)' : ''} · ${kindUnit(kind, u)}', size: 12),
                 if (compare != null) Text('— ${compare!.name}', style: const TextStyle(color: C.gold, fontSize: 12)),
                 if (showBody) const Text('— body weight', style: TextStyle(color: C.sky, fontSize: 12)),
                 if (pr != null) Dim('Heading: ${pr.$1 >= 0 ? '+' : ''}${fmtNum(show(pr.$1))} ${kindUnit(kind, u)} a week', size: 12),

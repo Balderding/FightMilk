@@ -49,7 +49,7 @@ bool methodSetsReps(String m) => m == 'russian80' || m == 'waves';
 /// [best] the best estimated max from its history (0 = none). Null = not a method that changes
 /// the plain target; [sets] the planned number of sets.
 ({double? kg, int? reps, List<double?>? perSet, double? tm, String? line})? methodTarget(String m, LiftState? st, Exercise e, int sets, int lo, int hi, double best, double factor, Unit u) {
-  if (e.bodyweight) return null;
+  if (e.bodyweight || e.assisted) return null; // an assisted machine's weight is help, not load: no % of a max
   double r(double x) => _round(x, e, u);
   if (_tmMethods.contains(m)) {
     final tm = st?.tm ?? (best > 0 ? best : null);
@@ -136,6 +136,7 @@ LiftState nextLiftBy(LiftState s, Exercise e, List<SetLog> sets, Unit u, {int? r
       return run(as(scheme: 'linear'));
   }
   final steady = as(speed: 'steady', scheme: 'double');
+  if (e.assisted) return run(steady); // the max, % and pyramid methods assume load; assistance runs the plain way, reversed
   final lo = repLow ?? e.repLow, hi = repHigh ?? e.repHigh;
   final worked = sets.map((x) => x.kg).reduce((a, b) => a > b ? a : b);
   final minReps = sets.map((x) => x.reps).reduce((a, b) => a < b ? a : b);

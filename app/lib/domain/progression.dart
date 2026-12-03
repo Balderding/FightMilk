@@ -112,6 +112,40 @@ LiftState nextLift(LiftState s, Exercise e, List<SetLog> sets, Unit u, {int? rep
     return s.copyWith(workKg: worked, workReps: next, misses: 0, why: next > target ? 'One more rep: every set hit $target' : 'Same reps: aim for $target on every set (lowest was $minReps)');
   }
 
+  // Assisted machine: the weight is the machine's help, so it runs the other way round:
+  // a good workout takes assistance away (never below 0), a stall gives some back.
+  if (e.assisted) {
+    double less(int n) {
+      final v = (worked - n * step).clamp(0.0, 2000.0);
+      return rules.stepKg.containsKey(e.id) || v == 0 ? v : roundToStep(v, e.step, u);
+    }
+    final linear = rules.scheme[e.id] == 'linear' && minReps >= lo;
+    if (minReps >= hi || linear) {
+      final efforts = [for (final x in sets) if (x.effort != null) x.effort!];
+      final easy = rules.effort && efforts.isNotEmpty && efforts.every((x) => x == 1);
+      final allOut = rules.effort && efforts.contains(4);
+      if (!linear && rules.speed == 'slow' && !easy && s.tops < 1) {
+        return s.copyWith(workKg: worked, misses: 0, tops: s.tops + 1, why: 'Same assistance once more: every set hit $hi (the slow setting waits for two workouts)');
+      }
+      var n = linear ? 1 : (rules.speed == 'fast' ? 2 : 1);
+      if (!linear && easy) n += 1;
+      if (allOut) n = 1;
+      final w = less(n);
+      if (w >= worked) return s.copyWith(workKg: worked, misses: 0, tops: 0, why: 'No assistance left to take off: try the lift with no help');
+      return s.copyWith(workKg: w, misses: 0, tops: 0, why: '-${fmtWeight(worked - w, u)} ${unitLabel(u)}, less assistance: every set hit ${linear ? lo : hi}');
+    }
+    if (minReps < lo) {
+      final m = s.misses + 1;
+      if (m >= drop) {
+        final more = roundToStep(worked * (1 + rules.dropPct), e.step, u);
+        final w = more > worked ? more : worked + step;
+        return s.copyWith(workKg: w, misses: 0, tops: 0, why: '+${fmtWeight(w - worked, u)} ${unitLabel(u)}, more assistance: $drop workout${drop == 1 ? '' : 's'} in a row short of $lo reps');
+      }
+      return s.copyWith(workKg: worked, misses: m, tops: 0, why: 'Same assistance: a set was short of $lo reps ($m of $drop before it adds help)');
+    }
+    return s.copyWith(workKg: worked, misses: 0, tops: 0, why: 'Same assistance: get every set to $hi reps to take some off (lowest was $minReps)');
+  }
+
   // linear: a step every session that reaches the bottom of the range
   if (rules.scheme[e.id] == 'linear' && minReps >= lo) {
     return s.copyWith(workKg: up(1), misses: 0, tops: 0, why: '${plus(up(1))}: every set reached $lo (this lift adds weight every workout)');
