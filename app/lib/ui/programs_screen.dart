@@ -238,7 +238,7 @@ class LiftRulesScreen extends StatelessWidget {
             appBar: AppBar(title: const Text('Lift rules')),
             body: SafeArea(
               child: ListView(padding: const EdgeInsets.fromLTRB(14, 8, 14, 24), children: [
-                const Dim('How each lift moves on. Lifts with no rule here use the usual progression (Settings → Workout → Progression).', size: 13),
+                const Dim('How each lift moves on. Lifts with no rule here use the usual progression (Settings → Progress).', size: 13),
                 for (final k in keys) _RuleTile(s: s, keyName: k, rule: rules[k]),
                 if (others.isNotEmpty) ...[
                   const SizedBox(height: 16),

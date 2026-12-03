@@ -70,9 +70,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final st = s.settings;
     return [
       _Section(Icons.fitness_center, 'Workout', 'Screen, warm-ups, rest, sounds, weight steps',
-          ['keep the screen on', 'warm-up help', 'rest between sets', 'smart rest', 'rest off', 'reward sounds', 'smallest weight steps', 'how was that set', 'effort chips', 'buzz', 'vibrate', 'spoken cues', 'voice', 'speak', 'talk', "today's weight", 'weight card', 'what weight'], _workout),
+          ['keep the screen on', 'warm-up help', 'rest between sets', 'smart rest', 'rest off', 'reward sounds', 'smallest weight steps', 'how was that set', 'effort chips', 'buzz', 'vibrate', 'spoken cues', 'voice', 'speak', 'talk', "today's weight", 'weight card', 'what weight', 'left-handed', 'left hand', 'dark screen', 'dim', 'pocket', 'rest timer', 'timer', 'awake', 'screen on'], _workout),
       _Section(Icons.notifications_none, 'Reminders', st.remindDays.isEmpty ? 'Off' : 'On ${st.remindDays.length} days', ['remind me to train', 'reminder time', 'notifications'], _reminders),
-      _Section(Icons.trending_up, 'Progress', 'How weights go up, deloads, check-in', ['progression speed', 'how the weight goes up', 'russian', '80%', 'percent of max', 'waves', 'pyramid', 'top set', 'back-off', 'linear', 'double progression', 'by feel', 'total reps', 'drop the weight after', 'missed sessions', 'effort taps change the jump', 'deload week', 'how I feel', 'check-in', 'one-rep max formula', 'epley', 'brzycki'], _progress),
+      _Section(Icons.trending_up, 'Progress', 'How weights go up, deloads, check-in', ['progression speed', 'how the weight goes up', 'russian', '80%', 'percent of max', 'waves', 'pyramid', 'top set', 'back-off', 'linear', 'double progression', 'by feel', 'total reps', 'drop the weight after', 'missed sessions', 'effort taps change the jump', 'deload week', 'how I feel', 'check-in', 'one-rep max formula', 'epley', 'brzycki', 'tip of the day', 'tips', 'chart', 'smooth lines', 'dots', 'badges', 'climb', 'volume climbs', 'method'], _progress),
       _Section(Icons.store_mall_directory_outlined, 'Gyms & equipment', s.activeGym == null ? 'Set up your gym' : 'At ${s.activeGym!.name}', ['your gyms', 'machines', 'bar and plates', 'planet fitness', 'your setup', 'goal', 'days', 'units', 'kg', 'lb', 'sore joints', 'split'], _gyms),
       _Section(Icons.auto_awesome, 'Ask AI', st.aiOn ? 'On: ${aiKindLabel[st.ai.kind]}' : 'Off', ['ai', 'api key', 'on-phone model', 'lfm', 'claude', 'openai', 'gemini', 'own server', 'ask me first', 'auto'], (c) => [_AiCard(s: s)]),
       // F340: the status line is the section's subtitle, so it is seen without opening anything
@@ -113,7 +113,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
         const SizedBox(height: 8),
-        if (q.isEmpty)
+        if (q.isEmpty || 'simple mode beginner'.contains(q)) // searching "simple" finds it (0.9.9 bug 16)
           Card(
             child: SwitchListTile(
               value: st.simple,

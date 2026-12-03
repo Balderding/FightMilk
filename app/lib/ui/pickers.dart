@@ -206,7 +206,9 @@ List<String> _usedItems(Exercise e, Set<String> items) {
 final _retry = Exercise.fromJson(const {'id': '__retry__', 'name': '', 'equipment': 'bodyweight', 'primary': ['core'], 'secondary': [], 'pattern': '', 'swap': '', 'joints': [], 'repLow': 1, 'repHigh': 1, 'step': 'bodyweight', 'bodyweight': true, 'compound': false, 'timed': false, 'icon': '', 'about': ''});
 
 /// Swap sheet: same muscles with what the gym has. Returns (exercise, forever).
-Future<(Exercise, bool)?> swapSheet(BuildContext context, AppState s, Exercise from, {Set<String> exclude = const {}}) async {
+/// [askWhen] false (the Plan screen, which always edits the plan): no "Just today" question,
+/// forever = true (0.9.9 bug 12: it asked, then changed the plan whatever the answer).
+Future<(Exercise, bool)?> swapSheet(BuildContext context, AppState s, Exercise from, {Set<String> exclude = const {}, bool askWhen = true}) async {
   final pr = s.profile!;
   final ranked = rankSwaps(from, s.lib.swapsFor(from, pr.have, pr.avoid, items: pr.items).where((e) => !exclude.contains(e.id)), avoid: {...pr.avoid, ...s.soreToday}, favs: s.lib.favs);
   final alts = [for (final r in ranked) r.$1];
@@ -260,7 +262,8 @@ Future<(Exercise, bool)?> swapSheet(BuildContext context, AppState s, Exercise f
     ),
   );
   if (pick == null || !context.mounted) return null;
-  if (identical(pick, _retry)) return swapSheet(context, s, from, exclude: exclude); // the list without the taken item
+  if (identical(pick, _retry)) return swapSheet(context, s, from, exclude: exclude, askWhen: askWhen); // the list without the taken item
+  if (!askWhen) return (pick, true);
   final forever = await showModalBottomSheet<bool>(
     context: context,
     backgroundColor: C.card,

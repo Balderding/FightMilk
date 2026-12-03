@@ -418,7 +418,7 @@ AppAction _action(String cmd, String block, AppState s, Library lib) {
         }
       }
       if (sets == null && rest == null && lo == null) throw _Bad('say what to change: sets=, reps= or rest=.');
-      PlanItem ch(PlanItem x) => x.exerciseId != e.id ? x : PlanItem(exerciseId: x.exerciseId, sets: sets ?? x.sets, repLow: lo ?? x.repLow, repHigh: hi ?? x.repHigh, restSec: rest ?? x.restSec);
+      PlanItem ch(PlanItem x) => x.exerciseId != e.id ? x : PlanItem(exerciseId: x.exerciseId, sets: sets ?? x.sets, repLow: lo ?? x.repLow, repHigh: hi ?? x.repHigh, restSec: rest ?? x.restSec, ownRest: rest != null || x.ownRest);
       final bits = [if (sets != null) '$sets sets', if (lo != null) '$lo-$hi reps', if (rest != null) '${rest}s rest'].join(', ');
       if (!inToday && always) return _inPlan(s, e, '${e.name}: $bits', (l) => l.map(ch).toList());
       if (!inToday) throw _Bad("${e.name} is not in today's workout.");
@@ -458,7 +458,7 @@ AppAction _action(String cmd, String block, AppState s, Library lib) {
       // batch 20: only picks what the Export screen shows; saving and sending stay the person's
       final ek = ExportKind.values.where((k) => k.name == a(1)).firstOrNull;
       if (ek == null) throw _Bad('export is one of ${ExportKind.values.map((k) => k.name).join(', ')}.');
-      return AppAction('Export ready: ${exportLabel[ek]} (Settings → Your data → Export…)', (s) async => s.exportPreset = ek);
+      return AppAction('Export ready: ${exportLabel[ek]} (Settings → Data & privacy → Export…)', (s) async => s.exportPreset = ek);
     case 'tape':
       // F301: tape <part words...> <cm> [left|right]
       final w = [for (var i = 1; i < 12; i++) a(i)].where((x) => x.isNotEmpty).toList();

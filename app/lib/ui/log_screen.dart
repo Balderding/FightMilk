@@ -10,6 +10,7 @@ import '../domain/exercise.dart';
 import '../domain/plates.dart';
 import '../domain/warmup_text.dart';
 import '../domain/plan.dart';
+import '../domain/methods.dart' show methodFor;
 import '../domain/program.dart';
 import '../domain/superset.dart';
 import '../domain/units.dart';
@@ -83,13 +84,22 @@ class _LogScreenState extends State<LogScreen> {
   }
 
   Future<void> _logWarmup(double wkg, int wreps) async {
-    HapticFeedback.selectionClick();
-    final l = await s.repo.logSet(s.session!.id, item.exerciseId, wkg, wreps, type: SetType.warmup, slot: liftKey(item));
-    _lastSetId = l.id;
-    _undoEx = ex;
-    await _load();
-    _beeped = false;
-    s.startRest(const Duration(seconds: 60));
+    if (_saving) return; // a quick double tap logs one warm-up, not two (0.9.9 bug 6)
+    _saving = true;
+    try {
+      HapticFeedback.selectionClick();
+      final l = await s.repo.logSet(s.session!.id, item.exerciseId, wkg, wreps, type: SetType.warmup, slot: liftKey(item));
+      _lastSetId = l.id;
+      _undoEx = ex;
+      await _load();
+      _beeped = false;
+      _setAt = DateTime.now(); // a rest picked now counts from this set
+      _lastWasWarmup = true; // no "How was that set?" for a warm-up
+      s.startRest(const Duration(seconds: 60));
+    } finally {
+      _saving = false;
+      if (mounted) setState(() {});
+    }
   }
 
   /// Plates per side for the weight on screen (null = not a plate-loaded lift).
@@ -130,6 +140,7 @@ class _LogScreenState extends State<LogScreen> {
   @override
   void initState() {
     super.initState();
+    s.restScreens++; // this screen beeps for the rest itself
     if (s.settings.keepAwake) WakelockPlus.enable().ignore();
     _timer = Timer.periodic(const Duration(milliseconds: 500), (_) => _tick());
     _beeped = s.restLeft == Duration.zero;
@@ -139,7 +150,11 @@ class _LogScreenState extends State<LogScreen> {
   void _tick() {
     if (!mounted) return;
     final left = s.restLeft;
-    if (left != null && left.inMilliseconds > 9500 && left.inMilliseconds <= 10000) s.buzz(25); // 10 s to go
+    // 10 s to go: once per rest (a 500 ms tick could land twice in a fixed window, or miss it; 0.9.9 bug 8)
+    if (left != null && left > Duration.zero && left.inMilliseconds <= 10000 && s.restTotal.inSeconds > 10 && _tenFor != s.restEnd) {
+      _tenFor = s.restEnd;
+      s.buzz(25);
+    }
     if (left != null && sayThirtyNow(left, s.restTotal)) s.cue(thirtyLeftCue);
     if (left != null && left == Duration.zero && !_beeped) {
       _beeped = true;
@@ -154,6 +169,7 @@ class _LogScreenState extends State<LogScreen> {
 
   @override
   void dispose() {
+    s.restScreens--;
     _timer?.cancel();
     WakelockPlus.disable().ignore();
     super.dispose();
@@ -296,6 +312,7 @@ class _LogScreenState extends State<LogScreen> {
 
   void _go(int i) {
     if (i < 0 || i >= day.items.length) return;
+    if (i != ex) _dropOffered = false; // an offered drop set belongs to the lift left behind (0.9.9 bug 1)
     ex = i;
     _load().then((_) {
       final left = s.restLeft;
@@ -304,6 +321,10 @@ class _LogScreenState extends State<LogScreen> {
   }
 
   double get _step => stepKg(e.step, s.unit);
+
+  /// This lift goes up "By feel": it needs the effort taps, whatever the chips switch says
+  /// (without them it quietly ran the Steady way, 0.9.9 bug 13).
+  bool get _byFeel => !e.bodyweight && methodFor(e.id) == 'by_feel' && ruleFor(s.plan?.program, item) == null;
 
   /// The weight shown on a set row not done yet (programs: that set's own weight).
   String _plannedKg(int i) {
@@ -324,6 +345,8 @@ class _LogScreenState extends State<LogScreen> {
   }
 
   bool _saving = false;
+  bool _lastWasWarmup = false;
+  DateTime? _tenFor; // the rest whose 10-second buzz has gone
   bool _dropOffered = false;
 
   /// A weighted lift with no weight yet (first time, no history): Done asks for one first (P1-8).
@@ -364,6 +387,7 @@ class _LogScreenState extends State<LogScreen> {
       if (allDone) s.cue(workoutDoneCue);
       _beeped = false;
       _setAt = DateTime.now();
+      _lastWasWarmup = type == SetType.warmup;
       _lastReps = reps;
       _lastWasFinal = exerciseDone;
       _effort = null;
@@ -433,6 +457,13 @@ class _LogScreenState extends State<LogScreen> {
   }
 
   /// Undo the last logged set (the button in the bottom bar).
+  /// A set deleted some other way is no longer the one Undo takes back (0.9.9 bug 5).
+  void _forget(String id) {
+    if (_lastSetId != id) return;
+    _lastSetId = null;
+    _undoEx = null;
+  }
+
   Future<void> _undo() async {
     final id = _lastSetId;
     if (id == null) return;
@@ -611,6 +642,7 @@ class _LogScreenState extends State<LogScreen> {
       background: Container(alignment: Alignment.centerRight, padding: const EdgeInsets.only(right: 16), color: C.card2, child: const Icon(Icons.delete_outline, color: C.gold)),
       onDismissed: (_) async {
         await s.repo.deleteSet(x.id);
+        _forget(x.id);
         await _load();
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -656,6 +688,7 @@ class _LogScreenState extends State<LogScreen> {
   }
 
   int _restFor(Exercise ex, PlanItem it, int done, bool last, Effort? ef) {
+    if (it.ownRest) return it.restSec; // set on the exercise: it wins (0.9.9 bug 11)
     if (s.settings.rest != null) return s.settings.rest!;
     if (!s.settings.smartRest) return it.restSec;
     return smartRest(ex, it, done, lastSet: last, effort: ef);
@@ -663,7 +696,7 @@ class _LogScreenState extends State<LogScreen> {
 
   /// "How was that set?" adjusts the rest that is already running.
   void _setEffort(Effort ef) {
-    if (_setAt == null || _lastReps == null) return;
+    if (_setAt == null || _lastReps == null || _lastWasWarmup) return;
     final total = Duration(seconds: _restFor(e, item, _lastReps!, _lastWasFinal, ef));
     final left = total - DateTime.now().difference(_setAt!);
     setState(() => _effort = ef);
@@ -777,7 +810,10 @@ class _LogScreenState extends State<LogScreen> {
       await s.repo.updateSet(x.id, k, r);
       await s.repo.updateSetInfo(x.id, type: type, rpe: rpe, clearRpe: rpe == null, side: side, note: note.text.trim());
     }
-    if (res == 'delete') await s.repo.deleteSet(x.id);
+    if (res == 'delete') {
+      await s.repo.deleteSet(x.id);
+      _forget(x.id);
+    }
     if (res == 'hurt') return _hurt(x);
     if (res != null) await _load();
   }
@@ -1217,8 +1253,12 @@ class _LogScreenState extends State<LogScreen> {
                       : FilledButton(onPressed: _saving ? null : _done, child: Text(_needsWeight ? 'Pick weight' : (_type == SetType.work ? 'Done set' : 'Done: ${setTypeLabel[_type]!.toLowerCase()}'), style: const TextStyle(fontSize: 18))),
                 ),
               ),
-              const SizedBox(width: 8),
-              SizedBox(height: 56, child: allDone ? OutlinedButton(onPressed: _saving ? null : _done, child: const Text('+ Set')) : OutlinedButton(onPressed: _finish, child: const Text('Finish'))),
+              // all done: "Finish workout" fills the bar, so a tap where "Finish" was still finishes
+              // (it used to become "+ Set" there and log a phantom set, 0.9.9 bug 3); "Add a set" adds one
+              if (!allDone) ...[
+                const SizedBox(width: 8),
+                SizedBox(height: 56, child: OutlinedButton(onPressed: _finish, child: const Text('Finish'))),
+              ],
             ]),
           ]),
         ),
@@ -1612,7 +1652,7 @@ class _LogScreenState extends State<LogScreen> {
                 ]),
               ),
             ),
-            if (!simple && s.settings.effortChips && left != null && left > Duration.zero && _setAt != null && !_lastWasFinal && s.settings.rest == null && s.settings.smartRest)
+            if (left != null && left > Duration.zero && _setAt != null && !_lastWasFinal && !_lastWasWarmup && (_byFeel || (!simple && s.settings.effortChips && s.settings.rest == null && s.settings.smartRest)))
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -1710,7 +1750,7 @@ Future<void> plateSheet(BuildContext context, AppState s, double kg, Exercise e)
           Text(plates.isEmpty ? 'Just the bar.' : 'Per side: ${platesText(plates)}'),
           if ((made - kg).abs() > 0.05) Dim('${fmtWeight(kg, s.unit)} cannot be made with these plates; this is the closest below.', size: 12),
           const SizedBox(height: 6),
-          const Dim('Bar and plates come from your gym (Settings → Your gyms).', size: 12),
+          const Dim('Bar and plates come from your gym (Settings → Gyms & equipment → Your gyms).', size: 12),
         ]),
       ),
     ),

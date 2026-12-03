@@ -101,8 +101,8 @@ LiftState nextLift(LiftState s, Exercise e, List<SetLog> sets, Unit u, {int? rep
   if (e.bodyweight) {
     final target = s.workReps ?? lo;
     if (minReps < lo) {
-      final back = s.misses + 1 >= 2;
-      return s.copyWith(misses: back ? 0 : s.misses + 1, workReps: back ? lo : target, why: back ? 'Back to $lo reps: two workouts in a row short of $lo' : 'Same reps: a set was short of $lo');
+      final back = s.misses + 1 >= drop; // "Drop the weight after" counts here too (default 2; 0.9.9 bug 18)
+      return s.copyWith(misses: back ? 0 : s.misses + 1, workReps: back ? lo : target, why: back ? 'Back to $lo reps: $drop workout${drop == 1 ? '' : 's'} in a row short of $lo' : 'Same reps: a set was short of $lo');
     }
     if (minReps >= hi) {
       final w = roundToStep(worked + stepKg(e.step, u), e.step, u);

@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+
+import '../domain/cues.dart' show restOverCue;
 import 'dart:io' show Directory, File;
 
 import 'package:flutter/foundation.dart';
@@ -404,10 +406,38 @@ class AppState extends ChangeNotifier {
   /// How long the running rest was when it started (the "30 seconds left" cue needs it).
   Duration restTotal = Duration.zero;
 
+  /// Workout screens open now: they beep for the rest themselves (0.9.9 bug 2).
+  int restScreens = 0;
+  bool _restAlerted = false;
+
+  /// Rest ends announced outside the workout screen (tests read it).
+  int restAlertsElsewhere = 0;
+
+  /// Called twice a second by the app's home (main.dart): with no workout screen open and the app
+  /// in front, the end of a rest buzzes, sounds and speaks here, once. In the background the
+  /// scheduled notification does it; on the workout screen its own ticker does.
+  void restAlertTick() {
+    final left = restLeft;
+    if (left == null || left > Duration.zero) return;
+    if (restScreens > 0 || _background) {
+      _restAlerted = true; // already told there (or by the notification)
+    } else if (!_restAlerted) {
+      _restAlerted = true;
+      restAlertsElsewhere++;
+      buzz(250);
+      sounds.play(Reward.restOver).ignore();
+      cue(restOverCue(restNext));
+      notifyListeners();
+    }
+    if ((restOver?.inMinutes ?? 0) >= 3 && restScreens == 0) stopRest(); // as the workout screen does
+  }
+
   void startRest(Duration d) {
     if (settings.restOff) return;
     restEnd = DateTime.now().add(d);
     restTotal = d;
+    _restAlerted = false;
+    _saveRest();
     if (_background) {
       notifier.restDone(d);
       notifier.restOngoing(restEnd!, restNext);
@@ -417,8 +447,11 @@ class AppState extends ChangeNotifier {
 
   /// A short buzz (a set saved: 40 ms; a rest over: longer), only with its switch on. The phone's own
   /// vibrator, so it works even with Android's touch vibration turned off.
+  final List<int> buzzLog = []; // tests: the buzzes asked for, by length
+
   void buzz([int ms = 40]) {
     if (!settings.buzz) return;
+    if (buzzLog.length < 200) buzzLog.add(ms);
     _sys.invokeMethod('buzz', {'ms': ms}).catchError((_) => null);
   }
 
@@ -442,10 +475,54 @@ class AppState extends ChangeNotifier {
       _fillSession = session!.id;
     }
     _fills[slot] = m;
+    repo.kvSet('fills', jsonEncode({
+      'session': session!.id,
+      'slots': {for (final e in _fills.entries) e.key: {for (final f in e.value.entries) '${f.key}': [f.value.$1, f.value.$2]}},
+    })).ignore();
+  }
+
+  /// The running rest, kept so a workout survives Android closing the app (0.9.9 bug 7).
+  Future<void>? restSaving; // tests wait on it
+  void _saveRest() {
+    final id = session?.id;
+    final end = restEnd;
+    restSaving = repo.kvSet('rest', id == null || end == null ? '{}' : jsonEncode({'session': id, 'end': end.millisecondsSinceEpoch, 'total': restTotal.inSeconds, 'next': restNext}));
+  }
+
+  /// The rest and the "Same as last time" fills of the workout still going, after a restart.
+  Future<void> _restoreWorkoutState() async {
+    final id = session?.id;
+    if (id == null) return;
+    try {
+      final r = jsonDecode(await repo.kvGet('rest') ?? '{}') as Map<String, dynamic>;
+      if (r['session'] == id && r['end'] is int) {
+        final end = DateTime.fromMillisecondsSinceEpoch(r['end'] as int);
+        if (DateTime.now().difference(end) < const Duration(minutes: 3)) { // "Rest over" lasts 3 min
+          restEnd = end;
+          restTotal = Duration(seconds: (r['total'] as int?) ?? 0);
+          restNext = (r['next'] as String?) ?? '';
+          _restAlerted = !end.isAfter(DateTime.now()); // ran out while closed: not announced again
+        }
+      }
+    } catch (_) {} // an unreadable note: no rest, as before
+    try {
+      final f = jsonDecode(await repo.kvGet('fills') ?? '{}') as Map<String, dynamic>;
+      if (f['session'] == id && f['slots'] is Map) {
+        _fills.clear();
+        _fillSession = id;
+        (f['slots'] as Map).forEach((slot, m) {
+          _fills[slot as String] = {
+            for (final e in (m as Map).entries) int.parse(e.key as String): (((e.value as List)[0] as num).toDouble(), ((e.value as List)[1] as num).toInt()),
+          };
+        });
+      }
+    } catch (_) {}
   }
 
   void stopRest() {
+    final had = restEnd != null;
     restEnd = null;
+    if (had) _saveRest();
     notifier.cancel();
     notifier.cancelOngoing();
     notifyListeners();
@@ -668,6 +745,7 @@ class AppState extends ChangeNotifier {
     plan = await repo.activePlan();
     await _endBlockSwaps(); // a swap for a block ends on its own plan, by date (P1-3)
     session = await repo.openSession();
+    await _restoreWorkoutState();
     if (session != null && session!.day.items.any((it) => lib.byId(it.exerciseId) == null)) {
       await repo.updateSessionDay(session!.id, session!.day.copyWith(items: [for (final it in session!.day.items) if (lib.byId(it.exerciseId) != null) it]));
       session = await repo.session(session!.id);
@@ -952,7 +1030,9 @@ class AppState extends ChangeNotifier {
     if (session != null) return sessionDeload;
     if (deloadUntil != null && DateTime.now().isBefore(deloadUntil!)) return true;
     final n = settings.deloadEvery;
-    return n > 0 && plan != null && week % n == 0;
+    // a program with its own weeks (5/3/1, nSuns…) has its own deload week: the every-N one would
+    // stack on it or drift against it (0.9.9 bug 17); asking for one still works
+    return n > 0 && plan != null && plan!.weeksPerCycle <= 1 && week % n == 0;
   }
 
   bool sessionDeload = false; // the workout going was started in a deload week

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show LicenseEntryWithLineBreaks, LicenseRegistry, kDebugMode;
@@ -110,9 +111,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   static const _incoming = MethodChannel('workout/incoming');
   bool _reading = false;
 
+  // the end of a rest is announced on every tab, not only on the workout screen (0.9.9 bug 2)
+  late final Timer _restTick = Timer.periodic(const Duration(milliseconds: 500), (_) => widget.s.restAlertTick());
+
   @override
   void initState() {
     super.initState();
+    _restTick; // start it
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkIncoming();
@@ -170,6 +175,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _restTick.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

@@ -26,7 +26,7 @@ class RulesScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('How the weights move')),
         body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
-          const Dim('These follow your settings (Settings → Progression), so they change when you change them.', size: 12.5),
+          const Dim('These follow your settings (Settings → Progress), so they change when you change them.', size: 12.5),
           const SizedBox(height: 8),
           for (final (h, b) in rulesText(progressRules, deloadEvery: s.settings.deloadEvery, climb: s.settings.climb, u: s.unit))
             Padding(
@@ -113,7 +113,7 @@ Future<void> whySheet(BuildContext context, AppState s, Exercise e, PlanItem it,
             Dim(exerciseWhy(e, index, s.profile, sore: s.soreToday), size: 13.5),
             const SizedBox(height: 10),
             const Text('This rest', style: TextStyle(fontWeight: FontWeight.w600)),
-            Dim(restWhy(e, it, smart: s.settings.smartRest, planRest: s.settings.rest ?? it.restSec, setReps: setReps), size: 13.5),
+            Dim(restWhy(e, it, smart: s.settings.smartRest && s.settings.rest == null && !it.ownRest, planRest: it.ownRest ? it.restSec : (s.settings.rest ?? it.restSec), own: it.ownRest, fixed: s.settings.rest != null, setReps: setReps), size: 13.5),
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerLeft,

@@ -38,9 +38,12 @@ String exerciseWhy(Exercise e, int index, Profile? p, {Set<Joint> sore = const {
 // ---------- why this rest (F240) ----------
 
 /// [setReps]: the reps of the set coming up (a program's own), when known.
-String restWhy(Exercise e, PlanItem it, {required bool smart, required int planRest, int? setReps}) {
+/// [own]: the rest set on this exercise (it wins); [fixed]: one rest for every set (Settings → Workout).
+String restWhy(Exercise e, PlanItem it, {required bool smart, required int planRest, bool own = false, bool fixed = false, int? setReps}) {
   String t(int s) => '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
-  if (!smart) return 'Rest ${t(planRest)}: the time set in your plan (Settings → Rest).';
+  if (own) return 'Rest ${t(planRest)}: the rest you set for this exercise (Plan → tap the exercise).';
+  if (fixed) return 'Rest ${t(planRest)}: your rest for every set (Settings → Workout → Rest between sets).';
+  if (!smart) return 'Rest ${t(planRest)}: the time set in your plan (Plan → tap the exercise).';
   if (e.timed) return 'Rest ${t(60)}: holds and carries rest a minute.';
   final base = smartRest(e, it, it.repLow, lastSet: false);
   final r = setReps ?? it.repLow;
@@ -74,7 +77,7 @@ List<(String, String)> rulesText(ProgressRules r, {required int deloadEvery, req
       if (climb) ('Volume climb', 'The extra exercises start each block one set lighter and gain a set a week until the deload.'),
       ('Programs', 'Programs from the library follow their own rules: % of a training max, stages when a lift stalls, ladders to harder exercises. Plan → Lift rules shows each one.'),
       ('Lighter on purpose', 'After "That hurt" a lift starts 20% and then 10% lighter. A rough-day check-in takes a bit off, and a sport day takes a leg set off.'),
-      ('Weight steps', 'One step is ${fmtWeight(stepKg(StepKind.barbell, u), u)} ${unitLabel(u)} on a barbell and the smallest change the equipment allows elsewhere; set your own under Settings → Weight steps.'),
+      ('Weight steps', 'One step is ${fmtWeight(stepKg(StepKind.barbell, u), u)} ${unitLabel(u)} on a barbell and the smallest change the equipment allows elsewhere; set your own under Settings → Workout → Smallest weight steps.'),
     ];
 
 // ---------- tips (F246) ----------

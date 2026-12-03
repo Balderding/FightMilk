@@ -146,7 +146,7 @@ class _ExportScreenState extends State<ExportScreen> {
         ExportKind.text => const Dim('For a notes app or your own AI.', size: 12),
         ExportKind.tcx => const Dim('Upload it yourself on Garmin Connect or Strava.', size: 12),
         ExportKind.sqlite => const Dim('The app\'s database as it is (no photos).', size: 12),
-        ExportKind.backup => const Dim('Import it again in Settings → Your data.', size: 12),
+        ExportKind.backup => const Dim('Restore it in Settings → Backup.', size: 12),
         _ => null,
       };
 }

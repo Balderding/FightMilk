@@ -64,7 +64,7 @@ ToolReply? quickCommand(String text, AppState s) {
       final tp = gymTemplates.where((x) => x.label.toLowerCase() == want || (x.id == 'planet_fitness' && RegExp(r'planet|\bpf\b').hasMatch(want)) || (x.id == 'hotel' && want.contains('hotel')) || (x.id == 'home_garage' && RegExp(r'home|garage').hasMatch(want))).firstOrNull;
       if (tp != null) {
         acts.add(AppAction('New gym: ${tp.label}, now the one you are at', (s) => s.saveGym(Gym.create(tp.label, {...tp.items}, maxDumbbellKg: tp.maxDumbbellKg), use: true)));
-        say.add('Made a ${tp.label} gym with the usual equipment. Check it once in Settings → Your gyms and tick anything extra your club has.');
+        say.add('Made a ${tp.label} gym with the usual equipment. Check it once in Settings → Gyms & equipment → Your gyms and tick anything extra your club has.');
       }
     }
   }

@@ -598,7 +598,7 @@ class _DayEditorState extends State<DayEditor> {
           final n = PlanItem.of(it.exerciseId, parseSets(written), rest: rest, tier: it.tier, tmOf: it.tmOf, bump: it.bump, group: it.group);
           await _save(plan.updateItem(di, i, n));
         } else {
-          await _save(plan.updateItem(di, i, it.copyWith(sets: sets, repLow: lo, repHigh: hi, restSec: rest, style: style)));
+          await _save(plan.updateItem(di, i, it.copyWith(sets: sets, repLow: lo, repHigh: hi, restSec: rest, style: style, ownRest: it.ownRest || rest != it.restSec)));
         }
         if (scheme != (s.exScheme[it.exerciseId] ?? 'default')) await s.setScheme(it.exerciseId, scheme);
         if (step != s.exStep[it.exerciseId]) await s.setExStep(it.exerciseId, step);
@@ -613,7 +613,7 @@ class _DayEditorState extends State<DayEditor> {
         if (e != null) await exerciseInfo(context, s, e);
       case 'swap':
         if (e == null) return;
-        final r = await swapSheet(context, s, e, exclude: {for (final x in items) x.exerciseId});
+        final r = await swapSheet(context, s, e, exclude: {for (final x in items) x.exerciseId}, askWhen: false);
         if (r != null) await _save(plan.updateItem(di, i, it.copyWith(exerciseId: r.$1.id)));
     }
   }

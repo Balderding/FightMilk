@@ -467,7 +467,7 @@ Future<void> quickWorkout(BuildContext context, AppState s) async {
   final title = order.length == 1 ? names[order.first]! : '${order.sublist(0, order.length - 1).map((k) => names[k]).join(', ')} & ${names[order.last]}';
   final d = makeDayFor(order, s.profile!, s.lib, minutes: mins, name: title);
   if (d.items.isEmpty) {
-    if (context.mounted) toast(context, 'Your gym has nothing for that. Check Settings → Your gyms.');
+    if (context.mounted) toast(context, 'Your gym has nothing for that. Check Settings → Gyms & equipment → Your gyms.');
     return;
   }
   await s.setToday(d);

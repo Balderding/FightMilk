@@ -185,9 +185,12 @@ class PlanItem {
   final String tier; // programs: a second slot of the same lift ("T2") keeps its own weights
   final String tmOf; // programs: the % sets use this lift's training max ('' = its own)
   final String bump; // programs: what this workout does to the training max (see bumpKinds)
+  /// The person set this exercise's rest themselves (Plan sheet or Ask AI): it wins over Smart
+  /// rest and a fixed rest. The plan maker's rest is only a default (0.9.9 bug 11).
+  final bool ownRest;
 
   const PlanItem(
-      {required this.exerciseId, required this.sets, required this.repLow, required this.repHigh, required this.restSec, this.style = '', this.group, this.perSet, this.tier = '', this.tmOf = '', this.bump = ''});
+      {required this.exerciseId, required this.sets, required this.repLow, required this.repHigh, required this.restSec, this.style = '', this.group, this.perSet, this.tier = '', this.tmOf = '', this.bump = '', this.ownRest = false});
 
   /// A plan item from per-set targets: sets, the rep range and the last-set style follow them.
   factory PlanItem.of(String exerciseId, List<SetSpec> sets, {int rest = 120, String tier = '', String tmOf = '', String bump = '', int? group}) {
@@ -225,7 +228,8 @@ class PlanItem {
           bool clearPerSet = false,
           String? tier,
           String? tmOf,
-          String? bump}) =>
+          String? bump,
+          bool? ownRest}) =>
       PlanItem(
         exerciseId: exerciseId ?? this.exerciseId,
         sets: sets ?? this.sets,
@@ -238,6 +242,7 @@ class PlanItem {
         tier: tier ?? this.tier,
         tmOf: tmOf ?? this.tmOf,
         bump: bump ?? this.bump,
+        ownRest: ownRest ?? this.ownRest,
       );
 
   Map<String, dynamic> toJson() => {
@@ -252,10 +257,12 @@ class PlanItem {
         if (tier.isNotEmpty) 'tier': tier,
         if (tmOf.isNotEmpty) 'tmOf': tmOf,
         if (bump.isNotEmpty) 'bump': bump,
+        if (ownRest) 'ownRest': true,
       };
 
   factory PlanItem.fromJson(Map<String, dynamic> j) => PlanItem(
         exerciseId: j['exercise'] as String,
+        ownRest: j['ownRest'] == true,
         style: (j['style'] ?? '') as String,
         group: j['group'] as int?,
         perSet: j['perSet'] == null ? null : [for (final x in j['perSet'] as List) SetSpec.fromJson(x as Map<String, dynamic>)],

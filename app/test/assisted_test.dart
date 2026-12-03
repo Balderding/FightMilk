@@ -123,4 +123,16 @@ void main() {
     expect(anyRecord({ap.id: hist}, lib), isTrue);
     expect(anyRecord({ap.id: [hist.first]}, lib), isFalse);
   });
+
+  test('0.9.9 bug 18: bodyweight lifts follow "Drop the weight after" (default 2 unchanged)', () {
+    final pull = lib.byId('pull_up')!;
+    final short = [for (final r in [4, 4, 3]) SetLog(exerciseId: pull.id, kg: 0, reps: r)];
+    const st0 = LiftState(exerciseId: 'pull_up', workKg: 0, workReps: 8);
+    progressRules = const ProgressRules();
+    expect(nextLift(st0, pull, short, Unit.kg, repLow: 6, repHigh: 10).workReps, 8, reason: 'default: one miss holds');
+    progressRules = const ProgressRules(missesToDrop: 1);
+    expect(nextLift(st0, pull, short, Unit.kg, repLow: 6, repHigh: 10).workReps, 6, reason: 'after 1 miss: back to the bottom');
+    progressRules = const ProgressRules(missesToDrop: 3);
+    expect(nextLift(st0.copyWith(misses: 1), pull, short, Unit.kg, repLow: 6, repHigh: 10).workReps, 8, reason: '2 of 3: still holds');
+  });
 }
