@@ -200,7 +200,7 @@ class _ImportScreenState extends State<ImportScreen> {
         if (r.body.isNotEmpty) '${r.body.length} weigh-ins',
         if (dates != null) '${fmtDate(dates.$1)} to ${fmtDate(dates.$2)}',
       ].join(' · ')),
-      if (r.capped) const Text('The file has more than 200 000 rows; only the first ones were read.', style: TextStyle(color: C.gold, fontSize: 13)),
+      if (r.capped) Text('The file has more than 200 000 rows; only the first ones were read.', style: TextStyle(color: C.gold, fontSize: 13)),
       // the unit: said where it came from; gold when it is only a guess
       const Q('Weights in the file'),
       Text(r.unitWhy, key: const Key('unitWhy'), style: TextStyle(fontSize: 13, color: r.unitGuessed ? C.gold : C.text)),
@@ -216,7 +216,7 @@ class _ImportScreenState extends State<ImportScreen> {
       ),
       if (r.dateAmbiguous) ...[
         const Q('Dates like 05/06'),
-        const Text('These dates read both ways. Which comes first?', style: TextStyle(fontSize: 13, color: C.gold)),
+        Text('These dates read both ways. Which comes first?', style: TextStyle(fontSize: 13, color: C.gold)),
         Pills<bool>(
           values: const [true, false],
           label: (v) => v ? 'Day first (5 June)' : 'Month first (May 6)',
@@ -236,11 +236,11 @@ class _ImportScreenState extends State<ImportScreen> {
             contentPadding: EdgeInsets.zero,
             title: Text(e.key),
             subtitle: e.value == null
-                ? const Text('Not found: pick one, or it is left out', style: TextStyle(color: C.gold, fontSize: 12))
+                ? Text('Not found: pick one, or it is left out', style: TextStyle(color: C.gold, fontSize: 12))
                 : guessed.contains(e.key)
-                    ? Text('Guessed: ${s.lib.byId(e.value!)?.name ?? e.value}. Check it', key: const Key('guessed'), style: const TextStyle(color: C.gold, fontSize: 12))
+                    ? Text('Guessed: ${s.lib.byId(e.value!)?.name ?? e.value}. Check it', key: const Key('guessed'), style: TextStyle(color: C.gold, fontSize: 12))
                     : Dim('→ ${s.lib.byId(e.value!)?.name ?? e.value}', size: 12),
-            trailing: e.value == null ? const Icon(Icons.search, color: C.gold) : const Icon(Icons.edit_outlined, size: 18, color: C.dim),
+            trailing: e.value == null ? Icon(Icons.search, color: C.gold) : Icon(Icons.edit_outlined, size: 18, color: C.dim),
             onTap: () async {
               final ex = await Navigator.push<Exercise>(context, MaterialPageRoute(builder: (_) => ExercisePicker(s: s, title: 'Which is "${e.key}"?')));
               if (ex != null) {

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../data/repo.dart';
+import '../domain/cardio.dart' show cardioSetText;
 import '../domain/exercise.dart';
 import '../domain/units.dart';
 import 'app_state.dart';
+import 'cardio_ui.dart';
 import 'log_screen.dart';
 import 'reports_screen.dart';
 import 'theme.dart';
@@ -11,6 +13,8 @@ import 'widgets.dart';
 import '../data/export.dart' show workoutText;
 import '../services/handoff.dart';
 import 'share_card.dart';
+import '../data/past_workouts.dart';
+import 'past_workout_ui.dart';
 
 String fmtDate(DateTime d) {
   const m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -30,6 +34,15 @@ class HistoryScreen extends StatefulWidget {
 
 class _HistoryScreenState extends State<HistoryScreen> {
   String q = '';
+  Map<String, int> _paused = const {}; // paused time per workout (A3), left out of its length
+
+  /// A3: a workout done without the phone, then its sets on its own page.
+  Future<void> _addPast() async {
+    final ses = await logPastWorkout(context, widget.s);
+    if (ses == null || !mounted) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => SessionDetail(s: widget.s, session: ses)));
+    if (mounted) setState(() {});
+  }
 
   bool _match((Session, List<SetLog>) x) {
     if (q.trim().isEmpty) return true;
@@ -50,12 +63,20 @@ class _HistoryScreenState extends State<HistoryScreen> {
       child: FutureBuilder<List<(Session, List<SetLog>)>>(
         future: () async {
           final h = await s.repo.history(limit: 100000);
+          _paused = await s.repo.pausedMsAll();
           return [for (final x in h) (x, await s.repo.setsFor(x.id))];
         }(),
         builder: (c, snap) {
           final all = snap.data;
           if (all == null) return const Center(child: CircularProgressIndicator());
-          if (all.isEmpty) return const Center(child: Dim('No workouts yet. Finished workouts show up here.', size: 15));
+          if (all.isEmpty) {
+            return Center(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Dim('No workouts yet. Finished workouts show up here.', size: 15),
+              const SizedBox(height: 8),
+              TextButton.icon(key: const Key('addPastWorkout'), onPressed: _addPast, icon: const Icon(Icons.history), label: const Text('Add a past workout')),
+            ]));
+          }
           final l = all.where(_match).toList();
           final rows = <Widget>[];
           String? month;
@@ -64,7 +85,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
             if (m != month) {
               month = m;
               final n = l.where((x) => x.$1.started.year == ses.started.year && x.$1.started.month == ses.started.month).length;
-              rows.add(Padding(padding: const EdgeInsets.fromLTRB(4, 12, 4, 4), child: Text('$m · $n workout${n == 1 ? '' : 's'}', style: const TextStyle(color: C.teal, fontWeight: FontWeight.w600))));
+              rows.add(Padding(padding: const EdgeInsets.fromLTRB(4, 12, 4, 4), child: Text('$m · $n workout${n == 1 ? '' : 's'}', style: TextStyle(color: C.teal, fontWeight: FontWeight.w600))));
             }
             rows.add(_card(ses, sets));
           }
@@ -82,6 +103,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
             ),
             if (l.isEmpty) const Padding(padding: EdgeInsets.all(20), child: Center(child: Dim('Nothing matches.'))),
             ...rows,
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: TextButton.icon(key: const Key('addPastWorkout'), onPressed: _addPast, icon: const Icon(Icons.history), label: const Text('Add a past workout')),
+            ),
           ]);
         },
       ),
@@ -94,7 +119,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 child: ListTile(
                   title: Text('${fmtDate(ses.started)} · ${ses.day.name}', style: const TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Dim('${sets.length} sets · ${fmtNum(toUnit(sets.fold<double>(0, (a, x) => a + volumeOf(x, s.lib.byId(x.exerciseId))), s.unit))} ${unitLabel(s.unit)} lifted'
-                      '${ses.finished != null ? ' · ${ses.finished!.difference(ses.started).inMinutes} min' : ''}'),
+                      '${ses.finished != null ? ' · ${lengthText(ses.started, ses.finished, _paused[ses.id] ?? 0)}' : ''}'),
                   onTap: () async {
                     await Navigator.push(context, MaterialPageRoute(builder: (_) => SessionDetail(s: s, session: ses)));
                     setState(() {});
@@ -115,10 +140,36 @@ class SessionDetail extends StatefulWidget {
 class _SessionDetailState extends State<SessionDetail> {
   AppState get s => widget.s;
   Future<Set<String>>? _medals;
+  late Session _ses = widget.session; // the date and times can change here (A3)
+
+  /// A3: a new date, start and end; the lifts are worked out again in the new order.
+  Future<void> _times() async {
+    final ses = _ses;
+    final t = await pickWorkoutTimes(context, title: 'Date and time', start: ses.started, end: ses.finished ?? ses.started);
+    if (t == null) return;
+    final n = await s.repo.setSessionTimes(ses.id, t.$1, t.$2);
+    await s.historyChanged({for (final x in await s.repo.setsFor(ses.id)) x.exerciseId});
+    if (mounted && n != null) setState(() => _ses = n);
+  }
+
+  Future<void> _addSet() async {
+    if (await addSetToPast(context, s, _ses) && mounted) setState(() => _medals = null);
+  }
 
   Future<void> _edit(SetLog x) async {
     final e = s.lib.byId(x.exerciseId);
-    final step = e == null ? 2.5 : stepKg(e.step, s.unit);
+    if (e != null && e.cardio) {
+      // C17: minutes, distance and level instead of weight and reps
+      final r = await editCardioSet(context, s, x, e, canDelete: true);
+      if (r == 'delete') {
+        await s.repo.deleteSet(x.id);
+        await s.historyChanged([x.exerciseId]);
+      }
+      if (mounted) setState(() => _medals = null);
+      return;
+    }
+    final step = e == null ? 2.5 : stepOfEx(e, s.unit); // A4: the lift's own step and unit
+    final u = e == null ? s.unit : s.unitFor(e.id);
     var k = x.kg, r = x.reps;
     final res = await showModalBottomSheet<String>(
       context: context,
@@ -130,7 +181,7 @@ class _SessionDetailState extends State<SessionDetail> {
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Text(e?.name ?? x.exerciseId, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
               const SizedBox(height: 12),
-              BigStepper(value: fmtWeight(k, s.unit), unit: unitLabel(s.unit), onMinus: () => set(() => k = (k - step).clamp(0, 2000)), onPlus: () => set(() => k += step)),
+              BigStepper(value: fmtWeight(k, u), unit: unitLabel(u), onMinus: () => set(() => k = (k - step).clamp(0, 2000)), onPlus: () => set(() => k += step)),
               const SizedBox(height: 8),
               BigStepper(value: '$r', unit: 'reps', onMinus: () => set(() => r = (r - 1).clamp(0, 500)), onPlus: () => set(() => r++)),
               const SizedBox(height: 12),
@@ -150,7 +201,8 @@ class _SessionDetailState extends State<SessionDetail> {
     if (mounted) setState(() => _medals = null); // an edit can make or break a record
   }
 
-  Future<String> _text(Session ses) async => workoutText(ses.day.name, ses.started, ses.finished, await s.repo.setsFor(ses.id), s.lib, s.unit, note: ses.note);
+  Future<String> _text(Session ses) async =>
+      workoutText(ses.day.name, ses.started, ses.finished, await s.repo.setsFor(ses.id), s.lib, s.unit, note: ses.note, pausedMs: (await s.repo.pauseOf(ses.id)).ms);
 
   Future<void> _again(Session ses) async {
     final why = await s.repeatSession(ses);
@@ -174,7 +226,8 @@ class _SessionDetailState extends State<SessionDetail> {
     if (how == 'image' && mounted) {
       final sets = await s.repo.setsFor(ses.id);
       final medals = await (_medals ?? Future.value(<String>{}));
-      if (mounted) await shareCardSheet(context, workoutCard(ses.day.name, ses.started, ses.finished, sets, s.lib, s.unit, records: sets.where((x) => medals.contains(x.id)).length));
+      if (mounted) await shareCardSheet(context, workoutCard(ses.day.name, ses.started, ses.finished, sets, s.lib, s.unit,
+          records: sets.where((x) => medals.contains(x.id)).length, pausedMs: (await s.repo.pauseOf(ses.id)).ms));
     }
   }
 
@@ -185,7 +238,7 @@ class _SessionDetailState extends State<SessionDetail> {
 
   @override
   Widget build(BuildContext context) {
-    final ses = widget.session;
+    final ses = _ses;
     return Scaffold(
       appBar: AppBar(
         title: Text('${fmtDate(ses.started)} · ${ses.day.name}'),
@@ -197,12 +250,15 @@ class _SessionDetailState extends State<SessionDetail> {
               if (v == 'copy') {
                 await copySensitive(await _text(ses));
                 if (context.mounted) toast(context, 'Copied as text.');
+              } else if (v == 'times') {
+                await _times();
               } else if (v == 'plan' && s.plan != null) {
                 await s.savePlanEdits(s.plan!.addDay(ses.day.name).let((pl) => pl.copyWith(days: [...pl.days]..[pl.days.length - 1] = ses.day, userEdited: true)));
                 if (context.mounted) toast(context, 'Added to your plan as a new day.');
               }
             },
             itemBuilder: (c) => const [
+              PopupMenuItem(value: 'times', child: Text('Change date and time')),
               PopupMenuItem(value: 'copy', child: Text('Copy as text')),
               PopupMenuItem(value: 'plan', child: Text('Add to my plan as a day')),
             ],
@@ -235,6 +291,19 @@ class _SessionDetailState extends State<SessionDetail> {
               padding: const EdgeInsets.only(bottom: 10),
               child: FilledButton.icon(key: const Key('doAgain'), onPressed: () => _again(ses), icon: const Icon(Icons.replay), label: const Text('Do this workout again')),
             ),
+            // A3: when it was, and how long without its paused time (tap to change)
+            FutureBuilder<PauseInfo>(
+              future: s.repo.pauseOf(ses.id),
+              builder: (c, p) => ListTile(
+                key: const Key('sesTimes'),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                leading: const Icon(Icons.schedule),
+                title: Text('${fmtDay(c, ses.started)}, ${fmtClock(c, ses.started)}${ses.finished == null ? '' : ' to ${fmtClock(c, ses.finished!)}'}'),
+                subtitle: Dim(lengthText(ses.started, ses.finished, (p.data ?? PauseInfo.none).upTo(ses.finished ?? DateTime.now()).inMilliseconds)),
+                trailing: const Icon(Icons.edit_outlined, size: 18),
+                onTap: _times,
+              ),
+            ),
             if (ses.note.isNotEmpty) Card(child: Padding(padding: const EdgeInsets.all(12), child: Text(ses.note))),
             for (final g in groups.entries)
               Card(
@@ -249,8 +318,10 @@ class _SessionDetailState extends State<SessionDetail> {
                         for (final x in g.value)
                           ActionChip(
                             // a medal on a set that broke a record when it was done (F269)
-                            avatar: (m.data ?? const {}).contains(x.id) ? const Icon(Icons.emoji_events, color: C.gold, size: 16) : null,
-                            label: Text('${setTypeLetter[x.type]!.isEmpty ? '' : '${setTypeLetter[x.type]} '}${fmtWeight(x.kg, s.unit)} × ${x.reps}${x.note.isEmpty ? '' : ' ✎'}'),
+                            avatar: (m.data ?? const {}).contains(x.id) ? Icon(Icons.emoji_events, color: C.gold, size: 16) : null,
+                            label: Text(s.lib.byId(x.exerciseId)?.cardio == true
+                                ? cardioSetText(x, s.lib.byId(x.exerciseId)!, s.unit) // C17
+                                : '${setTypeLetter[x.type]!.isEmpty ? '' : '${setTypeLetter[x.type]} '}${fmtWeight(x.kg, s.unit)} × ${x.reps}${x.note.isEmpty ? '' : ' ✎'}'),
                             onPressed: () => _edit(x),
                           ),
                       ]),
@@ -258,6 +329,10 @@ class _SessionDetailState extends State<SessionDetail> {
                   ]),
                 ),
               ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(key: const Key('addPastSet'), onPressed: _addSet, icon: const Icon(Icons.add), label: const Text('Add a set')),
+            ),
             const Dim('Tap a set to change or delete it.'),
             if (sets.any((x) => x.type != SetType.work)) const Dim(setTypeKey, size: 12),
           ]);

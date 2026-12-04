@@ -62,10 +62,11 @@ class Repo {
     final f = factory ?? databaseFactory;
     final db = await f.openDatabase(path,
         options: OpenDatabaseOptions(
-          version: 3,
+          version: 4,
           onUpgrade: (db, from, to) async {
             if (from < 2) await _v2(db);
             if (from < 3) await _v3(db);
+            if (from < 4) await _v4(db);
           },
           onCreate: (db, v) async {
             await db.execute('CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
@@ -79,6 +80,7 @@ class Repo {
             await db.execute('CREATE INDEX set_by_ex ON set_log(exercise_id)');
             await _v2(db);
             await _v3(db);
+            await _v4(db);
           },
         ));
     return Repo._(db);
@@ -106,6 +108,9 @@ class Repo {
   /// Version 3: the plan slot of each set (the same exercise twice in a day). Old rows keep null,
   /// which counts as the exercise itself, as before.
   static Future<void> _v3(Database db) => db.execute('ALTER TABLE set_log ADD COLUMN slot TEXT');
+
+  /// Version 4 (wave 2 C17): a cardio machine's level (or a treadmill's speed). Old rows keep null.
+  static Future<void> _v4(Database db) => db.execute('ALTER TABLE set_log ADD COLUMN level REAL');
 
   Future<void> close() => db.close();
 
@@ -221,7 +226,7 @@ class Repo {
         if (rule.kind == 'tm') {
           if (tk != key && item.bump.isEmpty) continue; // sets from another lift's max: nothing of its own moves
           final prev = await lift(tk) ?? LiftState(exerciseId: tk, workKg: top);
-          final st = programNext(prev, rule, e, entry.value, item.specs, unit, bump: item.bump, basis: program?.basis ?? 'tm90');
+          final st = programNext(prev, rule, e, entry.value, item.specs, unitOfEx(e, unit), bump: item.bump, basis: program?.basis ?? 'tm90');
           final nx = st.state.copyWith(exerciseId: tk, why: st.note ?? 'Program rule (${rule.kind}): training max kept');
           if (excuse && ((nx.tm ?? 0) < (prev.tm ?? 0) - 0.01 || nx.misses > prev.misses)) {
             updates.add(prev);
@@ -232,7 +237,7 @@ class Repo {
           continue;
         }
         final prev = await lift(key) ?? LiftState(exerciseId: key, workKg: top, workReps: e.bodyweight ? item.repLow : null);
-        final st = programNext(prev, rule, e, entry.value, item.specs, unit, bump: item.bump, basis: program?.basis ?? 'tm90');
+        final st = programNext(prev, rule, e, entry.value, item.specs, unitOfEx(e, unit), bump: item.bump, basis: program?.basis ?? 'tm90');
         final nx = st.state.copyWith(exerciseId: key, why: st.note ?? 'Program rule (${rule.kind}): same weight');
         final back = st.climbTo != null && rule.ladder.indexOf(st.climbTo!) < rule.ladder.indexOf(e.id);
         if (excuse && (nx.misses > prev.misses || nx.workKg < prev.workKg - 0.01 || nx.stage != prev.stage || back)) {
@@ -246,7 +251,7 @@ class Repo {
       }
       final prev = await lift(entry.key) ??
           LiftState(exerciseId: entry.key, workKg: entry.value.map((x) => x.kg).reduce((a, b) => a > b ? a : b), workReps: e.bodyweight ? (item?.repLow ?? e.repLow) : null);
-      final nx = nextLiftBy(prev, e, entry.value, unit, repLow: item?.repLow, repHigh: item?.repHigh, histBest: await bestMax(e.id));
+      final nx = nextLiftBy(prev, e, entry.value, unitOfEx(e, unit), repLow: item?.repLow, repHigh: item?.repHigh, histBest: await bestMax(e.id));
       if (deload) {
         // the deload week does not move the weights; a lift seen first in a deload starts at the real weight
         if (await lift(entry.key) == null && !e.bodyweight) updates.add(prev.copyWith(workKg: roundToStep(prev.workKg / 0.9, e.step, unit)));
@@ -294,13 +299,17 @@ class Repo {
 
   // ---- sets ----
   Future<SetLog> logSet(String sessionId, String exerciseId, double kg, int reps,
-      {SetType type = SetType.work, int? rest, String side = '', int? secs, double? meters, String note = '', String? slot}) async {
+      {SetType type = SetType.work, int? rest, String side = '', int? secs, double? meters, double? level, String note = '', String? slot}) async {
     final n = Sqflite.firstIntValue(await db.rawQuery('SELECT COALESCE(MAX(ord), -1) + 1 FROM set_log WHERE session_id = ?', [sessionId])) ?? 0;
     final s = SetLog(
-        id: _uuid.v4(), sessionId: sessionId, exerciseId: exerciseId, kg: kg, reps: reps, ord: n, at: DateTime.now(), type: type, rest: rest, side: side, secs: secs, meters: meters, note: note, slot: slot == exerciseId ? null : slot);
+        id: _uuid.v4(), sessionId: sessionId, exerciseId: exerciseId, kg: kg, reps: reps, ord: n, at: DateTime.now(), type: type, rest: rest, side: side, secs: secs, meters: meters, level: level, note: note, slot: slot == exerciseId ? null : slot);
     await db.insert('set_log', {...s.toJson(), 'at': s.at!.millisecondsSinceEpoch});
     return s;
   }
+
+  /// A cardio set's time, distance and level (C17); its reps stay the whole minutes.
+  Future<void> updateCardio(String id, int secs, double? meters, double? level) =>
+      db.update('set_log', {'secs': secs, 'reps': (secs / 60).round(), 'meters': meters, 'level': level}, where: 'id = ?', whereArgs: [id]);
 
   Future<void> updateSet(String id, double kg, int reps) => db.update('set_log', {'kg': kg, 'reps': reps}, where: 'id = ?', whereArgs: [id]);
 
@@ -456,14 +465,14 @@ class Repo {
           continue;
         }
         st ??= LiftState(exerciseId: id, workKg: top, workReps: e.bodyweight ? (item?.repLow ?? e.repLow) : null);
-        final nx = nextLiftBy(st, e, sets, unit, repLow: item?.repLow, repHigh: item?.repHigh, histBest: runBest);
+        final nx = nextLiftBy(st, e, sets, unitOfEx(e, unit), repLow: item?.repLow, repHigh: item?.repHigh, histBest: runBest);
         for (final x in sets) {
           if (x.reps > 0 && e1rm(x.kg, x.reps) > runBest) runBest = e1rm(x.kg, x.reps);
         }
         st = flags['excuse'] == true && (nx.misses > st.misses || nx.workKg < st.workKg - 0.01) ? st : nx;
       }
       // a program's max and stage are kept; the max methods (Russian 80%, waves, % of max) worked theirs out again
-      const own = {'russian80', 'waves', 'pct_max'};
+      const own = {'russian80', 'waves', 'pct_max', 'top_rpe'};
       if (st != null && old != null && (old.tm != null || old.stage != 0) && !own.contains(methodFor(id))) st = st.copyWith(tm: old.tm, stage: old.stage);
       if (st != null) await saveLift(st);
     }

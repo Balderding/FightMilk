@@ -45,7 +45,7 @@ const _optional = ['body', 'ex_note'];
 /// P1-3): without them a restore lost every goal and announced every badge again.
 bool _exportable(String k) =>
     !deviceOnlyKeys.contains(k) &&
-    (k == 'profile' || k == 'settings' || k == 'custom_ex' || k == 'ex_prefs' || k == 'gyms' || k == 'gym_active' || k.startsWith('last_day:') || k == 'aims' || k == 'badges_seen' || k == 'block_swaps' || k == 'ramp' || k == 'away_weeks' || k == 'tape' || k == 'imports' || k == 'imports_undone'); // progress photos stay on the phone, not in the file; the import list goes, so Undo works after a restore
+    (k == 'profile' || k == 'settings' || k == 'custom_ex' || k == 'ex_prefs' || k == 'gyms' || k == 'gym_active' || k.startsWith('last_day:') || k == 'aims' || k == 'badges_seen' || k == 'block_swaps' || k == 'ramp' || k == 'away_weeks' || k == 'tape' || k == 'imports' || k == 'imports_undone' || k == 'meet'); // progress photos stay on the phone, not in the file; the import list goes, so Undo works after a restore
 
 /// The settings rows that may leave the phone, by allow-list (review 5, P1-1): only the keys a
 /// backup carries, never undo logs or day state (ai_changes, auto_changes, pain, override ...),
@@ -61,7 +61,7 @@ List<Map<String, Object?>> exportKvRows(List<Map<String, Object?>> rows, {requir
 /// This phone's own rows: never in a backup, and kept when a backup replaces everything (review 7,
 /// P2-1), so setting up a phone from a backup does not quietly turn its automatic backup off or
 /// forget its server. Progress photos stay too (they are never in the file).
-const deviceOnlyKeys = {'photos', 'auto_backup', 'webdav', 'backup_status'};
+const deviceOnlyKeys = {'photos', 'ex_photos', 'auto_backup', 'webdav', 'backup_status'}; // ex_photos: C18
 
 /// Settings rows that are body data only.
 const bodyOnlyKeys = {'tape'};
@@ -256,13 +256,13 @@ const _columns = {
 /// '-' may be left out but never null (the column is NOT NULL).
 const _more = {
   'session': {'note': 's-'},
-  'set_log': {'type': 's-', 'effort': 'i?', 'rpe': 'n?', 'note': 's-', 'rest': 'i?', 'side': 's-', 'secs': 'i?', 'meters': 'n?', 'slot': 's?'},
+  'set_log': {'type': 's-', 'effort': 'i?', 'rpe': 'n?', 'note': 's-', 'rest': 'i?', 'side': 's-', 'secs': 'i?', 'meters': 'n?', 'level': 'n?', 'slot': 's?'},
   'body': {'json': 's-'},
 };
 
 /// Numbers that must make sense (review 7, P2-5): (low, high), inclusive.
 const _ranges = {
-  'set_log': {'kg': (0, 2000), 'reps': (0, 10000), 'rpe': (0, 10), 'secs': (0, 864000), 'meters': (0, 1000000), 'rest': (0, 864000)},
+  'set_log': {'kg': (0, 2000), 'reps': (0, 10000), 'rpe': (0, 10), 'secs': (0, 864000), 'meters': (0, 1000000), 'level': (0, 1000), 'rest': (0, 864000)},
   'body': {'kg': (0, 700), 'fat': (0, 100)},
   'session': {'day_index': (0, 1000)},
 };

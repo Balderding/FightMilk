@@ -59,6 +59,16 @@ void main() {
     actionRow: false,
     catchUp: false,
     beenAWhile: true,
+    muscleFeedback: true,
+    blockReview: false,
+    bodyUnit: 'st',
+    lenUnit: 'in',
+    effortRamp: true,
+    setNudge: true,
+    maxDeload: true,
+    theme: 'contrast',
+    twoPane: false,
+    workoutNotice: false,
   );
 
   String enc(Object? v) => jsonEncode(v);
@@ -108,6 +118,11 @@ void main() {
       plateSteps: odd.plateSteps, progSpeed: odd.progSpeed, climb: odd.climb, tips: odd.tips, chartSmooth: odd.chartSmooth, chartDots: odd.chartDots, badges: odd.badges, weighAt: odd.weighAt,
       leftHanded: odd.leftHanded, dimRest: odd.dimRest, buzz: odd.buzz, strongBuzz: odd.strongBuzz, speak: odd.speak, kbHidden: odd.kbHidden, method: odd.method, methodPct: odd.methodPct,
       askWeight: odd.askWeight, openWorkout: odd.openWorkout, weightLow: odd.weightLow, doneTarget: odd.doneTarget, actionRow: odd.actionRow, catchUp: odd.catchUp, beenAWhile: odd.beenAWhile,
+      muscleFeedback: odd.muscleFeedback, blockReview: odd.blockReview,
+      bodyUnit: odd.bodyUnit, lenUnit: odd.lenUnit,
+      effortRamp: odd.effortRamp, setNudge: odd.setNudge, maxDeload: odd.maxDeload,
+      theme: odd.theme, twoPane: odd.twoPane,
+      workoutNotice: odd.workoutNotice,
     );
     expect(enc(s.toJson()), enc(odd.toJson()));
   });

@@ -106,7 +106,8 @@ void main() {
     await settle(t);
   }
 
-  Pills<String> wayPills(WidgetTester t) => t.widget<Pills<String>>(find.byKey(const Key('wayPills')));
+  /// The sheet builds its rows lazily and the lift-kit rows (wave 2) sit above the way: scroll to it first.
+  Future<Pills<String>> wayPills(WidgetTester t) async => t.widget<Pills<String>>(await reveal(t, find.byKey(const Key('wayPills'))));
 
   Future<void> pickWay(WidgetTester t, String label) => tapInSheet(t, find.descendant(of: find.byKey(const Key('wayPills')), matching: find.text(label)));
 
@@ -190,9 +191,10 @@ void main() {
   // ---------- #14 ----------
 
   test('#14: one step list for Settings and the Plan sheet; the plates add their own step', () {
-    expect(stepChoices(Unit.kg), [0.5, 1.0, 1.25, 2.0, 2.5, 5.0]);
-    expect(stepChoices(Unit.lb), [1.25, 2.5, 5.0, 10.0]);
-    expect(stepChoices(Unit.kg, extra: 3.0), [0.5, 1.0, 1.25, 2.0, 2.5, 3.0, 5.0]);
+    // wave 2 (A4): machine stacks of 4.5/7 kg (15/20 lb) are in the one list
+    expect(stepChoices(Unit.kg), [0.5, 1.0, 1.25, 2.0, 2.5, 4.5, 5.0, 7.0]);
+    expect(stepChoices(Unit.lb), [1.25, 2.5, 5.0, 10.0, 15.0, 20.0]);
+    expect(stepChoices(Unit.kg, extra: 3.0), [0.5, 1.0, 1.25, 2.0, 2.5, 3.0, 4.5, 5.0, 7.0]);
     expect(stepChoices(Unit.kg, extra: 2.5), stepChoices(Unit.kg), reason: 'no double pill');
     expect(plateStep([20, 10, 5, 0.5]), 1.0);
     expect(plateStep([]), isNull);
@@ -243,13 +245,15 @@ void main() {
     await tapInSheet(t, find.text('Usual (3)'));
     expect(s.settings.steps.containsKey('barbell_kg'), isFalse);
     expect(stepIn(StepKind.barbell, Unit.kg), 3.0);
-    // the plan sheet: the same numbers (kg there), after "The usual"
+    // the plan sheet: the same numbers (kg there), after "The usual"; only the Plan sheet adds
+    // "Other" (-1, a step typed for this one lift), so Settings has no -1
     await openDay(t, s);
     await openItem(t, 0);
-    final stepRow = find.byWidgetPredicate((w) => w is Pills<double?> && w.values.isNotEmpty && w.values.first == null);
-    await t.scrollUntilVisible(stepRow, 200, scrollable: find.descendant(of: find.byType(BottomSheet), matching: find.byType(Scrollable)).first);
+    final stepRow = find.byKey(const Key('exStepPills'));
+    await reveal(t, stepRow);
     final plan = t.widget<Pills<double?>>(stepRow);
-    expect(plan.values, [null, ...stepChoices(Unit.kg, extra: 3.0)]);
+    expect(plan.values, [null, ...stepChoices(Unit.kg, extra: 3.0), -1]);
+    expect(row.values, isNot(contains(-1)));
     await close(t);
   });
 
@@ -319,8 +323,8 @@ void main() {
     await openDay(t, s);
     for (var i = 0; i < expected.length; i++) {
       await openItem(t, i);
-      expect(wayPills(t).selected, {expected[i]}, reason: s.plan!.days[0].items[i].exerciseId);
-      expect(wayPills(t).values, contains(expected[i]));
+      expect((await wayPills(t)).selected, {expected[i]}, reason: s.plan!.days[0].items[i].exerciseId);
+      expect((await wayPills(t)).values, contains(expected[i]));
       if (expected[i].startsWith('rule:')) expect(await reveal(t, find.byKey(const Key('ruleSettings'))), findsOneWidget);
       await tapInSheet(t, find.text('Save'));
     }
@@ -375,7 +379,7 @@ void main() {
     await t.runAsync(() => s.saveSettings(s.settings.copyWith(simple: true)));
     await openDay(t, s);
     await openItem(t, 3);
-    expect(wayPills(t).values, ['default', 'double', 'linear', 'keep']);
+    expect((await wayPills(t)).values, ['default', 'double', 'linear', 'keep']);
     await close(t);
     await t.runAsync(() => s.saveSettings(s.settings.copyWith(simple: false)));
     await openDay(t, s);
@@ -410,7 +414,7 @@ void main() {
         expect(find.byKey(const Key('wayPills')), findsNothing, reason: '% sets: the training max moves it');
         expect(await reveal(t, find.byKey(const Key('ruleSettings'))), findsOneWidget);
       } else {
-        expect(wayPills(t).selected, {wayOf(stored: stored, scheme: s.exScheme[it.exerciseId])}, reason: it.exerciseId);
+        expect((await wayPills(t)).selected, {wayOf(stored: stored, scheme: s.exScheme[it.exerciseId])}, reason: it.exerciseId);
       }
       await tapInSheet(t, find.text('Save'));
     }

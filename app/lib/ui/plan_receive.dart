@@ -49,9 +49,9 @@ Future<bool> receivePlan(BuildContext context, AppState s, String input) async {
             if (plan.days.length > 7) Dim('… and ${plan.days.length - 7} more days', size: 12),
             if (r.unknown.isNotEmpty) ...[
               const SizedBox(height: 8),
-              Text('Left out (not in this app): ${r.unknown.take(8).join(', ')}${r.unknown.length > 8 ? ' and ${r.unknown.length - 8} more' : ''}', style: const TextStyle(color: C.gold, fontSize: 13)),
+              Text('Left out (not in this app): ${r.unknown.take(8).join(', ')}${r.unknown.length > 8 ? ' and ${r.unknown.length - 8} more' : ''}', style: TextStyle(color: C.gold, fontSize: 13)),
             ],
-            for (final n in r.notes) Text(n, style: const TextStyle(color: C.gold, fontSize: 13)),
+            for (final n in r.notes) Text(n, style: TextStyle(color: C.gold, fontSize: 13)),
             if (fixes.isNotEmpty) ...[
               const SizedBox(height: 10),
               const Text('For your gym', style: TextStyle(fontWeight: FontWeight.w600)),
@@ -82,7 +82,7 @@ Future<bool> receivePlan(BuildContext context, AppState s, String input) async {
                   margin: const EdgeInsets.only(top: 4),
                   padding: const EdgeInsets.all(8),
                   color: C.card2,
-                  child: Text(e.value, style: const TextStyle(fontFamily: 'monospace', fontSize: 12, color: C.dim)),
+                  child: Text(e.value, style: TextStyle(fontFamily: 'monospace', fontSize: 12, color: C.dim)),
                 ),
               ],
               const SizedBox(height: 6),

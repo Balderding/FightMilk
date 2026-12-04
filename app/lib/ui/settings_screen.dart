@@ -71,11 +71,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final st = s.settings;
     return [
       _Section(Icons.fitness_center, 'Workout', 'Units, screen, warm-ups, rest, sounds, weight steps',
-          ['weights in', 'units', 'kg', 'lb', 'pounds', 'kilos', 'keep the screen on', 'warm-up help', 'rest between sets', 'smart rest', 'rest off', 'reward sounds', 'smallest weight steps', 'weight step', 'plates', 'step from plates', 'gym plates', 'how was that set', 'effort chips', 'buzz', 'vibrate', 'strong buzz', 'loud gym', 'spoken cues', 'voice', 'speak', 'talk', "today's weight", 'weight card', 'what weight', 'left-handed', 'left hand', 'dark screen', 'dim', 'pocket', 'rest timer', 'timer', 'awake', 'screen on', 'open a running workout', 'resume', 'app starts', 'thumb reach', 'weight card at the bottom', 'done button', 'set and target', 'rest over', 'swap', 'skip', 'skip an exercise', 'note', 'workout buttons'], _workout),
+          ['weights in', 'units', 'kg', 'lb', 'pounds', 'kilos', 'keep the screen on', 'warm-up help', 'rest between sets', 'smart rest', 'rest off', 'reward sounds', 'smallest weight steps', 'weight step', 'plates', 'step from plates', 'gym plates', 'how was that set', 'effort chips', 'buzz', 'vibrate', 'strong buzz', 'loud gym', 'spoken cues', 'voice', 'speak', 'talk', "today's weight", 'weight card', 'what weight', 'left-handed', 'left hand', 'dark screen', 'dim', 'pocket', 'rest timer', 'timer', 'awake', 'screen on', 'open a running workout', 'resume', 'app starts', 'thumb reach', 'weight card at the bottom', 'done button', 'set and target', 'rest over', 'swap', 'skip', 'skip an exercise', 'note', 'workout buttons', 'body weight in', 'stone', 'body sizes', 'inches', 'cm', 'height in', 'measurements', 'workout notification', 'notification', 'lock screen', 'current set'], _workout),
       _Section(Icons.notifications_none, 'Reminders', st.remindDays.isEmpty ? 'Off' : 'On ${st.remindDays.length} days', ['remind me to train', 'reminder time', 'notifications', 'training days', 'weigh-in reminder', 'weigh in', 'morning', 'been a while', 'not trained', 'come back', 'nudge'], _reminders),
       // #12: "Progression" (the Progress tab is another place); tips, charts and badges have their own section
-      _Section(Icons.trending_up, 'Progression', 'How weights go up, deloads, check-in', ['progression speed', 'how the weight goes up', 'russian', '80%', 'percent of max', 'waves', 'pyramid', 'top set', 'back-off', 'linear', 'double progression', 'by feel', 'total reps', 'drop the weight after', 'missed sessions', 'effort taps change the jump', 'deload week', 'how i feel', 'check-in', 'one-rep max formula', 'epley', 'brzycki', 'climb', 'volume climbs', 'method', 'progress', 'keep my weights', 'manual', 'never change my weights', 'catch up', 'first workouts', 'how did it feel', 'easy good hard'], _progression),
-      _Section(Icons.palette_outlined, 'Display', 'Tip of the day, charts, badges', ['tip of the day', 'tips', 'chart', 'smooth lines', 'dots', 'badges', 'levels', 'display'], _display),
+      _Section(Icons.trending_up, 'Progression', 'How weights go up, deloads, check-in', ['progression speed', 'how the weight goes up', 'russian', '80%', 'percent of max', 'waves', 'pyramid', 'top set', 'back-off', 'linear', 'double progression', 'by feel', 'total reps', 'drop the weight after', 'missed sessions', 'effort taps change the jump', 'deload week', 'how i feel', 'check-in', 'one-rep max formula', 'epley', 'brzycki', 'climb', 'volume climbs', 'method', 'progress', 'keep my weights', 'manual', 'never change my weights', 'catch up', 'first workouts', 'how did it feel', 'easy good hard', 'muscle feedback', 'pump', 'soreness', 'sore', 'joints', 'feedback after a workout', 'block review', 'end of block', 'rotate exercises', 'rpe', 'rir', 'reps left in the tank', 'effort target', 'harder each week', 'next set', 'next set heavier', 'adjust the next set', 'estimated max falls', 'deload one lift', 'top set at rpe 8'], _progression),
+      _Section(Icons.palette_outlined, 'Display', 'Theme, tablets, tip of the day, charts, badges', ['tablet', 'two panes', 'wide screen', 'foldable', 'side by side', 'theme', 'light theme', 'dark theme', 'high contrast', 'contrast', 'colours', 'colors', 'sunlight', 'low vision', 'tip of the day', 'tips', 'chart', 'smooth lines', 'dots', 'badges', 'levels', 'display'], _display),
       _Section(Icons.store_mall_directory_outlined, 'Gyms & equipment', s.activeGym == null ? 'Set up your gym' : 'At ${s.activeGym!.name}', ['your gyms', 'machines', 'bar and plates', 'planet fitness', 'your setup', 'goal', 'days', 'units', 'kg', 'lb', 'sore joints', 'split'], _gyms),
       _Section(Icons.auto_awesome, 'Ask AI', st.aiOn ? 'On: ${aiKindLabel[st.ai.kind]}' : 'Off', ['ai', 'api key', 'on-phone model', 'lfm', 'claude', 'openai', 'gemini', 'own server', 'ask me first', 'auto'], (c) => [_AiCard(s: s)]),
       // F340: the status line is the section's subtitle, so it is seen without opening anything
@@ -112,7 +112,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           decoration: InputDecoration(
             prefixIcon: const Icon(Icons.search),
             hintText: 'Find a setting (rest, plates, backup…)',
-            suffixIcon: q.isEmpty ? null : IconButton(icon: const Icon(Icons.close), onPressed: () => setState(_q.clear)),
+            suffixIcon: q.isEmpty ? null : IconButton(tooltip: 'Clear the search', icon: const Icon(Icons.close), onPressed: () => setState(_q.clear)),
           ),
         ),
         const SizedBox(height: 8),
@@ -149,6 +149,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (s.profile != null) ...[
         const Q('Weights in'),
         Pills(key: const Key('unitPills'), values: Unit.values, label: unitLabel, selected: {s.unit}, onTap: (u) => s.saveProfile(s.profile!.copyWith(unit: u))),
+        // A4 (wave 2): body weight and body sizes in their own units (inches with kg, stone)
+        const Q('Body weight in'),
+        Pills<String>(
+          key: const Key('bodyUnitPills'),
+          values: const ['', 'kg', 'lb', 'st'],
+          label: (v) => v.isEmpty ? 'Same (${unitLabel(s.unit)})' : const {'kg': 'kg', 'lb': 'lb', 'st': 'stone'}[v]!,
+          selected: {st.bodyUnit},
+          onTap: (v) => s.saveSettings(st.copyWith(bodyUnit: v)),
+        ),
+        const Q('Body sizes and height in'),
+        Pills<String>(
+          key: const Key('lenUnitPills'),
+          values: const ['', 'cm', 'in'],
+          label: (v) => v.isEmpty ? 'Same (${lengthUnit(s.unit)})' : v,
+          selected: {st.lenUnit},
+          onTap: (v) => s.saveSettings(st.copyWith(lenUnit: v)),
+        ),
+        const Dim('One lift in the other unit (a lb machine in a kg gym): Plan, tap the lift, Weights in.', size: 12),
       ],
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
@@ -220,6 +238,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         subtitle: const Dim('Done set shows "Set 2 of 4 · 80×8", and a rest ends with a big "Rest over: Set 3 · 80×8".', size: 12),
       ),
       SwitchListTile(
+        key: const Key('workoutNoticeSwitch'),
+        contentPadding: EdgeInsets.zero,
+        value: st.workoutNotice,
+        onChanged: (v) => s.saveSettings(st.copyWith(workoutNotice: v)),
+        title: const Text('Workout notification'),
+        subtitle: const Dim('While a workout runs and you leave the app: a quiet notification with the set you are on, its target and what comes next. No sound or buzz.', size: 12),
+      ),
+      SwitchListTile(
         key: const Key('actionRowSwitch'),
         contentPadding: EdgeInsets.zero,
         value: st.actionRow,
@@ -284,7 +310,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: (v) => s.saveSettings(st.copyWith(sound: v)),
           ),
         ),
-        IconButton(tooltip: 'Play', icon: const Icon(Icons.play_circle_outline, color: C.teal), onPressed: () => s.sounds.play(Reward.exercise)),
+        IconButton(tooltip: 'Play', icon: Icon(Icons.play_circle_outline, color: C.teal), onPressed: () => s.sounds.play(Reward.exercise)),
       ]),
       Q('Smallest weight steps (${unitLabel(s.unit)})'),
       const Dim('How much the + and − buttons add. "Usual" follows your equipment; one exercise can have its own step in the plan (the same choices).', size: 12),
@@ -440,6 +466,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
             st.deloadEvery > 0 ? 'The extra exercises start a block one set lighter and gain a set each week until the deload (every ${st.deloadEvery} weeks). Main lifts and programs keep their sets.' : 'The extra exercises start a 5-week block one set lighter and gain a set each week, then the block starts again (deloads are off). Main lifts and programs keep their sets.',
             size: 12),
       ),
+      // wave 2 B7, B8, B11: each off by default, so plans and weights behave as before until turned on
+      SwitchListTile(
+        key: const Key('effortRampSwitch'),
+        contentPadding: EdgeInsets.zero,
+        value: st.effortRamp,
+        onChanged: (v) => s.saveSettings(st.copyWith(effortRamp: v)),
+        title: const Text('Harder through each block'),
+        subtitle: Dim(
+            'The workout shows how many reps to leave in the tank: about 3 in the first week of a block, down to 0-1 in its last hard week${st.deloadEvery > 0 ? ', then the deload (every ${st.deloadEvery} weeks)' : ' (5-week blocks; deloads are off)'}. A set with its own RPE in the plan keeps it. Programs with their own weeks keep theirs.',
+            size: 12),
+      ),
+      SwitchListTile(
+        key: const Key('setNudgeSwitch'),
+        contentPadding: EdgeInsets.zero,
+        value: st.setNudge,
+        onChanged: (v) => s.saveSettings(st.copyWith(setNudge: v)),
+        title: const Text('Next set moves up or down'),
+        subtitle: const Dim('In a workout: a set past the top of the range, or tapped Easy, makes the next set one step heavier; a set far harder than its target one step lighter. Not for sets the plan or the way sets itself.', size: 12),
+      ),
+      SwitchListTile(
+        key: const Key('maxDeloadSwitch'),
+        contentPadding: EdgeInsets.zero,
+        value: st.maxDeload,
+        onChanged: (v) => s.saveSettings(st.copyWith(maxDeload: v)),
+        title: const Text('Lighter week when a lift slips'),
+        subtitle: const Dim('When a lift’s estimated max falls two workouts in a row, its next workouts this week are 10% lighter, before reps start being missed. Your progress stays.', size: 12),
+      ),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
         value: st.checkin,
@@ -455,6 +508,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onChanged: (v) => s.saveSettings(st.copyWith(catchUp: v)),
         title: const Text('Catch up in the first workouts'),
         subtitle: const Dim('In a lift’s first 3 workouts, "How did it feel?" once after its last set. Easy: 2-3 steps up next time. Hard: no jump.', size: 12),
+      ),
+      // B10: off by default; turning it off puts every muscle back on the plan's sets
+      SwitchListTile(
+        key: const Key('muscleFeedbackSwitch'),
+        contentPadding: EdgeInsets.zero,
+        value: st.muscleFeedback,
+        onChanged: (v) => s.saveSettings(st.copyWith(muscleFeedback: v)),
+        title: const Text('Muscle feedback after a workout'),
+        subtitle: const Dim('One screen you can skip: pump, soreness and joints for each muscle trained. Next week gets one set more or fewer per muscle at most. Not in deload weeks or programs.', size: 12),
+      ),
+      // B12: the note when a block ends; the review itself is always in Plan
+      SwitchListTile(
+        key: const Key('blockReviewSwitch'),
+        contentPadding: EdgeInsets.zero,
+        value: st.blockReview,
+        onChanged: (v) => s.saveSettings(st.copyWith(blockReview: v)),
+        title: const Text('Block review when a block ends'),
+        subtitle: const Dim('A note after the last workout of a block: keep or rotate each lift and set the sets for the next block (Plan → Block review).', size: 12),
       ),
       if (!st.simple) ...[
         const Q('Drop the weight after'),
@@ -478,6 +549,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
   List<Widget> _display(BuildContext context) {
     final st = s.settings;
     return [
+      // C15: the colours of the whole app; dark stays the default
+      const Q('Theme'),
+      const Dim('Light is easier to read in sunlight; high contrast is white on black with bright colours.', size: 12),
+      Pills<String>(key: const Key('themePills'), values: themeNames.keys.toList(), label: (v) => themeNames[v]!, selected: {st.theme}, onTap: (v) => s.saveSettings(st.copyWith(theme: v))),
+      const SizedBox(height: 8),
+      // C19
+      SwitchListTile(
+        key: const Key('twoPaneSwitch'),
+        contentPadding: EdgeInsets.zero,
+        value: st.twoPane,
+        onChanged: (v) => s.saveSettings(st.copyWith(twoPane: v)),
+        title: const Text('Two pages side by side on wide screens'),
+        subtitle: const Dim('Tablets and unfolded phones: a second page beside the first. Phones are not changed.', size: 12),
+      ),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
         value: st.tips,
@@ -513,7 +598,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return [
       Card(
         child: ListTile(
-          leading: const Icon(Icons.store_mall_directory_outlined, color: C.teal),
+          leading: Icon(Icons.store_mall_directory_outlined, color: C.teal),
           title: const Text('Your gyms'),
           subtitle: Dim(s.activeGym == null ? 'The machines and equipment each gym has, its bar and plates' : 'At ${s.activeGym!.name} · ${s.gyms.length} gym${s.gyms.length == 1 ? '' : 's'} · machines, bar and plates', size: 12),
           trailing: const Icon(Icons.chevron_right),
@@ -522,7 +607,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       Card(
         child: ListTile(
-          leading: const Icon(Icons.person_outline, color: C.teal),
+          leading: Icon(Icons.person_outline, color: C.teal),
           title: const Text('Your setup'),
           subtitle: Dim(pr == null ? '' : '${goalLabel[pr.goal]} · ${pr.days} days · ${pr.minutes} min · ${unitLabel(pr.unit)}', size: 12),
           trailing: const Icon(Icons.chevron_right),
@@ -625,7 +710,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: url, keyboardType: TextInputType.url, autocorrect: false, decoration: const InputDecoration(labelText: 'Folder address (https://...)')),
             TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: user, autocorrect: false, decoration: const InputDecoration(labelText: 'User name')),
             TextField(enableIMEPersonalizedLearning: false, controller: pw, obscureText: true, autocorrect: false, enableSuggestions: false, decoration: const InputDecoration(labelText: 'Password (an app password is best)')),
-            if (err != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(err!, style: const TextStyle(color: C.gold))),
+            if (err != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(err!, style: TextStyle(color: C.gold))),
             const SizedBox(height: 10),
             FilledButton(
               onPressed: () {
@@ -727,7 +812,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             await s.wipeEverything();
           }
         },
-        child: const Text('Delete all data', style: TextStyle(color: C.gold)),
+        child: Text('Delete all data', style: TextStyle(color: C.gold)),
       ),
     ];
   }
@@ -744,7 +829,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const Text('Privacy and licences', style: TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 4),
             const Dim('The privacy promise in full:', size: 12),
-            const SelectableText(privacyUrl, style: TextStyle(color: C.teal, fontSize: 12)),
+            SelectableText(privacyUrl, style: TextStyle(color: C.teal, fontSize: 12)),
             const SizedBox(height: 8),
             const Dim('Release APKs are signed with one key. Its certificate fingerprint (SHA-256):', size: 12),
             const SelectableText(signingFingerprint, style: TextStyle(fontFamily: 'monospace', fontSize: 12)),
@@ -760,7 +845,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       // F430: the last errors, kept on this phone; shown first, copied only on a tap
       Card(
         child: ListTile(
-          leading: const Icon(Icons.description_outlined, color: C.teal),
+          leading: Icon(Icons.description_outlined, color: C.teal),
           title: const Text('Debug info'),
           subtitle: const Dim('The last errors, if any: only their kind and where in the app. Nothing is sent.', size: 12),
           onTap: () async {
@@ -802,7 +887,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             if (s.loadProblems.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text('These saved settings could not be read and were reset: ${s.loadProblems.join(', ')}.', key: const Key('loadProblems'), style: const TextStyle(color: C.gold, fontSize: 12)),
+                child: Text('These saved settings could not be read and were reset: ${s.loadProblems.join(', ')}.', key: const Key('loadProblems'), style: TextStyle(color: C.gold, fontSize: 12)),
               ),
           ]),
         ),
@@ -1035,7 +1120,7 @@ class _AiCardState extends State<_AiCard> {
               const SizedBox(height: 6),
               OutlinedButton.icon(
                 onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CoachScreen(s: s))),
-                icon: const Icon(Icons.auto_awesome, color: C.gold),
+                icon: Icon(Icons.auto_awesome, color: C.gold),
                 label: const Text('Ask AI'),
               ),
               const SizedBox(height: 6),
@@ -1073,7 +1158,7 @@ class _AiCardState extends State<_AiCard> {
             const SizedBox(height: 6),
             OutlinedButton.icon(
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CoachScreen(s: s))),
-              icon: const Icon(Icons.auto_awesome, color: C.gold),
+              icon: Icon(Icons.auto_awesome, color: C.gold),
               label: const Text('Ask AI'),
             ),
             const SizedBox(height: 6),
@@ -1120,16 +1205,16 @@ class _PhoneModel extends StatelessWidget {
         OutlinedButton(onPressed: s.stopModelDownload, child: const Text('Pause')),
       ] else if (ready) ...[
         Row(children: [
-          const Icon(Icons.check_circle_outline, color: C.green),
+          Icon(Icons.check_circle_outline, color: C.green),
           const SizedBox(width: 8),
-          Expanded(child: Text('Ready on this phone', style: const TextStyle(color: C.green, fontWeight: FontWeight.w600))),
+          Expanded(child: Text('Ready on this phone', style: TextStyle(color: C.green, fontWeight: FontWeight.w600))),
         ]),
         const SizedBox(height: 8),
         Row(children: [
           Expanded(
             child: OutlinedButton.icon(
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CoachScreen(s: s))),
-              icon: const Icon(Icons.auto_awesome, color: C.gold),
+              icon: Icon(Icons.auto_awesome, color: C.gold),
               label: const Text('Ask AI'),
             ),
           ),

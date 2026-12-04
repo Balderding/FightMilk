@@ -7,6 +7,7 @@ import '../domain/plan.dart';
 import '../domain/programs.dart';
 import '../domain/units.dart';
 import '../domain/volume.dart';
+import 'a11y.dart';
 import 'app_state.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -70,11 +71,16 @@ class _MusclesScreenState extends State<MusclesScreen> {
                   const SizedBox(height: 8),
                   SizedBox(
                     height: 260,
-                    child: CustomPaint(
-                      size: Size.infinite,
-                      painter: RadarPainter([
-                        for (final m in volumeMuscles.take(10)) (muscleName(m), avgSince(cur[m]!) / math.max(1, muscleTarget(m, s.profile).hi)),
-                      ], paintLabel(context)),
+                    child: ChartLabel(
+                      balanceSummary([
+                        for (final m in volumeMuscles.take(10)) (muscleName(m), avgSince(cur[m]!), muscleTarget(m, s.profile).lo, muscleTarget(m, s.profile).hi),
+                      ]),
+                      child: CustomPaint(
+                        size: Size.infinite,
+                        painter: RadarPainter([
+                          for (final m in volumeMuscles.take(10)) (muscleName(m), avgSince(cur[m]!) / math.max(1, muscleTarget(m, s.profile).hi)),
+                        ], paintLabel(context)),
+                      ),
                     ),
                   ),
                 ]),
@@ -116,7 +122,7 @@ class _MusclesScreenState extends State<MusclesScreen> {
             SizedBox(height: 8, child: CustomPaint(size: Size.infinite, painter: RangeBar(thisWeek, t, volumeColor(st)))),
             if (isOpen) ...[
               const SizedBox(height: 10),
-              SizedBox(height: 90, child: CustomPaint(size: Size.infinite, painter: WeekBars(cur, t))),
+              SizedBox(height: 90, child: ChartLabel(weekSetsSummary(muscleName(m), cur, t.lo, t.hi), child: CustomPaint(size: Size.infinite, painter: WeekBars(cur, t)))),
               const SizedBox(height: 6),
               Dim('Average ${fmtSets(a)} sets a week; ${fmtSets(b)} in the ${cur.length} weeks before${b > 0 ? ' (${a >= b ? '+' : ''}${((a - b) / b * 100).round()}%)' : ''}.', size: 12),
               Dim('Lifted for it: about ${fmtNum(toUnit(kg.reduce((x, y) => x + y) / kg.length, s.unit))} ${unitLabel(s.unit)} a week (weight × reps, helpers half).', size: 12),

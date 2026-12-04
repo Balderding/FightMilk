@@ -65,8 +65,10 @@ void main() {
   });
 
   group('animation data', () {
-    test('every exercise has an animation, and both poses match in shape', () {
-      for (final e in lib.all) {
+    test('every lift has an animation, and both poses match in shape', () {
+      // wave 2 C17: a cardio machine has no rep to animate (the widget shows an empty box;
+      // your own photo of the machine is the picture)
+      for (final e in lib.all.where((e) => !e.cardio)) {
         final p = poseData[e.pattern];
         expect(p, isNotNull, reason: e.pattern);
         expect(p!.a.body.length, p.b.body.length);

@@ -1,5 +1,6 @@
 import 'exercise.dart';
 import 'library.dart';
+import 'cardio.dart' show cardioItem;
 import 'plan.dart';
 import 'volume.dart';
 
@@ -138,6 +139,7 @@ const _accPref = [Equipment.machine, Equipment.cable, Equipment.dumbbell, Equipm
 /// main lift, 'years' a set more on the others (F196).
 PlanItem itemFor(Exercise e, Goal goal, {required bool main, String experience = 'some'}) {
   final short = goal == Goal.fitness || goal == Goal.fatLoss; // shorter rests
+  if (e.cardio) return cardioItem(e); // C17
   if (e.timed) return PlanItem(exerciseId: e.id, sets: 3, repLow: e.repLow, repHigh: e.repHigh, restSec: 60);
   if (main) {
     final (lo, hi, rest) = switch (goal) {

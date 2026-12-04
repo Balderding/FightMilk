@@ -10,6 +10,7 @@ import '../domain/explain.dart';
 import '../domain/weight_way.dart';
 import 'app_state.dart';
 import 'coaching_screen.dart';
+import 'meet_screen.dart';
 import 'muscles_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -41,6 +42,14 @@ class _ProgramsScreenState extends State<ProgramsScreen> {
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProgramPicker(s: s))),
             icon: const Icon(Icons.help_outline),
             label: const Text('Which is right for me?'),
+          ),
+          const SizedBox(height: 6),
+          // B13: an opt-in program counted back from a meet date
+          OutlinedButton.icon(
+            key: const Key('meetPrepButton'),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MeetScreen(s: s))),
+            icon: const Icon(Icons.event_outlined),
+            label: Text(s.plan?.program?.id == 'meet_prep' ? 'Your meet: weeks to go and attempts' : 'Count back from a meet date'),
           ),
           const SizedBox(height: 10),
           TextField(
@@ -88,7 +97,7 @@ class ProgramCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(t.about, style: const TextStyle(fontSize: 13.5)),
           const SizedBox(height: 4),
-          Text('For: ${t.who}', style: const TextStyle(fontSize: 13, color: C.sky)),
+          Text('For: ${t.who}', style: TextStyle(fontSize: 13, color: C.sky)),
           if (swaps.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Dim('At your gym: ${swaps.take(4).join(', ')}${swaps.length > 4 ? ' …' : ''}', size: 12)),
           if (t.credit.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Dim(t.credit, size: 12)),
           Align(
@@ -102,7 +111,8 @@ class ProgramCard extends StatelessWidget {
 }
 
 /// Start sheet: what changes at this gym, the training maxes (from history when there is one).
-Future<void> startProgramSheet(BuildContext context, AppState s, ProgramTemplate t) async {
+/// [onStarted]: runs once the program has started (the meet program keeps its date, B13).
+Future<void> startProgramSheet(BuildContext context, AppState s, ProgramTemplate t, {Future<void> Function()? onStarted}) async {
   final plan = buildProgram(t, s.profile!, s.lib);
   final keys = programMaxes(plan);
   final guess = {for (final k in keys.keys) k: await s.guessMax(k, basis: t.tmBasis)};
@@ -162,6 +172,7 @@ Future<void> startProgramSheet(BuildContext context, AppState s, ProgramTemplate
       }()
   };
   await s.startProgram(plan, maxes);
+  if (onStarted != null) await onStarted();
   if (context.mounted) {
     Navigator.of(context).popUntil((r) => r.isFirst);
     toast(context, '${t.name} started. Your old plan is under Saved plans.');
@@ -285,8 +296,8 @@ class _RuleTile extends StatelessWidget {
             title: Text(_name(s, keyName)),
             subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Dim(e == null ? r.kind : r.describe(s.unit, e.step), size: 12),
-              if (r.kind == 'tm' || st?.tm != null) Text('Training max: ${st?.tm == null ? 'not set yet' : '${fmtWeight(st!.tm!, s.unit)} ${unitLabel(s.unit)}'}', style: const TextStyle(color: C.sky, fontSize: 12.5)),
-              if (r.kind == 'stage' && r.stages.isNotEmpty) Text('Now on: ${r.stages[(st?.stage ?? 0).clamp(0, r.stages.length - 1)]}', style: const TextStyle(color: C.sky, fontSize: 12.5)),
+              if (r.kind == 'tm' || st?.tm != null) Text('Training max: ${st?.tm == null ? 'not set yet' : '${fmtWeight(st!.tm!, s.unit)} ${unitLabel(s.unit)}'}', style: TextStyle(color: C.sky, fontSize: 12.5)),
+              if (r.kind == 'stage' && r.stages.isNotEmpty) Text('Now on: ${r.stages[(st?.stage ?? 0).clamp(0, r.stages.length - 1)]}', style: TextStyle(color: C.sky, fontSize: 12.5)),
             ]),
             trailing: const Icon(Icons.edit_outlined),
             onTap: () => ruleSheet(context, s, keyName, r, tm: st?.tm, stage: st?.stage ?? 0),

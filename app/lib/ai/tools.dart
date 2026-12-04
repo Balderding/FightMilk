@@ -77,7 +77,7 @@ DO: exercise favourite|unfavourite|hide|unhide <exercise_id>   favourites come f
 DO: exercise rename <exercise_id> <new name>
 DO: deload on|off                    a lighter week (fewer sets, ~90%), progress does not move
 DO: feeling rough|ok|great          today's check-in (rough = one set fewer, a bit lighter)
-DO: setting progression steady|slow|fast|linear|reps_first|small|percent|by_feel|total_reps|russian80|pct_max|waves|top_backoff|pyramid|reverse_pyramid|keep   the default way the weight goes up
+DO: setting progression steady|slow|fast|linear|reps_first|small|percent|by_feel|total_reps|russian80|pct_max|waves|top_backoff|top_rpe|pyramid|reverse_pyramid|keep   the default way the weight goes up
 DO: setting pct_of_max 75           the % for pct_max
 DO: setting weight_card on|off      the "Today's weight" card before each exercise
 DO: method <exercise_id> <way>|default   one exercise's own way (same words as setting progression)
@@ -418,7 +418,7 @@ AppAction _action(String cmd, String block, AppState s, Library lib) {
         }
       }
       if (sets == null && rest == null && lo == null) throw _Bad('say what to change: sets=, reps= or rest=.');
-      PlanItem ch(PlanItem x) => x.exerciseId != e.id ? x : PlanItem(exerciseId: x.exerciseId, sets: sets ?? x.sets, repLow: lo ?? x.repLow, repHigh: hi ?? x.repHigh, restSec: rest ?? x.restSec, ownRest: rest != null || x.ownRest);
+      PlanItem ch(PlanItem x) => x.exerciseId != e.id ? x : PlanItem(exerciseId: x.exerciseId, sets: sets ?? x.sets, repLow: lo ?? x.repLow, repHigh: hi ?? x.repHigh, restSec: rest ?? x.restSec, ownRest: rest != null || x.ownRest, note: x.note);
       final bits = [if (sets != null) '$sets sets', if (lo != null) '$lo-$hi reps', if (rest != null) '${rest}s rest'].join(', ');
       if (!inToday && always) return _inPlan(s, e, '${e.name}: $bits', (l) => l.map(ch).toList());
       if (!inToday) throw _Bad("${e.name} is not in today's workout.");

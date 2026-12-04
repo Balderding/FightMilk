@@ -27,6 +27,7 @@ const gymAreas = <String, String>{
   'free': 'Free weights',
   'stations': 'Bodyweight stations',
   'functional': 'Functional area',
+  'cardio': 'Cardio machines',
 };
 
 const gymItems = <GymItem>[
@@ -113,6 +114,11 @@ const gymItems = <GymItem>[
   GymItem('box', 'Plyo box', 'functional'),
   GymItem('ab_wheel', 'Ab wheel', 'functional'),
   GymItem('wrist_roller', 'Wrist roller', 'functional'),
+  // cardio machines (wave 2 C17)
+  GymItem('treadmill', 'Treadmill', 'cardio'),
+  GymItem('exercise_bike', 'Exercise bike', 'cardio'),
+  GymItem('rowing_machine', 'Rowing machine', 'cardio'),
+  GymItem('elliptical', 'Elliptical', 'cardio'),
 ];
 
 final gymItemById = {for (final i in gymItems) i.id: i};
@@ -301,6 +307,11 @@ const _needs = <String, List<Set<String>>>{
   'hanging_knee_raise': [{'pullup_bar'}, {'captains_chair'}],
   'v_up': [],
   'oblique_crunch': [],
+  // cardio machines (wave 2 C17): each needs its own machine
+  'treadmill': [{'treadmill'}],
+  'exercise_bike': [{'exercise_bike'}],
+  'rowing_machine': [{'rowing_machine'}],
+  'elliptical': [{'elliptical'}],
 };
 
 /// The default need by kind, for exercises not listed above.
@@ -354,11 +365,14 @@ class Gym {
   final double smithKg; // what the Smith bar counts as (many are counterbalanced: 0)
   final List<double>? plates; // plate sizes in [platesUnit]; null = the standard set
   final String platesUnit; // 'kg' or 'lb'
-  const Gym({required this.id, required this.name, required this.items, this.maxDumbbellKg, this.barKg, this.smithKg = 0, this.plates, this.platesUnit = 'lb'});
+  final Map<double, int>? pairs; // A5: how many of each plate you own per side (in [platesUnit]); a size not in it = plenty
+  final double? trapKg; // A5: the trap bar; null = counts as the barbell
+  final double? ezKg; // A5: the EZ bar for plate maths; null = a fixed-weight EZ bar (no plate maths)
+  const Gym({required this.id, required this.name, required this.items, this.maxDumbbellKg, this.barKg, this.smithKg = 0, this.plates, this.platesUnit = 'lb', this.pairs, this.trapKg, this.ezKg});
 
   factory Gym.create(String name, Set<String> items, {double? maxDumbbellKg}) => Gym(id: const Uuid().v4(), name: name, items: items, maxDumbbellKg: maxDumbbellKg);
 
-  Gym copyWith({String? name, Set<String>? items, double? maxDumbbellKg, bool clearMaxDb = false, double? barKg, double? smithKg, List<double>? plates, String? platesUnit}) => Gym(
+  Gym copyWith({String? name, Set<String>? items, double? maxDumbbellKg, bool clearMaxDb = false, double? barKg, double? smithKg, List<double>? plates, String? platesUnit, Map<double, int>? pairs, double? trapKg, double? ezKg}) => Gym(
       id: id,
       name: name ?? this.name,
       items: items ?? this.items,
@@ -366,7 +380,10 @@ class Gym {
       barKg: barKg ?? this.barKg,
       smithKg: smithKg ?? this.smithKg,
       plates: plates ?? this.plates,
-      platesUnit: platesUnit ?? this.platesUnit);
+      platesUnit: platesUnit ?? this.platesUnit,
+      pairs: pairs ?? this.pairs,
+      trapKg: trapKg ?? this.trapKg,
+      ezKg: ezKg ?? this.ezKg);
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -377,6 +394,9 @@ class Gym {
         if (smithKg != 0) 'smith': smithKg,
         if (plates != null) 'plates': plates,
         'platesUnit': platesUnit,
+        if (pairs != null && pairs!.isNotEmpty) 'pairs': {for (final e in pairs!.entries) '${e.key}': e.value},
+        if (trapKg != null) 'trap': trapKg,
+        if (ezKg != null) 'ez': ezKg,
       };
 
   factory Gym.fromJson(Map<String, dynamic> j) => Gym(
@@ -388,7 +408,22 @@ class Gym {
         smithKg: ((j['smith'] ?? 0) as num).toDouble(),
         plates: j['plates'] == null ? null : [for (final x in j['plates'] as List) (x as num).toDouble()],
         platesUnit: (j['platesUnit'] ?? 'lb') as String,
+        pairs: _pairsFrom(j['pairs']),
+        trapKg: (j['trap'] as num?)?.toDouble(),
+        ezKg: (j['ez'] as num?)?.toDouble(),
       );
+
+  /// A5: {"20.0": 3} back to sizes and counts; anything odd is left out (plenty of that plate).
+  static Map<double, int>? _pairsFrom(Object? v) {
+    if (v is! Map) return null;
+    final out = <double, int>{};
+    for (final e in v.entries) {
+      final k = double.tryParse('${e.key}');
+      final n = e.value;
+      if (k != null && k > 0 && n is num && n >= 0) out[k] = n.toInt();
+    }
+    return out.isEmpty ? null : out;
+  }
 }
 
 class GymTemplate {
@@ -412,6 +447,7 @@ const gymTemplates = <GymTemplate>[
       'cable_tower', 'smith', 'fixed_barbells', 'flat_bench', 'adj_bench', 'ab_bench', 'dumbbells', 'kettlebells', 'plates_loose', 'bands',
       'captains_chair', 'trx', 'med_ball',
       'torso_rot_m', 'back_ext_m',
+      'treadmill', 'exercise_bike', 'rowing_machine', 'elliptical',
     },
     maxDumbbellKg: 34,
   ),
@@ -427,6 +463,7 @@ const gymTemplates = <GymTemplate>[
       'flat_bench', 'adj_bench', 'preacher_bench', 'ab_bench', 'dumbbells', 'kettlebells', 'plates_loose', 'bands',
       'pullup_bar', 'dip_station', 'captains_chair', 'trx', 'med_ball', 'box', 'ab_wheel',
       'front_raise_m', 'decline_press_m', 'wrist_m', 'neck_m', 'torso_rot_m', 'back_ext_m', 'multi_hip_m', 'plate_pulldown',
+      'treadmill', 'exercise_bike', 'rowing_machine', 'elliptical',
     },
     maxDumbbellKg: 50,
   ),

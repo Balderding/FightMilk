@@ -6,6 +6,7 @@ import '../domain/units.dart';
 import 'app_state.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'lift_kit.dart' show fmtNum2;
 
 /// Your gyms: which one you are at, add one from a template, edit what each has.
 class GymsScreen extends StatefulWidget {
@@ -111,6 +112,9 @@ class _GymEditScreenState extends State<GymEditScreen> {
   late double? bar = widget.gym.barKg;
   late double smith = widget.gym.smithKg;
   late List<double>? plates = widget.gym.plates;
+  late Map<double, int> pairs = {...?widget.gym.pairs}; // A5: plates you own per side; missing = plenty
+  late double? trap = widget.gym.trapKg; // A5
+  late double? ez = widget.gym.ezKg; // A5
 
   Future<void> _save() async {
     final g = Gym(
@@ -120,11 +124,29 @@ class _GymEditScreenState extends State<GymEditScreen> {
       maxDumbbellKg: maxDb,
       barKg: bar,
       smithKg: smith,
-      plates: plates,
+      // counted plates need the list written out (the standard set is not stored)
+      plates: plates ?? (_ownedPairs() == null ? null : _shownPlates(widget.s.unit)),
       platesUnit: widget.s.unit == Unit.kg ? 'kg' : 'lb',
+      pairs: _ownedPairs(),
+      trapKg: items.contains('trap_bar') ? trap : widget.gym.trapKg,
+      ezKg: items.contains('ez_bar') ? ez : widget.gym.ezKg,
     );
     await widget.s.saveGym(g, use: widget.isNew);
     if (mounted) Navigator.pop(context);
+  }
+
+  bool _showPairs = false;
+  bool get _ownsSome => pairs.isNotEmpty;
+
+  /// The plate sizes ticked now (or the standard set), heaviest first.
+  List<double> _shownPlates(Unit u) => [...(plates ?? (u == Unit.lb ? defaultPlatesLb : defaultPlatesKg))]..sort((a, b) => b.compareTo(a));
+
+  /// A5: the counts for plates still ticked; none = plenty of everything (null).
+  Map<double, int>? _ownedPairs() {
+    final u = widget.s.unit;
+    final shown = _shownPlates(u);
+    final out = {for (final e in pairs.entries) if (shown.contains(e.key)) e.key: e.value};
+    return out.isEmpty ? null : out;
   }
 
   @override
@@ -162,7 +184,7 @@ class _GymEditScreenState extends State<GymEditScreen> {
               title: Text(it.label),
               onChanged: (v) => setState(() => v == true ? items.add(it.id) : items.remove(it.id)),
             ),
-          if (area.key == 'racks' && (items.contains('barbell') || items.contains('smith'))) ...[
+          if (area.key == 'racks' && (items.contains('barbell') || items.contains('smith') || items.contains('trap_bar') || items.contains('ez_bar'))) ...[
             const SizedBox(height: 6),
             const Text('Bar and plates (for "per side")', style: TextStyle(fontWeight: FontWeight.w600)),
             if (items.contains('barbell')) ...[
@@ -183,6 +205,27 @@ class _GymEditScreenState extends State<GymEditScreen> {
                 onTap: (v) => setState(() => smith = v),
               ),
             ],
+            // A5: the trap bar and the EZ bar get their own weight (and plate maths)
+            if (items.contains('trap_bar')) ...[
+              const Dim('The trap bar weighs', size: 12),
+              Pills<double?>(
+                key: const Key('trapPills'),
+                values: [null, ...(u == Unit.lb ? [lbToKg(45), lbToKg(55), lbToKg(60), lbToKg(70)] : const [20.0, 25.0, 27.0, 30.0])],
+                label: (v) => v == null ? 'Same as the barbell' : '${fmtWeight(v, u)} ${unitLabel(u)}',
+                selected: {trap},
+                onTap: (v) => setState(() => trap = v),
+              ),
+            ],
+            if (items.contains('ez_bar')) ...[
+              const Dim('The EZ bar weighs (for plates per side)', size: 12),
+              Pills<double?>(
+                key: const Key('ezPills'),
+                values: [null, ...(u == Unit.lb ? [lbToKg(15), lbToKg(20), lbToKg(25), lbToKg(35)] : const [7.0, 8.0, 10.0, 12.0, 15.0])],
+                label: (v) => v == null ? 'Fixed weight (no plates)' : '${fmtWeight(v, u)} ${unitLabel(u)}',
+                selected: {ez},
+                onTap: (v) => setState(() => ez = v),
+              ),
+            ],
             const Dim('Plate sizes there (each side)', size: 12),
             Wrap(spacing: 6, runSpacing: 6, children: [
               for (final pl in (u == Unit.lb ? const [55.0, 45.0, 35.0, 25.0, 10.0, 5.0, 2.5, 1.25] : const [25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25, 0.5]))
@@ -197,14 +240,27 @@ class _GymEditScreenState extends State<GymEditScreen> {
                   }),
                 ),
             ]),
+            // A5: how many of each you own; "plenty" (the default) = as many as the maths wants
+            if (_ownsSome || _showPairs) ...[
+              const SizedBox(height: 6),
+              const Dim('How many pairs of each you own (a home gym). "Plenty" for a full gym.', size: 12),
+              for (final pl in _shownPlates(u))
+                Row(key: Key('pairs_$pl'), children: [
+                  Expanded(child: Text('${fmtNum2(pl)} ${unitLabel(u)}')),
+                  IconButton(tooltip: 'One pair fewer', onPressed: pairs.containsKey(pl) ? () => setState(() => pairs[pl] == 0 ? pairs.remove(pl) : pairs[pl] = pairs[pl]! - 1) : null, icon: const Icon(Icons.remove)),
+                  SizedBox(width: 64, child: Text(pairs.containsKey(pl) ? '${pairs[pl]} pair${pairs[pl] == 1 ? '' : 's'}' : 'Plenty', textAlign: TextAlign.center)),
+                  IconButton(tooltip: 'One pair more', onPressed: () => setState(() => pairs[pl] = pairs.containsKey(pl) ? pairs[pl]! + 1 : 1), icon: const Icon(Icons.add)),
+                ]),
+            ] else
+              TextButton(key: const Key('pairsOpen'), onPressed: () => setState(() => _showPairs = true), child: const Text('Only a few plates? Count them')),
           ],
           if (area.key == 'free' && items.contains('dumbbells')) ...[
             const SizedBox(height: 4),
             Row(children: [
               const Expanded(child: Text('Heaviest dumbbell')),
-              IconButton(onPressed: () => setState(() => maxDb = ((maxDb ?? 30) - fromUnit(u == Unit.kg ? 2 : 5, u)).clamp(2, 100)), icon: const Icon(Icons.remove)),
+              IconButton(tooltip: 'Heaviest dumbbell: lighter', onPressed: () => setState(() => maxDb = ((maxDb ?? 30) - fromUnit(u == Unit.kg ? 2 : 5, u)).clamp(2, 100)), icon: const Icon(Icons.remove)),
               Text(maxDb == null ? 'not set' : '${fmtWeight(maxDb!, u)} ${unitLabel(u)}'),
-              IconButton(onPressed: () => setState(() => maxDb = ((maxDb ?? 30) + fromUnit(u == Unit.kg ? 2 : 5, u)).clamp(2, 100)), icon: const Icon(Icons.add)),
+              IconButton(tooltip: 'Heaviest dumbbell: heavier', onPressed: () => setState(() => maxDb = ((maxDb ?? 30) + fromUnit(u == Unit.kg ? 2 : 5, u)).clamp(2, 100)), icon: const Icon(Icons.add)),
             ]),
           ],
         ],

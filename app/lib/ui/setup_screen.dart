@@ -355,7 +355,7 @@ class _SetupScreenState extends State<SetupScreen> {
             if (!_asked) const Padding(padding: EdgeInsets.only(top: 6), child: Dim('Answer "New to lifting?" at the top first.', size: 12)),
             if (s.settings.aiOn) ...[
               const SizedBox(height: 10),
-              OutlinedButton.icon(onPressed: p.have.isEmpty || !_asked ? null : () => _make(ai: true), icon: const Icon(Icons.auto_awesome, color: C.gold), label: const Text('Make my plan with AI')),
+              OutlinedButton.icon(onPressed: p.have.isEmpty || !_asked ? null : () => _make(ai: true), icon: Icon(Icons.auto_awesome, color: C.gold), label: const Text('Make my plan with AI')),
             ],
             if (!widget.firstRun) ...[
               const SizedBox(height: 10),

@@ -7,8 +7,8 @@ import '../theme.dart';
 import 'pose.dart';
 import 'pose_data.dart';
 
-const _fig = Color(0xFFDFE7EC);
-const _prop = Color(0xFF5B6B77);
+Color get _fig => C.fig;
+Color get _prop => C.prop;
 
 Color equipColor(Equipment e) => switch (e) {
       Equipment.barbell || Equipment.smith => C.teal,
@@ -60,7 +60,7 @@ class _ExerciseAnimState extends State<ExerciseAnim> with SingleTickerProviderSt
             width: widget.size,
             height: widget.size,
             decoration: BoxDecoration(color: C.card2, borderRadius: BorderRadius.circular(widget.size * .12)),
-            child: CustomPaint(painter: PosePainter(pose, pair, widget.e.equipment)),
+            child: Semantics(image: true, label: 'Animation of one rep of ${widget.e.name}', child: CustomPaint(painter: PosePainter(pose, pair, widget.e.equipment))),
           ),
           if (widget.showCue)
             Padding(

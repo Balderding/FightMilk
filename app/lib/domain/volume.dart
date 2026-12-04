@@ -14,6 +14,7 @@ String muscleName(String m) => '${m[0].toUpperCase()}${m.substring(1).replaceAll
 /// How much of a set each muscle gets (F224): the main muscles a full set, helpers half.
 Map<String, double> setShare(Exercise e) {
   final r = <String, double>{};
+  if (e.cardio) return r; // cardio machines work the heart, not a muscle's weekly sets (C17)
   for (final m in e.secondary) {
     r[muscleOf(m)] = 0.5;
   }
@@ -119,7 +120,7 @@ int dayMinutes(PlanDay d, Library lib) {
   var secs = 0;
   for (final it in d.items) {
     final e = lib.byId(it.exerciseId);
-    final work = e?.timed ?? false ? it.repHigh : 40;
+    final work = e?.cardio ?? false ? it.repHigh * 60 : (e?.timed ?? false ? it.repHigh : 40); // cardio: minutes (C17)
     secs += 60 + it.sets * work + (it.sets - 1).clamp(0, 99) * it.restSec;
   }
   secs += (d.items.length - 1).clamp(0, 99) * 60; // rest before the next exercise

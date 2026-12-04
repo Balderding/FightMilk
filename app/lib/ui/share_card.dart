@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../data/export.dart';
+import '../data/past_workouts.dart' show activeMinutes;
+import '../domain/cardio.dart' show cardioSetText;
 import '../domain/exercise.dart';
 import '../domain/library.dart';
 import '../domain/reports.dart';
@@ -37,7 +39,7 @@ class CardData {
 String _day(DateTime d) => fmtDate(d);
 String _f(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-').replaceAll(RegExp(r'^-|-$'), '');
 
-CardData workoutCard(String name, DateTime start, DateTime? end, List<SetLog> sets, Library lib, Unit u, {int records = 0}) {
+CardData workoutCard(String name, DateTime start, DateTime? end, List<SetLog> sets, Library lib, Unit u, {int records = 0, int pausedMs = 0}) {
   final work = [for (final x in sets) if (x.counts) x];
   final vol = work.fold<double>(0, (a, x) => a + x.kg * x.reps);
   final by = <String, List<SetLog>>{};
@@ -48,7 +50,7 @@ CardData workoutCard(String name, DateTime start, DateTime? end, List<SetLog> se
     kicker: _day(start),
     title: name,
     stats: [
-      if (end != null) ('Minutes', '${end.difference(start).inMinutes}'),
+      if (end != null) ('Minutes', '${activeMinutes(start, end, pausedMs)}'), // paused time left out (A3)
       ('Sets', '${work.length}'),
       ('Lifted', '${fmtNum(toUnit(vol, u).roundToDouble())} ${unitLabel(u)}'),
       if (records > 0) ('Records', '$records'),
@@ -58,6 +60,7 @@ CardData workoutCard(String name, DateTime start, DateTime? end, List<SetLog> se
         () {
           final ex = lib.byId(e.key);
           final best = e.value.reduce((a, b) => a.kg * (1 + a.reps / 30) >= b.kg * (1 + b.reps / 30) ? a : b);
+          if (ex?.cardio == true) return '${ex!.name}: ${cardioSetText(e.value.last, ex, u)}'; // C17
           return '${ex?.name ?? e.key}: ${e.value.length} × ${ex?.timed == true ? '${best.secs ?? best.reps} s' : '${best.kg > 0 ? '${fmtWeight(best.kg, u)} ${unitLabel(u)} × ' : ''}${best.reps}'}';
         }(),
       if (by.length > 7) '+ ${by.length - 7} more',
@@ -108,10 +111,10 @@ class ShareCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = switch (style) { CardStyle.dark => C.bg, CardStyle.light => const Color(0xFFF4F6F7), CardStyle.clear => Colors.transparent };
+    final bg = switch (style) { CardStyle.dark => darkPalette.bg, CardStyle.light => const Color(0xFFF4F6F7), CardStyle.clear => Colors.transparent };
     final fg = style == CardStyle.light ? const Color(0xFF10171C) : Colors.white;
     final dim = style == CardStyle.light ? const Color(0xFF55636B) : const Color(0xFFB8C4CA);
-    final accent = style == CardStyle.light ? const Color(0xFF0B7A5A) : C.teal; // green on light, never red
+    final accent = style == CardStyle.light ? const Color(0xFF0B7A5A) : darkPalette.teal; // green on light, never red; the shared card keeps its own colours whatever the app's theme
     final shadow = style == CardStyle.clear ? const [Shadow(blurRadius: 6, color: Color(0xAA000000))] : null;
     TextStyle t(double size, Color c, {FontWeight w = FontWeight.w400}) => TextStyle(fontSize: size, color: c, fontWeight: w, shadows: shadow, decoration: TextDecoration.none);
     return SizedBox(

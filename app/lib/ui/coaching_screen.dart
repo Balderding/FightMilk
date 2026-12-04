@@ -55,7 +55,7 @@ class _ChangesScreenState extends State<ChangesScreen> {
       body: ListView(padding: const EdgeInsets.all(12), children: [
         Card(
           child: ListTile(
-            leading: const Icon(Icons.auto_awesome, color: C.teal),
+            leading: Icon(Icons.auto_awesome, color: C.teal),
             title: const Text('AI changes'),
             subtitle: Dim('${s.aiChanges.length} change${s.aiChanges.length == 1 ? '' : 's'} the AI made, each with Undo', size: 12),
             trailing: const Icon(Icons.chevron_right),
@@ -143,7 +143,7 @@ class TipCard extends StatelessWidget {
       key: const Key('tipCard'),
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       child: ListTile(
-        leading: const Icon(Icons.lightbulb_outline, color: C.gold),
+        leading: Icon(Icons.lightbulb_outline, color: C.gold),
         title: Text(first == null ? 'Tip' : 'Tip for day ${s.daysSinceStart! + 1}'),
         subtitle: Dim(first ?? tipOfDay(now), size: 12.5),
         trailing: IconButton(tooltip: 'Put away for today', icon: const Icon(Icons.close, size: 18), onPressed: s.hideTip),
@@ -208,7 +208,7 @@ class StallCard extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Row(children: [Icon(Icons.trending_flat, color: C.gold, size: 20), SizedBox(width: 6), Text('Stuck', style: TextStyle(fontWeight: FontWeight.w600))]),
+                Row(children: [Icon(Icons.trending_flat, color: C.gold, size: 20), SizedBox(width: 6), Text('Stuck', style: TextStyle(fontWeight: FontWeight.w600))]),
                 const SizedBox(height: 4),
                 Dim(stallAdvice(e, st, cause: snap.data?.$2, u: s.unit), size: 13),
                 Wrap(spacing: 4, children: [

@@ -9,11 +9,13 @@ import '../domain/plates.dart';
 import '../domain/reports.dart';
 import '../domain/stats.dart';
 import '../domain/units.dart';
+import 'a11y.dart';
 import 'app_state.dart';
 import 'history_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'share_card.dart';
+import '../data/past_workouts.dart';
 
 /// Progress, batch 17 (F252-F274): the lift chart with its choices, the tables, the records,
 /// the records board and the dashboard tiles.
@@ -55,7 +57,8 @@ class _LiftChartState extends State<LiftChart> {
     final sets = <SetLog>[for (final id in ids) ...await s.repo.setsOf(id)]..sort((a, b) => (a.at ?? DateTime(0)).compareTo(b.at ?? DateTime(0)));
     final other = compare == null ? const <SetLog>[] : await s.repo.setsOf(compare!.id);
     final hist = await s.repo.history();
-    final minutes = {for (final h in hist) if (h.finished != null) h.id: h.finished!.difference(h.started).inMinutes};
+    final paused = await s.repo.pausedMsAll(); // A3: paused time is not workout time
+    final minutes = {for (final h in hist) if (h.finished != null) h.id: activeMinutes(h.started, h.finished, paused[h.id] ?? 0)};
     final body = [for (final b in await s.repo.bodyLog()) if (b.$3 != null) (b.$2, b.$3!)];
     return _Data(sets, other, minutes, body, {for (final h in hist) h.id: h});
   }
@@ -181,7 +184,9 @@ class _LiftChartState extends State<LiftChart> {
                       v1 = b;
                     }),
                     onTapUp: (g) => setState(() => sel = ChartPainter.nearest(pts, g.localPosition, Size(box.maxWidth, 200), v0, v1, pr == null ? null : (pr.$2, pr.$3))),
-                    child: CustomPaint(
+                    child: ChartLabel(
+                      seriesSummary('${e.name}, ${chartLabelFor(kind, e)}', [for (final p in pts) (p.at, show(p.v))], kindUnit(kind, u)),
+                      child: CustomPaint(
                       size: Size(box.maxWidth, 200),
                       painter: ChartPainter(
                         pts: [for (final p in pts) Pt(p.at, show(p.v), p.session)],
@@ -198,6 +203,7 @@ class _LiftChartState extends State<LiftChart> {
                         lines: _levelLine(all, show),
                       ),
                     ),
+                    ),
                   ),
                 ),
               if (v0 > 0 || v1 < 1) Align(alignment: Alignment.centerRight, child: TextButton(onPressed: () => setState(() {
@@ -206,8 +212,8 @@ class _LiftChartState extends State<LiftChart> {
                   }), child: const Text('Show all'))),
               Wrap(spacing: 10, children: [
                 Dim('${chartLabelFor(kind, e)}${kind == ChartKind.weightAt ? ' ($reps+)' : ''} · ${kindUnit(kind, u)}', size: 12),
-                if (compare != null) Text('— ${compare!.name}', style: const TextStyle(color: C.gold, fontSize: 12)),
-                if (showBody) const Text('— body weight', style: TextStyle(color: C.sky, fontSize: 12)),
+                if (compare != null) Text('— ${compare!.name}', style: TextStyle(color: C.gold, fontSize: 12)),
+                if (showBody) Text('— body weight', style: TextStyle(color: C.sky, fontSize: 12)),
                 if (pr != null) Dim('Heading: ${pr.$1 >= 0 ? '+' : ''}${fmtNum(show(pr.$1))} ${kindUnit(kind, u)} a week', size: 12),
               ]),
               if (sel != null) _point(d, sel!),
@@ -440,13 +446,13 @@ class LiftTables extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final u = s.unit;
+    final u = s.unitFor(e.id); // A4: the lift's own unit
     final grid = repMaxGrid(sets);
     final max = grid.first.$3;
     if (max <= 0 || e.bodyweight || e.timed) return const SizedBox.shrink();
-    final ps = s.plateSetup;
-    final bar = barFor(e, barKg: ps.bar, smithKg: ps.smith);
-    String w(double kg) => fmtWeight(roundToStep(kg, e.step, u), u);
+    final ps = s.plateSetupIn(u);
+    final bar = s.barOf(e); // A5: its own bar, trap bar or EZ bar
+    String w(double kg) => fmtWeight(roundEx(kg, e, u), u);
     return Card(
       child: ExpansionTile(
         shape: const Border(),
@@ -462,7 +468,7 @@ class LiftTables extends StatelessWidget {
               SizedBox(width: 70, child: Text('${w(kg)} ${unitLabel(u)}')),
               if (bar != null)
                 Expanded(
-                    child: Dim(plateLine(roundToStep(kg, e.step, u), bar, ps.plates, u), size: 12)),
+                    child: Dim(plateLine(roundEx(kg, e, u), bar, ps.plates, u, pairs: ps.pairs), size: 12)),
             ]),
           const SizedBox(height: 10),
           const Text('Best weight for reps', style: TextStyle(fontWeight: FontWeight.w600)),
@@ -535,8 +541,8 @@ class _LiftRecordsState extends State<LiftRecords> {
               padding: const EdgeInsets.symmetric(vertical: 2),
               child: Row(children: [
                 Expanded(child: Text(recordLabel[k]!)),
-                Text(cur[k] == null ? '–' : recordText(cur[k]!, u, bodyweight: e.bodyweight), style: const TextStyle(color: C.gold, fontWeight: FontWeight.w600)),
-                SizedBox(width: 84, child: Text(cur[k] == null ? '' : fmtDate(cur[k]!.at), textAlign: TextAlign.right, style: const TextStyle(color: C.dim, fontSize: 12))),
+                Text(cur[k] == null ? '–' : recordText(cur[k]!, u, bodyweight: e.bodyweight), style: TextStyle(color: C.gold, fontWeight: FontWeight.w600)),
+                SizedBox(width: 84, child: Text(cur[k] == null ? '' : fmtDate(cur[k]!.at), textAlign: TextAlign.right, style: TextStyle(color: C.dim, fontSize: 12))),
               ]),
             ),
           ExpansionTile(
@@ -687,7 +693,7 @@ class DashboardCard extends StatelessWidget {
                     SizedBox(
                       width: 140,
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(v[t] ?? '…', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: C.teal)),
+                        Text(v[t] ?? '…', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: C.teal)),
                         Dim(dashTiles[t]!, size: 12),
                       ]),
                     ),

@@ -7915,6 +7915,95 @@
    "timed": false,
    "icon": "olympic_kettlebell",
    "about": "Swing the bell up, catch it at the chest and squat. Flowing full-body work."
+  },
+  {
+   "id": "treadmill",
+   "name": "Treadmill",
+   "equipment": "machine",
+   "primary": [
+    "cardio"
+   ],
+   "secondary": [],
+   "pattern": "cardio",
+   "swap": "cardio",
+   "joints": [
+    "knees",
+    "ankles"
+   ],
+   "repLow": 10,
+   "repHigh": 30,
+   "step": "bodyweight",
+   "bodyweight": true,
+   "compound": false,
+   "timed": true,
+   "icon": "cardio_treadmill",
+   "about": "Walk or run on the belt. Log the time, the distance and the speed (km/h). A slight incline of 1% feels like running outside."
+  },
+  {
+   "id": "exercise_bike",
+   "name": "Exercise bike",
+   "equipment": "machine",
+   "primary": [
+    "cardio"
+   ],
+   "secondary": [],
+   "pattern": "cardio",
+   "swap": "cardio",
+   "joints": [
+    "knees"
+   ],
+   "repLow": 10,
+   "repHigh": 30,
+   "step": "bodyweight",
+   "bodyweight": true,
+   "compound": false,
+   "timed": true,
+   "icon": "cardio_bike",
+   "about": "Upright or recumbent bike. Saddle at hip height, a slight bend in the knee at the bottom. Log the time, the distance and the level."
+  },
+  {
+   "id": "rowing_machine",
+   "name": "Rowing machine",
+   "equipment": "machine",
+   "primary": [
+    "cardio"
+   ],
+   "secondary": [],
+   "pattern": "cardio",
+   "swap": "cardio",
+   "joints": [
+    "lowerBack"
+   ],
+   "repLow": 10,
+   "repHigh": 30,
+   "step": "bodyweight",
+   "bodyweight": true,
+   "compound": false,
+   "timed": true,
+   "icon": "cardio_rower",
+   "about": "Legs, then back, then arms; back the other way round. Log the time, the distance and the damper or level."
+  },
+  {
+   "id": "elliptical",
+   "name": "Elliptical",
+   "equipment": "machine",
+   "primary": [
+    "cardio"
+   ],
+   "secondary": [],
+   "pattern": "cardio",
+   "swap": "cardio",
+   "joints": [
+    "knees"
+   ],
+   "repLow": 10,
+   "repHigh": 30,
+   "step": "bodyweight",
+   "bodyweight": true,
+   "compound": false,
+   "timed": true,
+   "icon": "cardio_elliptical",
+   "about": "Easy on the joints: stand tall, push and pull the handles. Log the time, the distance and the level."
   }
  ]
 }

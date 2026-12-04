@@ -44,6 +44,11 @@ class Exercise {
   /// gives, so less of it is progress. Stored sets keep the assistance as their weight.
   bool get assisted => !bodyweight && RegExp(r'(^|[ _])assisted([ _]|$)').hasMatch('$id ${name.toLowerCase()}');
 
+  /// A cardio machine (treadmill, bike, rower, elliptical; wave 2 C17): logged as time, distance
+  /// and the machine's level or speed, never as a weight. Its sets count toward nothing in
+  /// strength: no weight, no est. 1RM, no muscle sets, no progression.
+  bool get cardio => pattern == 'cardio';
+
   const Exercise({
     required this.id,
     required this.name,
@@ -177,6 +182,7 @@ class SetLog {
   final String side; // '' both, 'L', 'R'
   final int? secs; // time (holds, cardio)
   final double? meters; // distance (carries, cardio)
+  final double? level; // cardio: the machine's level, or the treadmill's speed in km/h (C17)
   /// The plan slot the set belongs to (its lift key, "bench_press#F"): the same exercise twice in a
   /// day keeps its sets apart. null = logged before slots existed (= the exercise id).
   final String? slot;
@@ -197,6 +203,7 @@ class SetLog {
     this.side = '',
     this.secs,
     this.meters,
+    this.level,
     this.slot,
   });
 
@@ -225,6 +232,7 @@ class SetLog {
         'side': side,
         'secs': secs,
         'meters': meters,
+        if (level != null) 'level': level,
         'slot': slot,
       };
 
@@ -244,6 +252,7 @@ class SetLog {
         side: (j['side'] ?? '') as String,
         secs: j['secs'] as int?,
         meters: (j['meters'] as num?)?.toDouble(),
+        level: (j['level'] as num?)?.toDouble(),
         slot: j['slot'] as String?,
       );
 }

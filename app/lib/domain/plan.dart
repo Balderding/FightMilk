@@ -188,13 +188,16 @@ class PlanItem {
   /// The person set this exercise's rest themselves (Plan sheet or Ask AI): it wins over Smart
   /// rest and a fixed rest. The plan maker's rest is only a default (0.9.9 bug 11).
   final bool ownRest;
+  /// A6: a short note on this slot of the plan ("pause 2 s", "tempo 3-1-1"), shown in the workout.
+  /// It belongs to the slot, not the exercise (the pinned exercise note is the other one).
+  final String note;
 
   const PlanItem(
-      {required this.exerciseId, required this.sets, required this.repLow, required this.repHigh, required this.restSec, this.style = '', this.group, this.perSet, this.tier = '', this.tmOf = '', this.bump = '', this.ownRest = false});
+      {required this.exerciseId, required this.sets, required this.repLow, required this.repHigh, required this.restSec, this.style = '', this.group, this.perSet, this.tier = '', this.tmOf = '', this.bump = '', this.ownRest = false, this.note = ''});
 
   /// A plan item from per-set targets: sets, the rep range and the last-set style follow them.
-  factory PlanItem.of(String exerciseId, List<SetSpec> sets, {int rest = 120, String tier = '', String tmOf = '', String bump = '', int? group}) {
-    final plain = sets.every((x) => x.pct == null && x.reps == sets.first.reps && x.hi == sets.first.hi) && sets.take(sets.length - 1).every((x) => !x.amrap);
+  factory PlanItem.of(String exerciseId, List<SetSpec> sets, {int rest = 120, String tier = '', String tmOf = '', String bump = '', int? group, String note = ''}) {
+    final plain = sets.every((x) => x.pct == null && x.rpe == null && x.rir == null && x.reps == sets.first.reps && x.hi == sets.first.hi) && sets.take(sets.length - 1).every((x) => !x.amrap);
     final lo = sets.map((x) => x.reps).reduce((a, b) => a < b ? a : b);
     final hi = sets.map((x) => x.hi ?? x.reps).reduce((a, b) => a > b ? a : b);
     return PlanItem(
@@ -209,6 +212,7 @@ class PlanItem {
       tmOf: tmOf,
       bump: bump,
       group: group,
+      note: note,
     );
   }
 
@@ -229,7 +233,8 @@ class PlanItem {
           String? tier,
           String? tmOf,
           String? bump,
-          bool? ownRest}) =>
+          bool? ownRest,
+          String? note}) =>
       PlanItem(
         exerciseId: exerciseId ?? this.exerciseId,
         sets: sets ?? this.sets,
@@ -243,6 +248,7 @@ class PlanItem {
         tmOf: tmOf ?? this.tmOf,
         bump: bump ?? this.bump,
         ownRest: ownRest ?? this.ownRest,
+        note: note ?? this.note,
       );
 
   Map<String, dynamic> toJson() => {
@@ -258,11 +264,13 @@ class PlanItem {
         if (tmOf.isNotEmpty) 'tmOf': tmOf,
         if (bump.isNotEmpty) 'bump': bump,
         if (ownRest) 'ownRest': true,
+        if (note.isNotEmpty) 'note': note,
       };
 
   factory PlanItem.fromJson(Map<String, dynamic> j) => PlanItem(
         exerciseId: j['exercise'] as String,
         ownRest: j['ownRest'] == true,
+        note: j['note'] is String ? cleanSlotNote(j['note'] as String) : '',
         style: (j['style'] ?? '') as String,
         group: j['group'] as int?,
         perSet: j['perSet'] == null ? null : [for (final x in j['perSet'] as List) SetSpec.fromJson(x as Map<String, dynamic>)],
@@ -274,6 +282,15 @@ class PlanItem {
         repHigh: j['repHigh'] as int,
         restSec: j['rest'] as int,
       );
+}
+
+/// The longest slot note (A6): one short line in the workout.
+const slotNoteMax = 80;
+
+/// A slot note as stored: one line, trimmed, at most [slotNoteMax] characters.
+String cleanSlotNote(String v) {
+  final t = v.replaceAll(RegExp(r'\s+'), ' ').trim();
+  return t.length > slotNoteMax ? t.substring(0, slotNoteMax).trimRight() : t;
 }
 
 /// Where a plan item's weights live: the exercise, or "id#T2" for a second slot of the same lift.

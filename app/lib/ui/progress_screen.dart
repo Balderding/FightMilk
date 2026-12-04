@@ -49,8 +49,8 @@ class _ProgressScreenState extends State<ProgressScreen> {
           return ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 24), children: [
             Row(children: [
               const Expanded(child: Text('Progress', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700))),
-              if (!s.settings.simple) IconButton(tooltip: 'Goals', icon: const Icon(Icons.flag_outlined, color: C.teal), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => GoalsScreen(s: s)))),
-              IconButton(tooltip: 'Records', icon: const Icon(Icons.emoji_events_outlined, color: C.gold), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RecordsScreen(s: s)))),
+              if (!s.settings.simple) IconButton(tooltip: 'Goals', icon: Icon(Icons.flag_outlined, color: C.teal), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => GoalsScreen(s: s)))),
+              IconButton(tooltip: 'Records', icon: Icon(Icons.emoji_events_outlined, color: C.gold), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RecordsScreen(s: s)))),
               TextButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CalculatorsScreen(s: s))), icon: const Icon(Icons.calculate_outlined), label: const Text('Calculators')),
             ]),
             if (!s.settings.simple) DashboardCard(s: s),
@@ -162,7 +162,6 @@ class _BodyCardState extends State<BodyCard> {
   @override
   Widget build(BuildContext context) {
     final s = widget.s;
-    final u = s.unit;
     return FutureBuilder<List<(String, DateTime, double?, double?)>>(
       future: s.repo.bodyLog(),
       builder: (c, snap) {
@@ -179,19 +178,20 @@ class _BodyCardState extends State<BodyCard> {
               ]),
               if (l.isEmpty) const Dim('No weigh-ins yet. Stays on this phone.', size: 12),
               if (l.isNotEmpty) ...[
-                Text('${fmtWeight(l.first.$3!, u)} ${unitLabel(u)}', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
+                Text(fmtBody(l.first.$3!, s.bodyUnit), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
                 // a body weight goal (F295)
                 for (final g in s.aims.where((g) => g.kind == 'body'))
-                  Dim('Goal ${fmtWeight(g.target, u)} ${unitLabel(u)}: ${(l.first.$3! - g.target).abs() < 0.05 ? 'reached' : '${fmtWeight((l.first.$3! - g.target).abs(), u)} ${unitLabel(u)} to go'}${g.by == null ? '' : ' by ${g.by!.year}-${g.by!.month}-${g.by!.day}'}', size: 12),
-                if (avg != null && week.length > 1) Dim('7-day average ${fmtWeight(avg, u)} ${unitLabel(u)} (${week.length} weigh-ins)', size: 12),
+                  Dim('Goal ${fmtBody(g.target, s.bodyUnit)}: ${(l.first.$3! - g.target).abs() < 0.05 ? 'reached' : '${fmtBodyChange((l.first.$3! - g.target).abs(), s.bodyUnit)} to go'}${g.by == null ? '' : ' by ${g.by!.year}-${g.by!.month}-${g.by!.day}'}', size: 12),
+                if (avg != null && week.length > 1) Dim('7-day average ${fmtBody(avg, s.bodyUnit)} (${week.length} weigh-ins)', size: 12),
                 const SizedBox(height: 4),
                 for (final x in l.take(5))
                   Row(children: [
                     Expanded(child: Dim('${x.$2.year}-${x.$2.month.toString().padLeft(2, '0')}-${x.$2.day.toString().padLeft(2, '0')}', size: 13)),
-                    Text('${fmtWeight(x.$3!, u)} ${unitLabel(u)}'),
+                    Text(fmtBody(x.$3!, s.bodyUnit)),
                     IconButton(
+                      tooltip: 'Remove this weigh-in',
                       visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.close, size: 16, color: C.dim),
+                      icon: Icon(Icons.close, size: 16, color: C.dim),
                       onPressed: () async {
                         await s.repo.deleteBody(x.$1);
                         if (mounted) setState(() {});

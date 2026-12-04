@@ -334,7 +334,7 @@ DateTime windowStart(String w, DateTime now) => switch (w) {
 String recordText(Rec r, Unit u, {bool bodyweight = false}) => switch (r.kind) {
       RecordKind.mostReps => '${r.value.round()} reps${r.set != null && r.set!.kg > 0 && !bodyweight ? ' at ${fmtWeight(r.set!.kg, u)} ${unitLabel(u)}' : (r.set != null && r.set!.kg > 0 ? ' +${fmtWeight(r.set!.kg, u)} ${unitLabel(u)}' : '')}',
       RecordKind.longestHold => '${r.value ~/ 60}:${(r.value.round() % 60).toString().padLeft(2, '0')}',
-      RecordKind.farthest => '${fmtNum(r.value)} m',
+      RecordKind.farthest => r.value >= 1000 ? '${fmtNum(r.value / 1000)} km' : '${fmtNum(r.value)} m', // cardio distances in km (C17)
       RecordKind.leastAssist => '${r.value <= 0 ? 'No help' : '${fmtWeight(r.value, u)} ${unitLabel(u)} help'}${r.set == null ? '' : ' × ${r.set!.reps}'}',
       RecordKind.addedWeight => '+${fmtWeight(r.value, u)} ${unitLabel(u)}${r.set == null ? '' : ' × ${r.set!.reps}'}',
       RecordKind.e1rm || RecordKind.heaviest => '${fmtWeight(r.value, u)} ${unitLabel(u)}${r.kind == RecordKind.heaviest && r.set != null ? ' × ${r.set!.reps}' : ''}',

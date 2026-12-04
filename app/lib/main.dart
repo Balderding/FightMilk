@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show LicenseEntryWithLineBreaks, LicenseRegistry, kDebugMode;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -24,6 +25,7 @@ import 'ui/shortcuts.dart';
 import 'ui/setup_screen.dart';
 import 'ui/theme.dart';
 import 'ui/today_screen.dart';
+import 'ui/wide_layout.dart';
 import 'ui/widgets.dart' show toast;
 import 'ui/import_screen.dart';
 import 'domain/import.dart' show looksLikeCsv, readImport;
@@ -55,6 +57,35 @@ class _WorkoutAppState extends State<WorkoutApp> {
   // held here so "Try again" can start it again (the recovery screen, F431)
   late Future<AppState> _load = _start();
   bool _forced = false;
+
+  // C15: a theme change redraws every screen at once, the one you are on included
+  @override
+  void initState() {
+    super.initState();
+    currentPalette.addListener(_themeChanged);
+  }
+
+  @override
+  void dispose() {
+    currentPalette.removeListener(_themeChanged);
+    super.dispose();
+  }
+
+  void _themeChanged() {
+    if (!mounted) return;
+    void redraw() {
+      if (!mounted) return;
+      setState(() {});
+      redrawAll(context as Element);
+    }
+
+    // never mark widgets while a frame is being built
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => redraw());
+    } else {
+      redraw();
+    }
+  }
 
   Future<AppState> _start() async {
     try {
@@ -108,6 +139,7 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> with WidgetsBindingObserver {
   int tab = 0;
+  int? beside; // C19: the page picked to sit beside the tab on a wide screen
 
   static const _incoming = MethodChannel('workout/incoming');
   bool _reading = false;
@@ -207,7 +239,19 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         builder: (c, _) {
           final s = widget.s;
           if (s.profile == null || s.plan == null) return SetupScreen(s: s, firstRun: true);
-          final pages = [TodayScreen(s: s), PlanScreen(s: s), HistoryScreen(s: s), ProgressScreen(s: s), SettingsScreen(s: s)];
+          Widget page(int i) => switch (i) { 0 => TodayScreen(s: s), 1 => PlanScreen(s: s), 2 => HistoryScreen(s: s), 3 => ProgressScreen(s: s), _ => SettingsScreen(s: s) };
+          // C19: tablets and unfolded phones get a rail and, wide enough, a second page
+          if (MediaQuery.sizeOf(c).width >= railWidth) {
+            return WideHome(
+              tab: tab,
+              beside: besideFor(tab, beside),
+              twoPanes: s.settings.twoPane,
+              page: page,
+              onTab: (i) => setState(() => tab = i),
+              onBeside: (i) => setState(() => beside = i),
+            );
+          }
+          final pages = [for (var i = 0; i < 5; i++) page(i)];
           return Scaffold(
             body: pages[tab],
             bottomNavigationBar: NavigationBar(

@@ -8,7 +8,9 @@ import '../domain/reports.dart';
 import '../domain/stats.dart';
 import '../domain/units.dart';
 import '../domain/volume.dart';
+import 'a11y.dart';
 import 'app_state.dart';
+import 'cardio_ui.dart' show CardioReportCard;
 import 'history_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -85,7 +87,7 @@ class WeekStripCard extends StatelessWidget {
                               color: strip[i] ? C.green : C.card2,
                               border: planned.contains(i + 1) && !strip[i] ? Border.all(color: C.teal, width: 1.5) : null,
                             ),
-                            child: strip[i] ? const Icon(Icons.check, size: 12, color: C.onTeal) : null,
+                            child: strip[i] ? Icon(Icons.check, size: 12, color: C.onTeal) : null,
                           ),
                         ]),
                       ),
@@ -175,7 +177,7 @@ class _WeekTab extends StatelessWidget {
     final now = DateTime.now();
     final (w, last, ago) = weekReports(now, a.ws, a.sets, s.lib);
     final pw = perWeek(a.ws, now);
-    final (acute, usual, loadWeeks) = trainingLoad(a.sets, now);
+    final (acute, usual, loadWeeks) = trainingLoad([for (final x in a.sets) if (s.lib.byId(x.exerciseId)?.cardio != true) x], now); // strength sets only (C17)
     final kept = planKept(a.ws, a.sets, now, s.perWeekGoal);
     return ListView(padding: const EdgeInsets.all(12), children: [
       _reportCard(s, now.weekday == 7 ? 'This week' : 'This week so far', w, vs: last, vsLabel: 'last wk', vs2: ago, vs2Label: '4 wk ago'),
@@ -187,10 +189,11 @@ class _WeekTab extends StatelessWidget {
             const Text('Workouts per week', style: TextStyle(fontWeight: FontWeight.w700)),
             Dim('Bars: workouts a week (gold line: your ${s.perWeekGoal}); under each: average minutes.', size: 12),
             const SizedBox(height: 6),
-            SizedBox(height: 96 + textHeight(paintLabel(context)), child: CustomPaint(size: Size.infinite, painter: _Bars([for (final x in pw) x.$2.toDouble()], goal: s.perWeekGoal.toDouble(), labels: [for (final x in pw) x.$3 == 0 ? '' : '${x.$3}'], label: paintLabel(context)))),
+            SizedBox(height: 96 + textHeight(paintLabel(context)), child: ChartLabel(weeksSummary(pw, s.perWeekGoal), child: CustomPaint(size: Size.infinite, painter: _Bars([for (final x in pw) x.$2.toDouble()], goal: s.perWeekGoal.toDouble(), labels: [for (final x in pw) x.$3 == 0 ? '' : '${x.$3}'], label: paintLabel(context))))),
           ]),
         ),
       ),
+      CardioReportCard(s: s, sets: a.sets, now: now), // C17: only when cardio was logged
       Card(
         child: ListTile(
           title: const Text('Training load'),
@@ -251,7 +254,7 @@ class _MonthTabState extends State<_MonthTab> {
         ]),
       ),
       _reportCard(s, '${_monthNames[cur.month - 1]} ${cur.year}', r, vs: prev, vsLabel: 'vs month before'),
-      if (r.mostImproved.isNotEmpty) Card(child: ListTile(leading: const Icon(Icons.emoji_events_outlined, color: C.gold), title: const Text('Lift of the month'), subtitle: Dim('${r.mostImproved.first.$1.name}: +${fmtWeight(r.mostImproved.first.$2, s.unit)} ${unitLabel(s.unit)} est. 1-rep max', size: 12))),
+      if (r.mostImproved.isNotEmpty) Card(child: ListTile(leading: Icon(Icons.emoji_events_outlined, color: C.gold), title: const Text('Lift of the month'), subtitle: Dim('${r.mostImproved.first.$1.name}: +${fmtWeight(r.mostImproved.first.$2, s.unit)} ${unitLabel(s.unit)} est. 1-rep max', size: 12))),
       Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: () => _recap(context, s, '${_monthNames[cur.month - 1]} ${cur.year}', r), icon: const Icon(Icons.auto_stories_outlined), label: const Text('Recap pages'))),
     ]);
   }
@@ -350,7 +353,7 @@ class _AllTimeTab extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('Running total lifted', style: TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
-              SizedBox(height: 90, child: CustomPaint(size: Size.infinite, painter: _Line([for (final x in run) toUnit(x.$2, u)]))),
+              SizedBox(height: 90, child: ChartLabel(runningSummary([for (final x in run) (x.$1, toUnit(x.$2, u))], unitLabel(u)), child: CustomPaint(size: Size.infinite, painter: _Line([for (final x in run) toUnit(x.$2, u)])))),
             ]),
           ),
         ),
@@ -364,7 +367,7 @@ class _AllTimeTab extends StatelessWidget {
             const Text('When you train', style: TextStyle(fontWeight: FontWeight.w700)),
             const Dim('Weekday by hour; darker = more workouts.', size: 12),
             const SizedBox(height: 4),
-            SizedBox(height: _When.heightFor(paintLabel(context)), child: CustomPaint(size: Size.infinite, painter: _When(grid, paintLabel(context)))),
+            SizedBox(height: _When.heightFor(paintLabel(context)), child: ChartLabel(whenSummary(grid), child: CustomPaint(size: Size.infinite, painter: _When(grid, paintLabel(context))))),
           ]),
         ),
       ),
@@ -380,7 +383,7 @@ class _AllTimeTab extends StatelessWidget {
               const SizedBox(height: 10),
               Text('Badges (${badges.length})', style: const TextStyle(fontWeight: FontWeight.w700)),
               Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final b in badges) Tooltip(message: b.how, child: Chip(avatar: const Icon(Icons.military_tech, size: 16, color: C.gold), label: Text(b.name, style: const TextStyle(fontSize: 12)))),
+                for (final b in badges) Tooltip(message: b.how, child: Chip(avatar: Icon(Icons.military_tech, size: 16, color: C.gold), label: Text(b.name, style: const TextStyle(fontSize: 12)))),
               ]),
             ]),
           ),
@@ -429,9 +432,9 @@ Future<void> _recap(BuildContext context, AppState s, String title, Report r) =>
                   color: C.card2,
                   child: Center(
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Text(a, style: const TextStyle(fontSize: 18, color: C.dim)),
+                      Text(a, style: TextStyle(fontSize: 18, color: C.dim)),
                       const SizedBox(height: 12),
-                      Text(b, textAlign: TextAlign.center, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: C.teal)),
+                      Text(b, textAlign: TextAlign.center, style: TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: C.teal)),
                       const SizedBox(height: 12),
                       Text(c, textAlign: TextAlign.center, style: const TextStyle(fontSize: 15)),
                     ]),
@@ -448,7 +451,7 @@ class _Bars extends CustomPainter {
   final double goal;
   final List<String> labels;
   final TextStyle label;
-  _Bars(this.v, {required this.goal, this.labels = const [], this.label = const TextStyle(color: C.dim, fontSize: minText)});
+  _Bars(this.v, {required this.goal, this.labels = const [], TextStyle? label}) : label = label ?? TextStyle(color: C.dim, fontSize: minText);
   @override
   void paint(Canvas canvas, Size size) {
     if (v.isEmpty) return;
@@ -556,9 +559,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
         final ids = {for (final x in a.sets) x.exerciseId};
         return ListView(padding: const EdgeInsets.all(12), children: [
           Row(children: [
-            IconButton(onPressed: () => setState(() => month = DateTime(month.year, month.month - 1)), icon: const Icon(Icons.chevron_left)),
+            IconButton(tooltip: 'Month before', onPressed: () => setState(() => month = DateTime(month.year, month.month - 1)), icon: const Icon(Icons.chevron_left)),
             Expanded(child: Text('${_monthNames[month.month - 1]} ${month.year}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
-            IconButton(onPressed: () => setState(() => month = DateTime(month.year, month.month + 1)), icon: const Icon(Icons.chevron_right)),
+            IconButton(tooltip: 'Month after', onPressed: () => setState(() => month = DateTime(month.year, month.month + 1)), icon: const Icon(Icons.chevron_right)),
           ]),
           GridView.count(
             crossAxisCount: 7,
@@ -574,7 +577,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   final hit = match?.contains(day) ?? false;
                   // a planned day from today on (moved days follow); tap it to move it
                   final ahead = !day.isBefore(dayOf(now)) && !trained && s.plannedOn(day);
-                  return InkWell(
+                  return Semantics(
+                    label: '${spokenDate(day)}${trained ? ', trained' : ''}${hit ? ', matches the filter' : ''}${ahead ? ', planned' : ''}${day == dayOf(now) ? ', today' : ''}',
+                    button: trained || ahead,
+                    child: InkWell(
                     key: ValueKey('cal-${AppState.dateKey(day)}'),
                     onTap: trained ? () => _day(context, a, day) : (ahead ? () => _move(context, day) : null),
                     child: Container(
@@ -584,9 +590,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
                         color: hit ? C.gold : (trained ? C.teal.withValues(alpha: match == null ? 0.85 : 0.35) : null),
                         border: ahead ? Border.all(color: C.teal, width: 1.5) : (day == dayOf(now) ? Border.all(color: C.dim) : null),
                       ),
-                      child: Center(child: Text('$d', style: TextStyle(color: trained ? C.onTeal : C.text, fontWeight: trained ? FontWeight.w700 : FontWeight.normal))),
+                      child: Center(child: ExcludeSemantics(child: Text('$d', style: TextStyle(color: trained ? C.onTeal : C.text, fontWeight: trained ? FontWeight.w700 : FontWeight.normal)))),
                     ),
-                  );
+                  ));
                 }(),
             ],
           ),
@@ -637,7 +643,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 Text('${month.year}', style: const TextStyle(fontWeight: FontWeight.w700)),
                 const Dim('Each square a day; darker = more lifted.', size: 12),
                 const SizedBox(height: 6),
-                SizedBox(height: 7 * 7.0 + 2, child: CustomPaint(size: Size.infinite, painter: _Year(month.year, vol))),
+                SizedBox(height: 7 * 7.0 + 2, child: ChartLabel(yearSummary(month.year, vol), child: CustomPaint(size: Size.infinite, painter: _Year(month.year, vol)))),
               ]),
             ),
           ),

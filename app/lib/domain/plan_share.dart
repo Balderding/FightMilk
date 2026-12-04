@@ -35,6 +35,7 @@ Map<String, dynamic> _itemJson(PlanItem i) => {
       if (i.tier.isNotEmpty) 'tier': i.tier,
       if (i.tmOf.isNotEmpty) 'tmOf': i.tmOf,
       if (i.bump.isNotEmpty) 'bump': i.bump,
+      if (i.note.isNotEmpty) 'note': i.note,
     };
 
 /// The plan as the share JSON. [onlyDay]: just that day (F329).
@@ -245,7 +246,11 @@ Received _fromJson(Object? j, Library lib) {
           final pct = x['p'];
           if (r == null || (x['h'] != null && (h == null || h < r))) return _no('$w (${e.name}): per-set reps out of range.');
           if (pct != null && (pct is! num || pct < 0 || pct > 1.5)) return _no('$w (${e.name}): a % must be 0-150.');
-          per.add(SetSpec(r, hi: h, pct: (pct as num?)?.toDouble(), amrap: x['a'] == 1));
+          // B7: an effort target, RPE 5-10 or 0-5 reps left; anything else is dropped (not refused)
+          final ev = x['e'], iv = x['i'];
+          final rpe = ev is num && ev >= 5 && ev <= 10 ? ev.toDouble() : null;
+          final rir = rpe == null && iv is int && iv >= 0 && iv <= 5 ? iv : null;
+          per.add(SetSpec(r, hi: h, pct: (pct as num?)?.toDouble(), amrap: x['a'] == 1, rpe: rpe, rir: rir));
         }
       }
       final tier = _clean(it['tier'], 8), tmOf = _clean(it['tmOf'], 80), bump = _clean(it['bump'], 20);
@@ -253,7 +258,7 @@ Received _fromJson(Object? j, Library lib) {
       if (tmOf.isNotEmpty && lib.byId(tmOf) == null) return _no('$w (${e.name}): its training max is from an unknown lift.');
       if (bump.isNotEmpty && !bumpKinds.containsKey(bump)) return _no('$w (${e.name}): unknown training-max rule.');
       if (kept.any((x) => x.exerciseId == e.id && x.tier == tier)) return _no('Day ${di + 1} has ${e.name} twice.');
-      kept.add(PlanItem(exerciseId: e.id, sets: per?.length ?? sets, repLow: lo, repHigh: hi, restSec: rest, style: style, group: group, perSet: per, tier: tier, tmOf: tmOf, bump: bump));
+      kept.add(PlanItem(exerciseId: e.id, sets: per?.length ?? sets, repLow: lo, repHigh: hi, restSec: rest, style: style, group: group, perSet: per, tier: tier, tmOf: tmOf, bump: bump, note: cleanSlotNote(_clean(it['note'], 200))));
     }
     final name = _clean(d['name'], 40);
     if (kept.isEmpty) {

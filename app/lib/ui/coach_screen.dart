@@ -161,8 +161,8 @@ class _CoachScreenState extends State<CoachScreen> {
               ],
               if (turns.isEmpty && s.settings.aiOn && s.session == null && s.today != null)
                 Wrap(spacing: 6, runSpacing: 6, children: [
-                  ActionChip(avatar: const Icon(Icons.auto_awesome, size: 16, color: C.gold), label: const Text("Rework today's workout"), onPressed: () => adjustToday(context, s)),
-                  ActionChip(avatar: const Icon(Icons.auto_awesome, size: 16, color: C.gold), label: const Text("Today's guide"), onPressed: () => todaysGuide(context, s)),
+                  ActionChip(avatar: Icon(Icons.auto_awesome, size: 16, color: C.gold), label: const Text("Rework today's workout"), onPressed: () => adjustToday(context, s)),
+                  ActionChip(avatar: Icon(Icons.auto_awesome, size: 16, color: C.gold), label: const Text("Today's guide"), onPressed: () => todaysGuide(context, s)),
                 ]),
               if (turns.isEmpty && s.settings.aiOn && s.session == null && s.today != null) const SizedBox(height: 8),
               if (turns.isEmpty)
@@ -189,7 +189,7 @@ class _CoachScreenState extends State<CoachScreen> {
                     if (t.answer.isNotEmpty) SelectableText(t.answer, style: const TextStyle(height: 1.4)),
                     if (t.problems.isNotEmpty) ...[
                       const SizedBox(height: 8),
-                      Text(t.pending.isEmpty && t.did.isEmpty ? 'It tried to change something, but the app said no, so nothing changed:' : 'The app said no to these (the other changes are fine):', style: const TextStyle(color: C.gold)),
+                      Text(t.pending.isEmpty && t.did.isEmpty ? 'It tried to change something, but the app said no, so nothing changed:' : 'The app said no to these (the other changes are fine):', style: TextStyle(color: C.gold)),
                       for (final p in t.problems) Dim('• $p', size: 12),
                     ],
                     if (t.pending.isNotEmpty) ...[
@@ -213,7 +213,7 @@ class _CoachScreenState extends State<CoachScreen> {
                     ],
                     if (t.did.isNotEmpty) ...[
                       const SizedBox(height: 8),
-                      const Text('Done:', style: TextStyle(fontWeight: FontWeight.w600, color: C.green)),
+                      Text('Done:', style: TextStyle(fontWeight: FontWeight.w600, color: C.green)),
                       for (final d in t.did) Text('• $d'),
                       if (t.change != null)
                         Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: () => _undo(t), icon: const Icon(Icons.undo), label: const Text('Undo'))),
@@ -239,7 +239,7 @@ class _CoachScreenState extends State<CoachScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              IconButton.filled(onPressed: !busy ? _send : null, icon: const Icon(Icons.send)),
+              IconButton.filled(tooltip: 'Send', onPressed: !busy ? _send : null, icon: const Icon(Icons.send)),
             ]),
           ),
         ]),
@@ -280,7 +280,7 @@ class _AiChangesScreenState extends State<AiChangesScreen> {
                       Text('"${ch.asked}"', style: const TextStyle(fontStyle: FontStyle.italic)),
                       const SizedBox(height: 4),
                       for (final d in ch.did) Text('• $d'),
-                      if (ch.partial) const Text('Undo cannot bring back the import this took out.', style: TextStyle(color: C.gold, fontSize: 12)),
+                      if (ch.partial) Text('Undo cannot bring back the import this took out.', style: TextStyle(color: C.gold, fontSize: 12)),
                       const SizedBox(height: 4),
                       if (ch.undone)
                         const Dim('Undone', size: 12)

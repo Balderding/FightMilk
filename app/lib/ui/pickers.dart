@@ -5,6 +5,7 @@ import '../domain/gym.dart';
 import 'anim/exercise_anim.dart';
 import '../domain/explain.dart';
 import 'app_state.dart';
+import 'ex_photos.dart' show ExPhotoRow;
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -15,7 +16,7 @@ Future<void> exerciseInfo(BuildContext context, AppState s, Exercise e) => showM
       isScrollControlled: true,
       backgroundColor: C.card,
       builder: (c) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView( // scrolls on small phones (the photo row made it longer, C18)
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Center(child: ExerciseAnim(e: e, size: 170)),
@@ -30,13 +31,15 @@ Future<void> exerciseInfo(BuildContext context, AppState s, Exercise e) => showM
               ),
             ]),
             const SizedBox(height: 12),
-            Text('Works: ${e.muscles}', style: const TextStyle(color: C.teal, fontWeight: FontWeight.w600)),
+            Text('Works: ${e.muscles}', style: TextStyle(color: C.teal, fontWeight: FontWeight.w600)),
             if (e.joints.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Dim('Can be hard on: ${e.joints.map((j) => jointLabel[j]!.toLowerCase()).join(', ')}')),
             const SizedBox(height: 10),
             Text(e.about.isEmpty ? 'No description yet.' : e.about, style: const TextStyle(fontSize: 15, height: 1.4)),
             const SizedBox(height: 10),
-            Dim('Usual range: ${e.repLow}-${e.repHigh} ${e.timed ? 'seconds' : 'reps'}'),
-            const SizedBox(height: 10),
+            Dim('Usual range: ${e.repLow}-${e.repHigh} ${e.cardio ? 'minutes' : (e.timed ? 'seconds' : 'reps')}'),
+            const SizedBox(height: 6),
+            ExPhotoRow(s: s, e: e), // C18
+            const SizedBox(height: 6),
             StatefulBuilder(
               builder: (c2, set) => Wrap(spacing: 6, runSpacing: 6, children: [
                 FilterChip(
@@ -125,7 +128,7 @@ class _ExercisePickerState extends State<ExercisePicker> {
     final s = widget.s;
     final pr = s.profile!;
     var list = s.lib.search(q).where((e) => !widget.exclude.contains(e.id)).toList();
-    if (fitOnly) list = list.where((e) => s.lib.usable(e, pr.have, pr.avoid, items: pr.items)).toList();
+    if (fitOnly) list = list.where((e) => e.cardio || s.lib.usable(e, pr.have, pr.avoid, items: pr.items)).toList(); // cardio: added by hand (C17)
     if (muscle != null) list = list.where((e) => e.primary.contains(muscle) || e.secondary.contains(muscle)).toList();
     if (kind != null) list = list.where((e) => e.equipment == kind).toList();
     int rank(Exercise e) => s.lib.favs.contains(e.id) ? 0 : (recent.contains(e.id) && q.isEmpty ? 1 : 2);
@@ -181,12 +184,12 @@ class _ExercisePickerState extends State<ExercisePicker> {
               return ListTile(
                 leading: ExIcon(s.iconFor(e), size: 40),
                 title: Row(children: [
-                  if (s.lib.favs.contains(e.id)) const Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.star, size: 16, color: C.gold)),
+                  if (s.lib.favs.contains(e.id)) Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.star, size: 16, color: C.gold)),
                   Flexible(child: Text(e.name)),
-                  if (s.lib.hidden.contains(e.id)) const Padding(padding: EdgeInsets.only(left: 4), child: Icon(Icons.visibility_off_outlined, size: 14, color: C.dim)),
+                  if (s.lib.hidden.contains(e.id)) Padding(padding: EdgeInsets.only(left: 4), child: Icon(Icons.visibility_off_outlined, size: 14, color: C.dim)),
                 ]),
                 subtitle: Dim('${equipmentLabel[e.equipment]} · ${e.primary.join(', ').replaceAll('_', ' ')}'),
-                trailing: IconButton(icon: const Icon(Icons.info_outline, color: C.dim), onPressed: () => exerciseInfo(context, s, e)),
+                trailing: IconButton(tooltip: 'About ${e.name}', icon: Icon(Icons.info_outline, color: C.dim), onPressed: () => exerciseInfo(context, s, e)),
                 onTap: () => widget.browse ? exerciseInfo(context, s, e) : Navigator.pop(context, e),
               );
             },
@@ -233,7 +236,7 @@ Future<(Exercise, bool)?> swapSheet(BuildContext context, AppState s, Exercise f
                   await s.setTaken(it, true);
                   if (c.mounted) Navigator.pop(c, _retry);
                 },
-                icon: const Icon(Icons.block, size: 18, color: C.gold),
+                icon: Icon(Icons.block, size: 18, color: C.gold),
                 label: Text('${gymItemById[it]?.label ?? it} is taken or broken today'),
               ),
             ),
@@ -246,7 +249,7 @@ Future<(Exercise, bool)?> swapSheet(BuildContext context, AppState s, Exercise f
               leading: ExIcon(s.iconFor(e), size: 40),
               title: Text(e.name),
               subtitle: Dim(why[e.id]!.isEmpty ? equipmentLabel[e.equipment]! : '${why[e.id]![0].toUpperCase()}${why[e.id]!.substring(1)}'),
-              trailing: IconButton(icon: const Icon(Icons.info_outline, color: C.dim), onPressed: () => exerciseInfo(c, s, e)),
+              trailing: IconButton(tooltip: 'About ${e.name}', icon: Icon(Icons.info_outline, color: C.dim), onPressed: () => exerciseInfo(c, s, e)),
               onTap: () => Navigator.pop(c, e),
             ),
           ),
@@ -353,6 +356,7 @@ class _CustomExerciseScreenState extends State<CustomExerciseScreen> {
       appBar: AppBar(title: Text(widget.editing == null ? 'My own exercise' : 'Edit my exercise'), actions: [
         if (widget.editing != null)
           IconButton(
+            tooltip: 'Delete this exercise',
             icon: const Icon(Icons.delete_outline),
             onPressed: () async {
               if (await confirm(context, 'Delete ${widget.editing!.name}?', 'Workouts already logged with it stay in your history.', yes: 'Delete')) {
@@ -382,14 +386,14 @@ class _CustomExerciseScreenState extends State<CustomExerciseScreen> {
         const SizedBox(height: 10),
         Row(children: [
           const Expanded(child: Text('Usual reps')),
-          IconButton(onPressed: () => setState(() => lo = (lo - 1).clamp(1, hi)), icon: const Icon(Icons.remove)),
+          IconButton(tooltip: 'Fewer reps', onPressed: () => setState(() => lo = (lo - 1).clamp(1, hi)), icon: const Icon(Icons.remove)),
           Text('$lo-$hi'),
-          IconButton(onPressed: () => setState(() => hi = (hi + 1).clamp(lo, 120)), icon: const Icon(Icons.add)),
+          IconButton(tooltip: 'More reps', onPressed: () => setState(() => hi = (hi + 1).clamp(lo, 120)), icon: const Icon(Icons.add)),
         ]),
         const Q('What it needs in the gym'),
         const Dim('Leave all off to use what the exercise you started from needs.', size: 12),
         for (final area in gymAreas.entries) ...[
-          Padding(padding: const EdgeInsets.only(top: 8), child: Text(area.value, style: const TextStyle(color: C.teal))),
+          Padding(padding: const EdgeInsets.only(top: 8), child: Text(area.value, style: TextStyle(color: C.teal))),
           Wrap(spacing: 6, runSpacing: 6, children: [
             for (final it in gymItems.where((i) => i.area == area.key))
               FilterChip(label: Text(it.label), selected: needs.contains(it.id), onSelected: (v) => setState(() => v ? needs.add(it.id) : needs.remove(it.id))),

@@ -67,8 +67,8 @@ class Tag extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(color: ai ? const Color(0xFF3B2F0B) : C.navy, borderRadius: BorderRadius.circular(6)),
-        child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: ai ? C.gold : const Color(0xFFCFE3FF))),
+        decoration: BoxDecoration(color: ai ? C.goldBox : C.navy, borderRadius: BorderRadius.circular(6)),
+        child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: ai ? C.gold : C.navyText)),
       );
 }
 
@@ -88,8 +88,8 @@ const minText = 12.0;
 const chartScaleMax = 1.35;
 
 /// The style for labels painted on charts: 12 at the phone's text size (up to [chartScaleMax]).
-TextStyle paintLabel(BuildContext c, {Color color = C.dim}) =>
-    (Theme.of(c).textTheme.bodySmall ?? const TextStyle()).copyWith(color: color, fontSize: minText * (MediaQuery.textScalerOf(c).scale(minText) / minText).clamp(1.0, chartScaleMax));
+TextStyle paintLabel(BuildContext c, {Color? color}) =>
+    (Theme.of(c).textTheme.bodySmall ?? const TextStyle()).copyWith(color: color ?? C.dim, fontSize: minText * (MediaQuery.textScalerOf(c).scale(minText) / minText).clamp(1.0, chartScaleMax));
 
 /// How tall one line of [s] is when painted.
 double textHeight(TextStyle s) => (TextPainter(text: TextSpan(text: 'Mg', style: s), textDirection: TextDirection.ltr)..layout()).height;
@@ -200,11 +200,11 @@ class Problem extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: const Color(0xFF3B2F0B), borderRadius: BorderRadius.circular(12)),
+        decoration: BoxDecoration(color: C.goldBox, borderRadius: BorderRadius.circular(12)),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Icon(Icons.info_outline, color: C.gold),
+          Icon(Icons.info_outline, color: C.gold),
           const SizedBox(width: 10),
-          Expanded(child: Text(lines.take(6).join('\n'), style: const TextStyle(color: C.gold))),
+          Expanded(child: Text(lines.take(6).join('\n'), style: TextStyle(color: C.gold))),
         ]),
       );
 }

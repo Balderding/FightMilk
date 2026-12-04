@@ -85,7 +85,7 @@ Future<void> showQr(BuildContext context, String data, String what) => showDialo
                   Container(
                     color: Colors.white, // a QR needs a light quiet zone around it
                     padding: const EdgeInsets.all(12),
-                    child: SizedBox(width: 260, height: 260, child: CustomPaint(key: const Key('qr'), painter: QrPainter(img))),
+                    child: SizedBox(width: 260, height: 260, child: Semantics(image: true, label: 'QR code of this plan, for another phone to scan', child: CustomPaint(key: const Key('qr'), painter: QrPainter(img)))),
                   ),
                   const SizedBox(height: 8),
                   const Dim('Scan it with the phone camera; it opens in FightMilk. The plan is inside the code: nothing is fetched.', size: 12),

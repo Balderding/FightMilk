@@ -89,6 +89,7 @@ ProgressRules progressRules = const ProgressRules();
 /// the range they add one step of weight and go back to the bottom of the range.
 LiftState nextLift(LiftState s, Exercise e, List<SetLog> sets, Unit u, {int? repLow, int? repHigh}) {
   if (sets.isEmpty) return s;
+  if (e.cardio) return s; // cardio (C17): no weights or reps to work out; the plan's minutes stay
   final rules = progressRules;
   final lo = repLow ?? e.repLow, hi = repHigh ?? e.repHigh;
   final worked = sets.map((x) => x.kg).reduce((a, b) => a > b ? a : b);

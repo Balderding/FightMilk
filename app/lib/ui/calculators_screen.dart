@@ -55,7 +55,7 @@ class _CalculatorsScreenState extends State<CalculatorsScreen> {
               Wrap(spacing: 12, children: [_field(w, 'Weight', suffix: ul), _field(r, 'Reps')]),
               if (one != null) ...[
                 const SizedBox(height: 8),
-                Text('Estimated 1RM: ${fmtWeight(one, u)} $ul', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: C.gold)),
+                Text('Estimated 1RM: ${fmtWeight(one, u)} $ul', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: C.gold)),
                 const SizedBox(height: 6),
                 const Text('Rep maxes', style: TextStyle(fontWeight: FontWeight.w600)),
                 Wrap(spacing: 14, runSpacing: 4, children: [
@@ -98,7 +98,7 @@ class _CalculatorsScreenState extends State<CalculatorsScreen> {
                 const SizedBox(height: 6),
                 Builder(builder: (c) {
                   final (pl, made) = platesFor(fromUnit(tv, u), ps.bar, ps.plates, u);
-                  return Text('Per side: ${platesText(pl)}${(made - fromUnit(tv, u)).abs() > 0.05 ? '  (closest: ${fmtWeight(made, u)} $ul)' : ''}', style: const TextStyle(fontSize: 16, color: C.teal));
+                  return Text('Per side: ${platesText(pl)}${(made - fromUnit(tv, u)).abs() > 0.05 ? '  (closest: ${fmtWeight(made, u)} $ul)' : ''}', style: TextStyle(fontSize: 16, color: C.teal));
                 }),
               ],
             ]),

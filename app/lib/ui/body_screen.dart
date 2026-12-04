@@ -8,6 +8,7 @@ import '../domain/exercise.dart' show SetLog;
 import '../domain/reports.dart' show strengthVsBody;
 import '../domain/stats.dart';
 import '../domain/units.dart';
+import 'a11y.dart';
 import 'app_state.dart';
 import 'history_screen.dart';
 import 'lift_chart.dart';
@@ -33,6 +34,7 @@ class _BodyScreenState extends State<BodyScreen> {
   @override
   Widget build(BuildContext context) {
     final u = s.unit;
+    final bu = s.bodyUnit; // A4: body weight in its own unit (kg, lb or stone)
     final label = paintLabel(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Body')),
@@ -71,12 +73,12 @@ class _BodyScreenState extends State<BodyScreen> {
                   const Text('Body weight', style: TextStyle(fontWeight: FontWeight.w700)),
                   if (weights.isEmpty) const Dim('No weigh-ins yet. Tap Weigh in.', size: 12.5),
                   if (weights.isNotEmpty) ...[
-                    Text('${fmtWeight(weights.last.v, u)} ${unitLabel(u)}', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+                    Text(fmtBody(weights.last.v, bu), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
                     Dim(
                         [
-                          if (showSevenDay(weights, DateTime.now())) '7-day average ${fmtWeight(sevenDayAverage(weights).last, u)} ${unitLabel(u)}',
-                          if (rate != null) 'about ${rate >= 0 ? '+' : '−'}${fmtWeight(rate.abs(), u)} ${unitLabel(u)} a week (last 4 weeks)',
-                          if (goal != null) 'goal ${fmtWeight(goal.target, u)} ${unitLabel(u)}',
+                          if (showSevenDay(weights, DateTime.now())) '7-day average ${fmtBody(sevenDayAverage(weights).last, bu)}',
+                          if (rate != null) 'about ${rate >= 0 ? '+' : '−'}${fmtBodyChange(rate.abs(), bu)} a week (last 4 weeks)',
+                          if (goal != null) 'goal ${fmtBody(goal.target, bu)}',
                         ].join(' · '),
                         size: 12),
                     if (recent.length > 1)
@@ -84,17 +86,17 @@ class _BodyScreenState extends State<BodyScreen> {
                         padding: const EdgeInsets.only(top: 8),
                         child: SizedBox(
                           height: 170,
-                          child: CustomPaint(
+                          child: ChartLabel(seriesSummary('Body weight', [for (final p in recent) (p.at, toBody(p.v, bu))], bodyLabel(bu)), child: CustomPaint(
                             size: Size.infinite,
                             painter: ChartPainter(
-                              pts: [for (final p in recent) Pt(p.at, toUnit(p.v, u), '')],
-                              avg: sevenDayAverage(recent).map((x) => toUnit(x, u)).toList(),
+                              pts: [for (final p in recent) Pt(p.at, toBody(p.v, bu), '')],
+                              avg: sevenDayAverage(recent).map((x) => toBody(x, bu)).toList(),
                               label: label,
-                              lines: goal == null ? const [] : [(toUnit(goal.target, u), 'Goal')],
+                              lines: goal == null ? const [] : [(toBody(goal.target, bu), 'Goal')],
                               smooth: s.settings.chartSmooth,
                               dots: s.settings.chartDots,
                             ),
-                          ),
+                          )),
                         ),
                       ),
                     if (recent.length > 1) const Dim('Dots: weigh-ins. Line: the 7-day average.', size: 12),
@@ -111,11 +113,11 @@ class _BodyScreenState extends State<BodyScreen> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
                     const Expanded(child: Text('Body numbers', style: TextStyle(fontWeight: FontWeight.w700))),
-                    TextButton(onPressed: _height, child: Text(h == null ? 'Add height' : 'Height ${fmtHeight(h, u)}')),
+                    TextButton(onPressed: _height, child: Text(h == null ? 'Add height' : 'Height ${fmtHeight(h, s.lenUnit)}')),
                   ]),
                   if (bw == null) const Dim('Weigh in to see them.', size: 12),
                   if (bw != null && h != null) Text('BMI ${bmi(bw, h).toStringAsFixed(1)}'),
-                  if (bw != null && fat != null) Text('Body fat ${fat.toStringAsFixed(1)}% · lean mass about ${fmtWeight(leanMass(bw, fat), u)} ${unitLabel(u)} (estimate)'),
+                  if (bw != null && fat != null) Text('Body fat ${fat.toStringAsFixed(1)}% · lean mass about ${fmtBody(leanMass(bw, fat), bu)} (estimate)'),
                   if (bw != null && fat != null && h != null) Text('FFMI about ${ffmi(bw, fat, h).toStringAsFixed(1)} (estimate)'),
                   if (bw != null && (fat == null || h == null))
                     Dim('${h == null ? 'Add your height for BMI. ' : ''}${fat == null ? (oldFat ? 'Add a recent body fat % (last 30 days) for lean mass and FFMI.' : 'Add a body fat % when you weigh in for lean mass and FFMI.') : ''}', size: 12),
@@ -143,7 +145,7 @@ class _BodyScreenState extends State<BodyScreen> {
                   if (bw == null) const Dim('Weigh in once: the scores are fair for body weight.', size: 12),
                   if (bw != null && maxes.isEmpty) const Dim('Do a squat, bench, deadlift, overhead press or barbell row to see your levels.', size: 12),
                   if (bw != null && maxes.isNotEmpty) ...[
-                    Text('Strength score ${strengthScore(maxes, bw, female: s.female)} / 100', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: C.teal)),
+                    Text('Strength score ${strengthScore(maxes, bw, female: s.female)} / 100', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: C.teal)),
                     const Dim('From your best est. 1-rep max of the last 90 days, against your body weight. Our own rough guide, not a published table.', size: 12),
                     const SizedBox(height: 6),
                     for (final e in maxes.entries)
@@ -154,7 +156,7 @@ class _BodyScreenState extends State<BodyScreen> {
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Row(children: [
                               Expanded(child: Text(s.lib.byId(e.key)?.name ?? e.key)),
-                              Text(lvl < 0 ? 'Getting started' : levelNames5[lvl], style: const TextStyle(color: C.gold, fontWeight: FontWeight.w600)),
+                              Text(lvl < 0 ? 'Getting started' : levelNames5[lvl], style: TextStyle(color: C.gold, fontWeight: FontWeight.w600)),
                             ]),
                             LinearProgressIndicator(value: part, backgroundColor: C.card2, color: C.teal),
                             Dim('${fmtWeight(e.value, u)} ${unitLabel(u)}${next == null ? '' : ' · next level at ${fmtWeight(next, u)} ${unitLabel(u)}'}', size: 12),
@@ -178,7 +180,7 @@ class _BodyScreenState extends State<BodyScreen> {
                       if (total.length > 1)
                         Padding(
                           padding: const EdgeInsets.only(top: 6),
-                          child: SizedBox(height: 120, child: CustomPaint(size: Size.infinite, painter: ChartPainter(pts: [for (final (m, v) in total) Pt(m, toUnit(v, u), '')], label: label))),
+                          child: SizedBox(height: 120, child: ChartLabel(seriesSummary('Estimated total', [for (final (m, v) in total) (m, toUnit(v, u))], unitLabel(u)), child: CustomPaint(size: Size.infinite, painter: ChartPainter(pts: [for (final (m, v) in total) Pt(m, toUnit(v, u), '')], label: label)))),
                         ),
                     ],
                   ],
@@ -210,7 +212,8 @@ class _BodyScreenState extends State<BodyScreen> {
   }
 
   Future<void> _height() async {
-    final c = TextEditingController(text: s.profile?.heightCm == null ? '' : (s.unit == Unit.kg ? '${s.profile!.heightCm!.round()}' : fmtHeight(s.profile!.heightCm!, s.unit).replaceAll(' ft ', "'").replaceAll(' in', '')));
+    final lu = s.lenUnit; // A4: height in its own unit
+    final c = TextEditingController(text: s.profile?.heightCm == null ? '' : (lu == Unit.kg ? '${s.profile!.heightCm!.round()}' : fmtHeight(s.profile!.heightCm!, lu).replaceAll(' ft ', "'").replaceAll(' in', '')));
     final ok = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -218,7 +221,7 @@ class _BodyScreenState extends State<BodyScreen> {
       builder: (b) => Padding(
         padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(b).viewInsets.bottom),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: c, autofocus: true, keyboardType: s.unit == Unit.kg ? TextInputType.number : TextInputType.text, decoration: InputDecoration(labelText: 'Height', suffixText: s.unit == Unit.kg ? 'cm' : null, hintText: s.unit == Unit.kg ? '178' : "5'10 or 70 in")),
+          TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: c, autofocus: true, keyboardType: lu == Unit.kg ? TextInputType.number : TextInputType.text, decoration: InputDecoration(labelText: 'Height', suffixText: lu == Unit.kg ? 'cm' : null, hintText: lu == Unit.kg ? '178' : "5'10 or 70 in")),
           const SizedBox(height: 10),
           FilledButton(onPressed: () => Navigator.pop(b, true), child: const Text('Save')),
         ]),
@@ -235,8 +238,8 @@ class _BodyScreenState extends State<BodyScreen> {
 /// True when a weigh-in was saved. [prefillKg] and [note] come from a link (F354): the number
 /// is only filled in; the person checks it and taps Save.
 Future<bool> showWeighIn(BuildContext context, AppState s, {double? prefillKg, String? note}) async {
-  final u = s.unit;
-  final kg = TextEditingController(text: prefillKg == null ? '' : fmtWeight(prefillKg, u)), fat = TextEditingController();
+  final u = s.bodyUnit; // A4: kg, lb or stone ("12 4" = 12 st 4 lb)
+  final kg = TextEditingController(text: prefillKg == null ? '' : (u == BodyUnit.st ? fmtBody(prefillKg, u).replaceAll(' st', '').replaceAll(' lb', '') : fmtNum(toBody(prefillKg, u)))), fat = TextEditingController();
   var day = DateTime.now();
   String? err;
   final saved = await showModalBottomSheet<bool>(
@@ -246,10 +249,10 @@ Future<bool> showWeighIn(BuildContext context, AppState s, {double? prefillKg, S
     builder: (c) => StatefulBuilder(
       builder: (c, set) {
         void save() {
-          final w = double.tryParse(kg.text.replaceAll(',', '.'));
+          final w = parseBody(kg.text, u);
           final f = fat.text.trim().isEmpty ? null : double.tryParse(fat.text.replaceAll(',', '.').replaceAll('%', ''));
-          if (w == null || !validBodyKg(fromUnit(w, u))) {
-            set(() => err = 'That looks off. Body weight between ${fmtWeight(bodyKgMin, u)} and ${fmtWeight(bodyKgMax, u)} ${unitLabel(u)}.');
+          if (w == null || !validBodyKg(w)) {
+            set(() => err = 'That looks off. Body weight between ${fmtBody(bodyKgMin, u)} and ${fmtBody(bodyKgMax, u)}.');
             return;
           }
           if (fat.text.trim().isNotEmpty && (f == null || !validFat(f))) {
@@ -275,11 +278,11 @@ Future<bool> showWeighIn(BuildContext context, AppState s, {double? prefillKg, S
                 label: Text(today ? 'Today' : fmtDate(day)),
               ),
             ]),
-            if (note != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(note, style: const TextStyle(color: C.gold, fontSize: 13))),
+            if (note != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(note, style: TextStyle(color: C.gold, fontSize: 13))),
             const SizedBox(height: 8),
-            TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: kg, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Body weight', suffixText: unitLabel(u)), onChanged: (_) => set(() => err = null)),
+            TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: kg, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Body weight', suffixText: bodyLabel(u), hintText: u == BodyUnit.st ? '12 4 (stone and pounds)' : null), onChanged: (_) => set(() => err = null)),
             TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: fat, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Body fat (optional)', suffixText: '%'), onChanged: (_) => set(() => err = null)),
-            if (err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(err!, style: const TextStyle(color: C.gold))),
+            if (err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(err!, style: TextStyle(color: C.gold))),
             const SizedBox(height: 10),
             FilledButton(onPressed: save, child: const Text('Save')),
           ]),
@@ -288,7 +291,7 @@ Future<bool> showWeighIn(BuildContext context, AppState s, {double? prefillKg, S
     ),
   );
   if (saved != true) return false;
-  final w = fromUnit(double.parse(kg.text.replaceAll(',', '.')), u);
+  final w = parseBody(kg.text, u)!;
   final f = fat.text.trim().isEmpty ? null : double.parse(fat.text.replaceAll(',', '.').replaceAll('%', ''));
   await s.repo.logBody(w, fat: f, at: DateUtils.isSameDay(day, DateTime.now()) ? null : day);
   await s.reload();
@@ -311,10 +314,10 @@ class _StrengthVsBody extends StatelessWidget {
     final simple = s.settings.simple;
     final rows = strengthVsBody(lifts, body, heaviest: simple);
     final st = [for (final r in rows) if (r.$2 != null) Pt(r.$1, r.$2!, '')];
-    final bw = [for (final r in rows) if (r.$3 != null) Pt(r.$1, toUnit(r.$3!, s.unit), '')];
+    final bu = s.bodyUnit; // A4
+    final bw = [for (final r in rows) if (r.$3 != null) Pt(r.$1, toBody(r.$3!, bu), '')];
     if (st.length < 2 || bw.length < 2) return const SizedBox.shrink();
-    final u = s.unit;
-    final dBody = bw.last.v - bw.first.v;
+    final dBody = fromBody(bw.last.v, bu) - fromBody(bw.first.v, bu);
     return Card(
       key: const Key('strengthVsBody'),
       child: Padding(
@@ -322,14 +325,17 @@ class _StrengthVsBody extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Strength and body weight', style: TextStyle(fontWeight: FontWeight.w700)),
           Dim(
-              'Since ${fmtDate(st.first.at)}: strength ${st.last.v >= st.first.v ? '+' : '−'}${(st.last.v - st.first.v).abs().round()}%, body weight ${dBody >= 0 ? '+' : '−'}${fmtNum(dBody.abs())} ${unitLabel(u)}.',
+              'Since ${fmtDate(st.first.at)}: strength ${st.last.v >= st.first.v ? '+' : '−'}${(st.last.v - st.first.v).abs().round()}%, body weight ${dBody >= 0 ? '+' : '−'}${fmtBodyChange(dBody.abs(), bu)}.',
               size: 12.5),
           const SizedBox(height: 6),
           SizedBox(
             height: 160,
-            child: CustomPaint(
-              size: Size.infinite,
-              painter: ChartPainter(pts: st, body: bw, label: label, smooth: s.settings.chartSmooth, dots: s.settings.chartDots),
+            child: ChartLabel(
+              '${seriesSummary('Strength, % of where you started', [for (final p in st) (p.at, p.v)], '')} ${seriesSummary('Body weight', [for (final p in bw) (p.at, p.v)], bodyLabel(bu))}',
+              child: CustomPaint(
+                size: Size.infinite,
+                painter: ChartPainter(pts: st, body: bw, label: label, smooth: s.settings.chartSmooth, dots: s.settings.chartDots),
+              ),
             ),
           ),
           Dim(simple ? 'Line: your heaviest weights, as % of where you started (100). Blue: body weight. Month by month.' : 'Line: your est. 1-rep maxes, as % of where you started (100). Blue: body weight. Month by month.', size: 12),
@@ -364,16 +370,16 @@ class _TapeCard extends StatelessWidget {
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => TapeHistoryScreen(s: s, label: e.key))),
               child: Row(children: [
               Expanded(child: Text(e.key)),
-              Text(fmtLen(e.value.cm, s.unit)),
+              Text(fmtLen(e.value.cm, s.lenUnit)),
               SizedBox(
                 width: 70,
                 child: Text(
-                  first[e.key] == e.value ? '' : '${e.value.cm >= first[e.key]!.cm ? '+' : '−'}${fmtNum(toLen((e.value.cm - first[e.key]!.cm).abs(), s.unit))}',
+                  first[e.key] == e.value ? '' : '${e.value.cm >= first[e.key]!.cm ? '+' : '−'}${fmtNum(toLen((e.value.cm - first[e.key]!.cm).abs(), s.lenUnit))}',
                   textAlign: TextAlign.right,
-                  style: const TextStyle(color: C.dim, fontSize: 12),
+                  style: TextStyle(color: C.dim, fontSize: 12),
                 ),
               ),
-              const Icon(Icons.chevron_right, size: 18, color: C.dim),
+              Icon(Icons.chevron_right, size: 18, color: C.dim),
             ]),
             ),
           if (latest.isNotEmpty) const Dim('Tap a row to see its history or fix a typo.', size: 12),
@@ -403,7 +409,7 @@ class _TapeCard extends StatelessWidget {
               Wrap(spacing: 6, children: [
                 for (final (v, l) in const [('L', 'Left'), ('R', 'Right')]) ChoiceChip(label: Text(l), selected: side == v, showCheckmark: false, onSelected: (_) => set(() => side = v)),
               ]),
-            TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: cm, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Size', suffixText: lengthUnit(s.unit))),
+            TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: cm, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Size', suffixText: lengthUnit(s.lenUnit))),
             const SizedBox(height: 10),
             if (tapeParts[part] == true && side.isEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Dim('Pick left or right.', size: 12)),
             const SizedBox(height: 10),
@@ -414,7 +420,7 @@ class _TapeCard extends StatelessWidget {
       ),
     );
     final n = double.tryParse(cm.text.replaceAll(',', '.'));
-    final v = n == null ? null : fromLen(n, s.unit);
+    final v = n == null ? null : fromLen(n, s.lenUnit);
     final name = part == 'own' ? own.text.trim().toLowerCase() : part;
     if (ok != true || v == null || v <= 0 || v > 300 || name.isEmpty) return;
     await s.addTape(name, v, side: tapeParts[part] == true ? side : '');
@@ -440,16 +446,16 @@ class TapeHistoryScreen extends StatelessWidget {
               for (final i in rows)
                 Dismissible(
                   key: ValueKey('tape-${s.tape[i].at.millisecondsSinceEpoch}-$i'),
-                  background: Container(color: C.card2, alignment: Alignment.centerRight, padding: const EdgeInsets.only(right: 16), child: const Icon(Icons.delete_outline, color: C.gold)),
+                  background: Container(color: C.card2, alignment: Alignment.centerRight, padding: const EdgeInsets.only(right: 16), child: Icon(Icons.delete_outline, color: C.gold)),
                   onDismissed: (_) async {
                     final t = s.tape[i];
                     await s.removeTape(i);
                     if (!context.mounted) return;
                     ScaffoldMessenger.of(context)
                       ..hideCurrentSnackBar()
-                      ..showSnackBar(SnackBar(content: Text('Deleted ${fmtLen(t.cm, s.unit)} from ${fmtDate(t.at)}'), action: SnackBarAction(label: 'Undo', onPressed: () => s.insertTape(i, t))));
+                      ..showSnackBar(SnackBar(content: Text('Deleted ${fmtLen(t.cm, s.lenUnit)} from ${fmtDate(t.at)}'), action: SnackBarAction(label: 'Undo', onPressed: () => s.insertTape(i, t))));
                   },
-                  child: ListTile(title: Text(fmtLen(s.tape[i].cm, s.unit)), subtitle: Dim(fmtDate(s.tape[i].at), size: 12)),
+                  child: ListTile(title: Text(fmtLen(s.tape[i].cm, s.lenUnit)), subtitle: Dim(fmtDate(s.tape[i].at), size: 12)),
                 ),
             ]);
           },

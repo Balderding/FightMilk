@@ -31,7 +31,7 @@ _unix "$JAVA_HOME"; _jh="$REPLY"
 export PATH="$_fr/bin:$_ah/cmdline-tools/latest/bin:$_ah/platform-tools:$_jh/bin:$PATH"
 export LLAMA_DIR="$TOOLS/llama.cpp"
 # flutter_tools and Gradle use TEMP/TMP; Windows form, or they fall back to C: (review 4 rule)
-_t="$PROJECT/work/tmp"
+_t="${FM_TMP:-$PROJECT/work/tmp}"
 export TEMP="${_t//\//\\}"
 export TMP="$TEMP"
 unset _here _fr _ah _jh _t

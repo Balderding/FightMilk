@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../domain/cardio.dart' show repsSuffix;
 import '../domain/exercise.dart';
 import '../domain/plan.dart';
 import '../domain/program.dart';
@@ -86,7 +87,7 @@ class TodayScreen extends StatelessWidget {
                 const SizedBox(height: 4),
                 ActionChip(
                   materialTapTargetSize: MaterialTapTargetSize.padded, // 48 dp to tap (F367)
-                  avatar: const Icon(Icons.fitness_center, size: 16, color: C.teal),
+                  avatar: Icon(Icons.fitness_center, size: 16, color: C.teal),
                   label: Text(s.activeGym == null ? 'Set up your gym' : 'At: ${s.activeGym!.name}${s.takenToday.isEmpty ? '' : ' · ${s.takenToday.length} taken'}'),
                   onPressed: () => s.gyms.isEmpty
                       ? Navigator.push(context, MaterialPageRoute(builder: (_) => GymsScreen(s: s)))
@@ -97,7 +98,7 @@ class TodayScreen extends StatelessWidget {
             Flexible(child: Tag(_src(plan), ai: plan.source == 'ai')), // may shrink at a large text size (F364)
             IconButton(
                 tooltip: 'Ask AI: questions, or tell it to set things up',
-                icon: const Icon(Icons.auto_awesome, color: C.gold),
+                icon: Icon(Icons.auto_awesome, color: C.gold),
                 onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CoachScreen(s: s))),
               ),
             PopupMenuButton<String>(
@@ -156,7 +157,7 @@ class TodayScreen extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(14, 0, 14, 4),
                 child: Row(children: [
                   ActionChip(
-                    avatar: const Icon(Icons.skip_next, size: 18, color: C.teal),
+                    avatar: Icon(Icons.skip_next, size: 18, color: C.teal),
                     label: const Text('Skip day'),
                     onPressed: () async {
                       if (await confirm(context, 'Skip ${day.name}?', 'The next day in your rotation comes up instead.', yes: 'Skip')) await s.skipToday();
@@ -164,12 +165,12 @@ class TodayScreen extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                   if (plan.days.length > 1)
-                    ActionChip(avatar: const Icon(Icons.swap_horiz, size: 18, color: C.teal), label: const Text('Other day'), onPressed: () => _otherDay(context, plan, di)),
+                    ActionChip(avatar: Icon(Icons.swap_horiz, size: 18, color: C.teal), label: const Text('Other day'), onPressed: () => _otherDay(context, plan, di)),
                   const SizedBox(width: 6),
-                  ActionChip(avatar: const Icon(Icons.bolt, size: 18, color: C.teal), label: const Text('Quick workout'), onPressed: () => quickWorkout(context, s)),
+                  ActionChip(avatar: Icon(Icons.bolt, size: 18, color: C.teal), label: const Text('Quick workout'), onPressed: () => quickWorkout(context, s)),
                   if (!s.settings.simple) ...[
                     const SizedBox(width: 6),
-                    ActionChip(avatar: const Icon(Icons.healing, size: 18, color: C.teal), label: Text(s.soreToday.isEmpty ? 'Sore today?' : 'Sore: ${s.soreToday.length}'), onPressed: () => soreSheet(context, s)),
+                    ActionChip(avatar: Icon(Icons.healing, size: 18, color: C.teal), label: Text(s.soreToday.isEmpty ? 'Sore today?' : 'Sore: ${s.soreToday.length}'), onPressed: () => soreSheet(context, s)),
                   ],
                 ]),
               ),
@@ -197,7 +198,7 @@ class TodayScreen extends StatelessWidget {
               Card(
                 margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: ListTile(
-                  leading: const Icon(Icons.spa_outlined, color: C.teal),
+                  leading: Icon(Icons.spa_outlined, color: C.teal),
                   title: const Text('Deload week'),
                   subtitle: const Dim('Fewer sets at about 90%. Your progress does not move this week, so you come back fresh.', size: 12),
                   trailing: s.deloadUntil != null && DateTime.now().isBefore(s.deloadUntil!) ? TextButton(onPressed: () => s.setDeload(false), child: const Text('End it')) : null,
@@ -207,7 +208,7 @@ class TodayScreen extends StatelessWidget {
               Card(
                 margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: ListTile(
-                  leading: const Icon(Icons.bedtime_outlined, color: C.teal),
+                  leading: Icon(Icons.bedtime_outlined, color: C.teal),
                   title: const Text('Rest day'),
                   subtitle: Dim('You train ${s.profile!.weekdays.map((d) => weekdayShort[d - 1]).join(', ')}. Next: ${s.nextTrainingDay}, ${day.name}.', size: 12),
                   trailing: TextButton(onPressed: () => s.pickDay(s.todayIndex), child: const Text('Train anyway')),
@@ -217,7 +218,7 @@ class TodayScreen extends StatelessWidget {
               Card(
                 margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: ListTile(
-                  leading: const Icon(Icons.trending_up, color: C.green),
+                  leading: Icon(Icons.trending_up, color: C.green),
                   title: const Text('After your last workout'),
                   subtitle: Dim(s.programNotes.join('\n'), size: 12),
                   trailing: TextButton(
@@ -250,7 +251,7 @@ class TodayScreen extends StatelessWidget {
                 key: const Key('missedCard'),
                 margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: ListTile(
-                  leading: const Icon(Icons.favorite_border, color: C.gold),
+                  leading: Icon(Icons.favorite_border, color: C.gold),
                   title: const Text('Missed a day? That is fine'),
                   subtitle: const Dim('A missed workout is not lost progress: your weights are where you left them. Just do the next one when you can.', size: 12),
                   trailing: TextButton(onPressed: () => s.hideFirstWeeksCard('missed'), child: const Text('OK')),
@@ -261,7 +262,7 @@ class TodayScreen extends StatelessWidget {
                 key: const Key('week1Card'),
                 margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: ListTile(
-                  leading: const Icon(Icons.emoji_events_outlined, color: C.gold),
+                  leading: Icon(Icons.emoji_events_outlined, color: C.gold),
                   title: const Text('Week 1 done'),
                   subtitle: Dim('${s.week1Card!.workouts} workout${s.week1Card!.workouts == 1 ? '' : 's'} and ${s.week1Card!.sets} sets in your first week. The first week is the hardest; from here the weights start to climb.', size: 12),
                   trailing: TextButton(onPressed: () => s.hideFirstWeeksCard('week1'), child: const Text('OK')),
@@ -272,13 +273,13 @@ class TodayScreen extends StatelessWidget {
                 key: const Key('recapCard'),
                 margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: ListTile(
-                  leading: const Icon(Icons.auto_stories_outlined, color: C.gold),
+                  leading: Icon(Icons.auto_stories_outlined, color: C.gold),
                   title: Text('${s.recapCard!.title} done'),
                   subtitle: Dim('${s.recapCard!.workouts} workouts. Your recap is ready: what you lifted, your records and your most done lift.', size: 12),
                   onTap: () => openClosedRecap(context, s),
                   trailing: Wrap(children: [
                     TextButton(onPressed: () => openClosedRecap(context, s), child: const Text('See it')),
-                    IconButton(tooltip: 'Put away', icon: const Icon(Icons.close, color: C.dim), onPressed: s.hideRecapCard),
+                    IconButton(tooltip: 'Put away', icon: Icon(Icons.close, color: C.dim), onPressed: s.hideRecapCard),
                   ]),
                 ),
               ),
@@ -347,15 +348,16 @@ class _ExTile extends StatelessWidget {
                 builder: (c, snap) {
                   final t = snap.data;
                   final reps = item.repLow == item.repHigh ? '${item.repLow}' : '${item.repLow}-${item.repHigh}';
-                  final w = t?.kg == null ? '' : (e.bodyweight ? (t!.kg! > 0 ? ' @ +${fmtWeight(t.kg!, s.unit)} ${unitLabel(s.unit)}' : ' bodyweight') : ' @ ${fmtWeight(t!.kg!, s.unit)} ${unitLabel(s.unit)}');
+                  final u = s.unitFor(e.id); // A4: the lift's own unit
+                  final w = t?.kg == null || e.cardio ? '' : (e.bodyweight ? (t!.kg! > 0 ? ' @ +${fmtWeight(t.kg!, u)} ${unitLabel(u)}' : ' bodyweight') : ' @ ${fmtWeight(t!.kg!, u)} ${unitLabel(u)}');
                   // programs: each set's reps and the weight range, not "9 x 1-5" (P2-3)
                   final ws = [for (final x in t?.perSet ?? const <double?>[]) if (x != null) x];
                   final line = item.perSet != null
-                      ? '${repsShort(item.perSet!)}${ws.isEmpty ? '' : ' · ${fmtWeight(ws.reduce((a, b) => a < b ? a : b), s.unit)}${ws.toSet().length > 1 ? '-${fmtWeight(ws.reduce((a, b) => a > b ? a : b), s.unit)}' : ''} ${unitLabel(s.unit)}'}'
-                      : '${item.sets} × $reps${e.timed ? ' s' : ''}$w';
+                      ? '${repsShort(item.perSet!)}${ws.isEmpty ? '' : ' · ${fmtWeight(ws.reduce((a, b) => a < b ? a : b), u)}${ws.toSet().length > 1 ? '-${fmtWeight(ws.reduce((a, b) => a > b ? a : b), u)}' : ''} ${unitLabel(u)}'}'
+                      : '${item.sets} × $reps${repsSuffix(e)}$w';
                   return Text.rich(TextSpan(children: [
-                    TextSpan(text: line, style: const TextStyle(color: C.dim, fontSize: 13)),
-                    if (t?.up == true) const WidgetSpan(alignment: PlaceholderAlignment.middle, child: Padding(padding: EdgeInsets.only(left: 4), child: Icon(Icons.arrow_upward, size: 14, color: C.gold))),
+                    TextSpan(text: line, style: TextStyle(color: C.dim, fontSize: 13)),
+                    if (t?.up == true) WidgetSpan(alignment: PlaceholderAlignment.middle, child: Padding(padding: EdgeInsets.only(left: 4), child: Icon(Icons.arrow_upward, size: 14, color: C.gold))),
                   ]));
                 },
               ),
@@ -370,7 +372,7 @@ class _ExTile extends StatelessWidget {
             },
             child: const Text('Swap'),
           ),
-          IconButton(tooltip: 'Remove', icon: const Icon(Icons.close, color: C.dim), onPressed: () => removeTodayItem(context, s, index)),
+          IconButton(tooltip: 'Remove', icon: Icon(Icons.close, color: C.dim), onPressed: () => removeTodayItem(context, s, index)),
         ]),
       ),
       ),
@@ -404,7 +406,7 @@ class _RestBannerState extends State<_RestBanner> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
       child: Material(
-        color: const Color(0xFF3B2F0B),
+        color: C.goldBox,
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
@@ -412,10 +414,10 @@ class _RestBannerState extends State<_RestBanner> {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             child: Row(children: [
-              const Icon(Icons.timer_outlined, color: C.gold),
+              Icon(Icons.timer_outlined, color: C.gold),
               const SizedBox(width: 10),
-              Expanded(child: Text(done ? 'Rest over: time for your next set' : 'Resting ${left.inMinutes}:${(left.inSeconds % 60).toString().padLeft(2, '0')}', style: const TextStyle(color: C.gold, fontWeight: FontWeight.w600))),
-              const Text('Back to workout', style: TextStyle(color: C.gold)),
+              Expanded(child: Text(done ? 'Rest over: time for your next set' : 'Resting ${left.inMinutes}:${(left.inSeconds % 60).toString().padLeft(2, '0')}', style: TextStyle(color: C.gold, fontWeight: FontWeight.w600))),
+              Text('Back to workout', style: TextStyle(color: C.gold)),
             ]),
           ),
         ),
@@ -540,7 +542,7 @@ class _SoreCard extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       child: ListTile(
-        leading: const Icon(Icons.healing, color: C.gold),
+        leading: Icon(Icons.healing, color: C.gold),
         title: Text('Sore today: ${s.soreToday.map((j) => jointLabel[j]!.toLowerCase()).join(', ')}'),
         subtitle: Dim(n == 0 ? 'Nothing in today\'s workout is hard on it.' : '$n exercise${n == 1 ? ' is' : 's are'} hard on it today.', size: 12),
         onTap: () => soreSheet(context, s),
@@ -622,7 +624,7 @@ class _RecoveryCardState extends State<_RecoveryCard> {
               Card(
                 margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: ListTile(
-                  leading: const Icon(Icons.hotel_outlined, color: C.sky),
+                  leading: Icon(Icons.hotel_outlined, color: C.sky),
                   title: const Text('A day off may be better'),
                   subtitle: Dim(h.rest!, size: 12),
                   trailing: TextButton(onPressed: s.hideRestHint, child: const Text('Not today')),
@@ -632,7 +634,7 @@ class _RecoveryCardState extends State<_RecoveryCard> {
               Card(
                 margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: ListTile(
-                  leading: const Icon(Icons.battery_charging_full, color: C.gold),
+                  leading: Icon(Icons.battery_charging_full, color: C.gold),
                   title: const Text('Still recovering'),
                   subtitle: Dim('${h.warn ?? 'Today\'s muscles are ${h.ready}% recovered.'}${b == null ? '' : ' ${s.plan!.days[b].name} trains more rested muscles.'}', size: 12),
                   trailing: b == null ? null : TextButton(onPressed: () => s.pickDay(b), child: const Text('Do that')),
@@ -666,7 +668,7 @@ class _GraduateHintState extends State<_GraduateHint> {
         return Card(
           margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: ListTile(
-            leading: const Icon(Icons.school_outlined, color: C.gold),
+            leading: Icon(Icons.school_outlined, color: C.gold),
             title: const Text('Time to graduate?'),
             subtitle: Dim(h, size: 12),
             trailing: TextButton(onPressed: () => setState(() => _hidden.add(id)), child: const Text('Not yet')),
@@ -694,10 +696,10 @@ class _WelcomeBackCard extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            const Icon(Icons.waving_hand_outlined, color: C.gold),
+            Icon(Icons.waving_hand_outlined, color: C.gold),
             const SizedBox(width: 10),
             Expanded(child: Text('Welcome back', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
-            IconButton(tooltip: 'Put away', icon: const Icon(Icons.close, color: C.dim), onPressed: s.hideWelcomeBack),
+            IconButton(tooltip: 'Put away', icon: Icon(Icons.close, color: C.dim), onPressed: s.hideWelcomeBack),
           ]),
           Dim(
               [
@@ -764,7 +766,7 @@ class _StallHint extends StatelessWidget {
           return Card(
             margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: ListTile(
-              leading: const Icon(Icons.trending_flat, color: C.gold),
+              leading: Icon(Icons.trending_flat, color: C.gold),
               title: Text('$n lifts missed reps last time'),
               subtitle: const Dim('A lighter week often fixes that. Your progress stays where it is.', size: 12),
               trailing: TextButton(onPressed: () => s.setDeload(true), child: const Text('Deload this week')),

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'exercise.dart';
 import 'units.dart';
 
@@ -13,26 +15,71 @@ double defaultBarKg(Unit u) => u == Unit.lb ? lbToKg(45) : 20;
 /// Plates per side (in the user's unit) for [totalKg] on a bar of [barKg]; nearest loadable at
 /// or below the total. Returns the plates and the total they make (kg). An empty list = the bar
 /// alone (or nothing on a machine).
-(List<double>, double) platesFor(double totalKg, double barKg, List<double> platesInUnit, Unit u) {
+/// A5: [pairs] = how many of each plate size you own per side (a size missing from it = plenty);
+/// with it the best mix of the plates you have is found, not just the biggest first.
+(List<double>, double) platesFor(double totalKg, double barKg, List<double> platesInUnit, Unit u, {Map<double, int>? pairs}) {
   final perSide = (toUnit(totalKg, u) - toUnit(barKg, u)) / 2;
+  final sorted = [...platesInUnit]..sort((a, b) => b.compareTo(a));
+  final out = pairs == null || pairs.isEmpty ? _greedy(perSide, sorted) : _bestOf(perSide, sorted, pairs);
+  final made = toUnit(barKg, u) + 2 * out.fold<double>(0, (a, b) => a + b);
+  return (out, fromUnit(made, u));
+}
+
+/// Biggest plates first, as many as fit (unlimited plates).
+List<double> _greedy(double perSide, List<double> sorted) {
   final out = <double>[];
   var left = perSide;
-  final sorted = [...platesInUnit]..sort((a, b) => b.compareTo(a));
   for (final p in sorted) {
     while (left + 1e-6 >= p) {
       out.add(p);
       left -= p;
     }
   }
-  final made = toUnit(barKg, u) + 2 * out.fold<double>(0, (a, b) => a + b);
-  return (out, fromUnit(made, u));
+  return out;
+}
+
+/// A5: the heaviest load at or under [perSide] from a limited set of plates (fewest plates on a
+/// tie). Plate lists are short, so a plain search is quick.
+List<double> _bestOf(double perSide, List<double> sorted, Map<double, int> pairs) {
+  int? owned(double p) {
+    for (final e in pairs.entries) {
+      if ((e.key - p).abs() < 1e-6) return e.value;
+    }
+    return null;
+  }
+
+  final caps = [for (final p in sorted) owned(p) ?? (perSide / p + 1e-6).floor()];
+  var best = <double>[];
+  var bestSum = 0.0;
+  final cur = <double>[];
+  var steps = 0;
+  void go(int i, double sum) {
+    if (++steps > 200000) return; // a guard; real plate sets end long before this
+    if (sum > bestSum + 1e-6 || ((sum - bestSum).abs() < 1e-6 && cur.length < best.length)) {
+      bestSum = sum;
+      best = [...cur];
+    }
+    if (i >= sorted.length) return;
+    final p = sorted[i];
+    final most = math.min(caps[i], ((perSide - sum) / p + 1e-6).floor());
+    for (var n = most; n >= 0; n--) {
+      for (var k = 0; k < n; k++) {
+        cur.add(p);
+      }
+      go(i + 1, sum + n * p);
+      cur.removeRange(cur.length - n, cur.length);
+    }
+  }
+
+  if (perSide > 0) go(0, 0);
+  return best;
 }
 
 /// One row of the % table (review 2, P1-1): the plates per side in the person's unit, "the bar",
 /// "below the bar", and "≈ X" when the plates make a different weight than the row's.
-String plateLine(double kg, double barKg, List<double> platesInUnit, Unit u) {
+String plateLine(double kg, double barKg, List<double> platesInUnit, Unit u, {Map<double, int>? pairs}) {
   if (kg < barKg - 0.01) return 'below the bar';
-  final pl = platesFor(kg, barKg, platesInUnit, u);
+  final pl = platesFor(kg, barKg, platesInUnit, u, pairs: pairs);
   // plates keep two decimals (1.25 kg), no trailing zeros
   String pf(double v) => v.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
   final s = pl.$1.isEmpty ? 'the bar' : 'per side ${pl.$1.map(pf).join(' + ')}';
@@ -41,11 +88,14 @@ String plateLine(double kg, double barKg, List<double> platesInUnit, Unit u) {
 
 /// Does this exercise get loaded with plates, and what does the bar weigh?
 /// null = not plate-loaded (dumbbells, pin-loaded machines, cables, bodyweight).
-double? barFor(Exercise e, {required double barKg, double smithKg = 0}) {
+/// A5: [trapKg] and [ezKg] are the gym's trap bar and EZ bar (null = not set: a trap bar counts as
+/// the barbell, an EZ bar as a fixed-weight bar with no plate maths, as before).
+double? barFor(Exercise e, {required double barKg, double smithKg = 0, double? trapKg, double? ezKg}) {
   if (e.equipment == Equipment.smith) return smithKg;
   if (e.equipment == Equipment.barbell) {
-    if (e.id.startsWith('trap_bar')) return barKg; // most trap bars weigh about the same as a bar
-    if (e.id.startsWith('ez_')) return null; // often a fixed-weight EZ bar
+    if (e.id.startsWith('trap_bar')) return trapKg ?? barKg; // most trap bars weigh about the same as a bar
+    if (e.id.startsWith('ez_')) return ezKg; // often a fixed-weight EZ bar
+    if (e.id.contains('_ez_') && ezKg != null) return ezKg; // reverse_ez_curl: the gym's EZ bar once it is set
     return barKg;
   }
   const plateMachines = {'leg_press', 'leg_press_single', 'leg_press_calf_raise', 'hack_squat', 'pendulum_squat', 'belt_squat', 'v_squat', 'hammer_chest_press', 'iso_lateral_row', 't_bar_row', 'sled_push'};
@@ -76,7 +126,7 @@ List<(double, int)> warmupsFor(double workKg, Exercise e, Unit u, {double? barKg
   ];
   final out = <(double, int)>[];
   for (final (kg, reps) in steps) {
-    final r = roundToStep(kg, e.step, u);
+    final r = roundEx(kg, e, u); // A4: the lift's own step and unit
     if (r < bar - 0.01 || r >= workKg - 0.01 || r <= 0) continue;
     if (out.isNotEmpty && (out.last.$1 - r).abs() < 0.01) continue;
     out.add((r, reps));

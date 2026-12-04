@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../domain/exercise.dart';
+import '../domain/cardio.dart' show cardioItem;
 import '../domain/plan.dart';
 import '../domain/plan_maker.dart';
 import '../domain/program.dart';
 import '../domain/superset.dart';
-import '../domain/units.dart';
 import '../domain/weight_way.dart';
 import 'app_state.dart';
 import 'coaching_screen.dart';
@@ -16,6 +16,8 @@ import 'setup_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'plan_share.dart';
+import 'muscle_review_screen.dart';
+import 'lift_kit.dart';
 
 class PlanScreen extends StatelessWidget {
   final AppState s;
@@ -70,6 +72,13 @@ class PlanScreen extends StatelessWidget {
                   ActionChip(avatar: const Icon(Icons.trending_up, size: 18), label: const Text('Lift rules'), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LiftRulesScreen(s: s)))),
                 if (!s.settings.simple) ActionChip(avatar: const Icon(Icons.shuffle, size: 18), label: Text(plan.rotateWeeks == 0 ? 'Variety: off' : 'Variety: ${plan.rotateWeeks} weeks'), onPressed: () => _variety(context, plan)),
                 if (!s.settings.simple) ActionChip(avatar: const Icon(Icons.adjust, size: 18), label: const Text('Weak point'), onPressed: () => _weakPoint(context, plan)),
+                // B12: always there; marked when a block has just ended
+                if (!s.settings.simple || s.blockReviewDue)
+                  ActionChip(
+                      key: const Key('blockReviewChip'),
+                      avatar: Icon(s.blockReviewDue ? Icons.flag : Icons.flag_outlined, size: 18, color: s.blockReviewDue ? C.gold : null),
+                      label: Text(s.blockReviewDue ? 'Block review: due' : 'Block review'),
+                      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => BlockReviewScreen(s: s)))),
                 ActionChip(avatar: const Icon(Icons.share, size: 18), label: const Text('Share plan'), onPressed: () => planShareSheet(context, s, plan)),
                 ActionChip(
                     avatar: const Icon(Icons.copy_all_outlined, size: 18),
@@ -79,7 +88,7 @@ class PlanScreen extends StatelessWidget {
                       if (context.mounted) toast(context, 'Copy saved under Saved plans');
                     }),
               ]),
-              for (final w in planWarnings(plan, s.lib)) Padding(padding: const EdgeInsets.only(top: 6), child: Text(w, style: const TextStyle(color: C.gold, fontSize: 12.5))),
+              for (final w in planWarnings(plan, s.lib)) Padding(padding: const EdgeInsets.only(top: 6), child: Text(w, style: TextStyle(color: C.gold, fontSize: 12.5))),
               const SizedBox(height: 6),
               PlanWeekCard(
                   s: s,
@@ -120,7 +129,7 @@ class PlanScreen extends StatelessWidget {
                     Card(
                       key: ValueKey('day$i${plan.days[i].name}'),
                       child: ListTile(
-                        leading: ReorderableDragStartListener(index: i, child: const Icon(Icons.drag_handle, color: C.dim)),
+                        leading: ReorderableDragStartListener(index: i, child: Icon(Icons.drag_handle, color: C.dim)),
                         title: Text(plan.days[i].name, style: TextStyle(fontWeight: FontWeight.w600, color: i == s.todayIndex ? C.teal : C.text)),
                         subtitle: Dim(plan.days[i].items.map((it) => s.lib.byId(it.exerciseId)?.name ?? it.exerciseId).join(' · '), size: 12),
                         trailing: i == s.todayIndex ? const Tag('Next') : null,
@@ -172,7 +181,7 @@ class PlanScreen extends StatelessWidget {
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Padding(padding: EdgeInsets.fromLTRB(16, 16, 16, 4), child: Text('Change the accessories every…', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
           const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Dim('Main lifts stay; the smaller exercises change to another of the same kind your gym has, so the plan stays fresh.', size: 12)),
-          for (final n in const [0, 4, 6, 8]) ListTile(title: Text(n == 0 ? 'Never (keep them)' : '$n weeks'), trailing: plan.rotateWeeks == n ? const Icon(Icons.check, color: C.teal) : null, onTap: () => Navigator.pop(c, n)),
+          for (final n in const [0, 4, 6, 8]) ListTile(title: Text(n == 0 ? 'Never (keep them)' : '$n weeks'), trailing: plan.rotateWeeks == n ? Icon(Icons.check, color: C.teal) : null, onTap: () => Navigator.pop(c, n)),
         ]),
       ),
     );
@@ -228,7 +237,7 @@ Future<void> plansSheet(BuildContext context, AppState s) async {
           TextField(enableIMEPersonalizedLearning: !keyboardHidden, decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search plans', isDense: true), onChanged: (v) => set(() => q = v.trim())),
           if (l.isEmpty) const Padding(padding: EdgeInsets.only(top: 16), child: Dim('No saved plans yet. "Copy plan" or starting a new one keeps the old one here.')),
           for (final f in folders) ...[
-            Padding(padding: const EdgeInsets.only(top: 12, bottom: 4), child: Text(f.isEmpty ? 'No folder' : f, style: const TextStyle(fontWeight: FontWeight.w700, color: C.sky))),
+            Padding(padding: const EdgeInsets.only(top: 12, bottom: 4), child: Text(f.isEmpty ? 'No folder' : f, style: TextStyle(fontWeight: FontWeight.w700, color: C.sky))),
             for (final p in l.where((p) => p.folder == f))
               Card(
                 child: ListTile(
@@ -448,7 +457,7 @@ class _DayEditorState extends State<DayEditor> {
                 onPressed: () async {
                   final e = await Navigator.push<Exercise>(context, MaterialPageRoute(builder: (_) => ExercisePicker(s: s, exclude: {for (final it in day.items) it.exerciseId})));
                   if (e != null) {
-                    await _save(plan.addItem(di, PlanItem(exerciseId: e.id, sets: 3, repLow: e.repLow, repHigh: e.repHigh, restSec: e.compound ? 120 : 75)));
+                    await _save(plan.addItem(di, (e.cardio ? cardioItem(e) : PlanItem(exerciseId: e.id, sets: 3, repLow: e.repLow, repHigh: e.repHigh, restSec: e.compound ? 120 : 75))));
                   }
                 },
                 icon: const Icon(Icons.add),
@@ -473,11 +482,11 @@ class _DayEditorState extends State<DayEditor> {
       child: ListTile(
         leading: ReorderableDragStartListener(index: i, child: e == null ? const Icon(Icons.help_outline) : ExIcon(s.iconFor(e), size: 40)),
         title: Text(e?.name ?? it.exerciseId),
-        subtitle: Dim('${groupLabel(plan.days[di].items, i).isEmpty ? '' : 'Superset ${groupLabel(plan.days[di].items, i)} · '}${it.sets} × ${it.repLow}-${it.repHigh} · rest ${it.restSec}s${it.style.isEmpty ? '' : ' · last set ${lastSetStyles[it.style]!.toLowerCase()}'}'),
+        subtitle: Dim('${groupLabel(plan.days[di].items, i).isEmpty ? '' : 'Superset ${groupLabel(plan.days[di].items, i)} · '}${it.sets} × ${it.repLow}-${it.repHigh} · rest ${it.restSec}s${it.style.isEmpty ? '' : ' · last set ${lastSetStyles[it.style]!.toLowerCase()}'}${it.note.isEmpty ? '' : ' · ${it.note}'}'),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          IconButton(tooltip: 'Change sets, reps, rest', icon: const Icon(Icons.edit_outlined, color: C.dim), onPressed: () => _itemSheet(plan, it, i)),
+          IconButton(tooltip: 'Change sets, reps, rest', icon: Icon(Icons.edit_outlined, color: C.dim), onPressed: () => _itemSheet(plan, it, i)),
           // one tap removes it from this day; Undo puts it back where it was
-          IconButton(tooltip: 'Remove from this day', icon: const Icon(Icons.close, color: C.dim), onPressed: () => _remove(plan, i)),
+          IconButton(tooltip: 'Remove from this day', icon: Icon(Icons.close, color: C.dim), onPressed: () => _remove(plan, i)),
         ]),
         onTap: () => _itemSheet(plan, it, i),
       ),
@@ -488,9 +497,6 @@ class _DayEditorState extends State<DayEditor> {
   Future<void> _itemSheet(Plan plan, PlanItem it, int i) async {
     final e = s.lib.byId(it.exerciseId);
     final simple = s.settings.simple;
-    final u = s.unit;
-    // #14: the same step list as Settings → Workout, with the step the gym's plates make
-    final stepOpts = stepChoices(u, extra: e?.step == StepKind.barbell ? s.gymPlateStep : null);
     var sets = it.sets, lo = it.repLow, hi = it.repHigh, rest = it.restSec;
     var style = it.style;
     // #5: one choice for how the weight goes up; it reads (and writes) the stored way or rule
@@ -500,8 +506,9 @@ class _DayEditorState extends State<DayEditor> {
     final wayBefore = wayOf(stored: storedRule, scheme: s.exScheme[it.exerciseId]);
     var way = wayBefore;
     final setsCtl = TextEditingController(text: setsText(it.specs));
+    final noteCtl = TextEditingController(text: it.note); // A6: a note on this slot
     String? setsErr;
-    double? step = s.exStep[it.exerciseId];
+    final kit = LiftKit.of(s, it.exerciseId); // A4/A5: the lift's own unit, step and bar
     final items = plan.days[di].items;
     final res = await showModalBottomSheet<String>(
       context: context,
@@ -548,6 +555,14 @@ class _DayEditorState extends State<DayEditor> {
               ] else
                 const Dim('This lift has its own target for each set (written below).', size: 12),
               row('Rest', rest, (x) => rest = x, 15, 30, 600, unit: 'seconds'),
+              // A6: one short line for this slot ("pause 2 s"), shown in the workout under the name
+              TextField(
+                key: const Key('slotNote'),
+                enableIMEPersonalizedLearning: !keyboardHidden,
+                controller: noteCtl,
+                maxLength: slotNoteMax,
+                decoration: const InputDecoration(isDense: true, labelText: 'Note for this slot', hintText: 'pause 2 s · tempo 3-1-1 · close grip', helperText: 'Shown in the workout. Only this day of the plan.'),
+              ),
               if (!simple) ...[
                 const Q('Last set'),
                 Pills<String>(values: lastSetStyles.keys.toList(), label: (k) => lastSetStyles[k]!, selected: {style}, onTap: (k) => set(() => style = k)),
@@ -571,16 +586,10 @@ class _DayEditorState extends State<DayEditor> {
                 TextField(
                   enableIMEPersonalizedLearning: !keyboardHidden,
                   controller: setsCtl,
-                  decoration: InputDecoration(isDense: true, errorText: setsErr, helperText: '3x8-12 · 5x5 · 2x5 1x5+ (last set as many as you can) · 1x5@85 (85% of the training max)', helperMaxLines: 2),
+                  decoration: InputDecoration(isDense: true, errorText: setsErr, helperText: '3x8-12 · 5x5 · 2x5 1x5+ (last set as many as you can) · 1x5@85 (85% of the training max) · 3x8@rir2 (stop with 2 reps left; or @rpe8)', helperMaxLines: 3),
                   onChanged: (_) => set(() => setsErr = null),
                 ),
-                const Q('Weight step for this lift'),
-                Pills<double?>(
-                  values: [null, ...stepOpts.map((o) => fromUnit(o, u))],
-                  label: (v) => v == null ? 'The usual' : '${fmtNum(toUnit(v, u))} ${unitLabel(u)}',
-                  selected: {step},
-                  onTap: (v) => set(() => step = v),
-                ),
+                LiftKitRows(s: s, e: e, kit: kit, plateStep: e?.step == StepKind.barbell ? s.gymPlateStep : null),
               ],
               const SizedBox(height: 12),
               SizedBox(
@@ -598,7 +607,7 @@ class _DayEditorState extends State<DayEditor> {
                 if (e != null) OutlinedButton.icon(onPressed: () => Navigator.pop(c, 'swap'), icon: const Icon(Icons.swap_horiz), label: const Text('Swap in the plan')),
                 if (it.group == null && i + 1 < items.length) OutlinedButton.icon(onPressed: () => Navigator.pop(c, 'super'), icon: const Icon(Icons.link), label: const Text('Superset with the next')),
                 if (it.group != null) OutlinedButton.icon(onPressed: () => Navigator.pop(c, 'unsuper'), icon: const Icon(Icons.link_off), label: const Text('Out of the superset')),
-                OutlinedButton.icon(onPressed: () => Navigator.pop(c, 'remove'), icon: const Icon(Icons.delete_outline, color: C.gold), label: const Text('Remove', style: TextStyle(color: C.gold))),
+                OutlinedButton.icon(onPressed: () => Navigator.pop(c, 'remove'), icon: Icon(Icons.delete_outline, color: C.gold), label: Text('Remove', style: TextStyle(color: C.gold))),
               ]),
             ]),
           ),
@@ -611,12 +620,12 @@ class _DayEditorState extends State<DayEditor> {
       case 'save':
         final written = setsCtl.text.trim();
         if (written != setsText(it.specs)) {
-          final n = PlanItem.of(it.exerciseId, parseSets(written), rest: rest, tier: it.tier, tmOf: it.tmOf, bump: it.bump, group: it.group);
+          final n = PlanItem.of(it.exerciseId, parseSets(written), rest: rest, tier: it.tier, tmOf: it.tmOf, bump: it.bump, group: it.group, note: cleanSlotNote(noteCtl.text));
           await _save(plan.updateItem(di, i, n));
         } else {
-          await _save(plan.updateItem(di, i, it.copyWith(sets: sets, repLow: lo, repHigh: hi, restSec: rest, style: style, ownRest: it.ownRest || rest != it.restSec)));
+          await _save(plan.updateItem(di, i, it.copyWith(sets: sets, repLow: lo, repHigh: hi, restSec: rest, style: style, ownRest: it.ownRest || rest != it.restSec, note: cleanSlotNote(noteCtl.text))));
         }
-        if (step != s.exStep[it.exerciseId]) await s.setExStep(it.exerciseId, step);
+        await kit.save(s, it.exerciseId);
         // #5: only a changed choice writes anything, so an untouched lift keeps exactly what it had
         var details = res == 'rule';
         if (way != wayBefore) {

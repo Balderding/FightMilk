@@ -7,7 +7,7 @@ import 'package:workout/domain/methods.dart';
 import 'package:workout/domain/progression.dart';
 import 'package:workout/domain/units.dart';
 
-/// The 16 ways the weight goes up (methods.dart): each one does what its `about` text promises.
+/// The 17 ways the weight goes up (methods.dart): each one does what its `about` text promises.
 void main() {
   final lib = Library.fromJsonString(File('assets/exercises.json').readAsStringSync());
   final bench = lib.byId('bench_press')!; // barbell: 2.5 kg / 5 lb
@@ -38,8 +38,8 @@ void main() {
   }
 
   test('every method has a unique id, a name and its promise', () {
-    expect(methods.length, 16); // 'keep' (Keep my weights) since batch C #6
-    expect(methodById.length, 16);
+    expect(methods.length, 17); // 'keep' (Keep my weights) since batch C #6, 'top_rpe' since wave 2 B9
+    expect(methodById.length, 17);
     for (final m in methods) {
       expect(m.name, isNotEmpty);
       expect(m.about, isNotEmpty);

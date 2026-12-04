@@ -5,6 +5,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../domain/cardio.dart';
 import '../domain/coach.dart';
 import '../domain/cues.dart';
 import '../domain/exercise.dart';
@@ -15,17 +16,23 @@ import '../domain/methods.dart' show methodFor;
 import '../domain/program.dart';
 import '../domain/stats.dart' show workoutRecordLines;
 import '../domain/superset.dart';
+import '../domain/training_logic.dart';
 import '../domain/units.dart';
 import '../services/sounds.dart';
 import 'anim/exercise_anim.dart';
 import 'app_state.dart';
+import 'cardio_ui.dart';
+import 'ex_photos.dart' show ExPhotoThumb;
 import 'coach_screen.dart';
+import 'muscle_review_screen.dart';
 import 'coaching_screen.dart';
 import 'pickers.dart';
 import 'theme.dart';
 import 'timers_screen.dart';
 import 'today_edit.dart';
 import 'widgets.dart';
+import '../data/past_workouts.dart';
+import 'past_workout_ui.dart' show PausedBanner;
 
 /// The screen that matters most: one tap per set, weight and reps already filled in.
 /// F086: how long after the last touch the screen goes dark in a rest (tests shorten it).
@@ -46,7 +53,8 @@ class _LogScreenState extends State<LogScreen> {
   int ex = 0;
   List<SetLog> sets = [];
   double kg = 0;
-  int reps = 0;
+  int reps = 0; // cardio (C17): minutes
+  double _cDist = 0, _cLevel = 0; // cardio: distance in the user's unit, level as shown
   bool loaded = false;
   Target? target;
   List<SetLog> last = [];
@@ -73,6 +81,8 @@ class _LogScreenState extends State<LogScreen> {
   PlanDay get day => s.session!.day;
   PlanItem get item => day.items[ex];
   Exercise get e => s.lib.byId(item.exerciseId)!;
+  /// A4: this exercise's own weight unit (kg plates with lb machines), or the app's.
+  Unit get _u => s.unitFor(e.id);
   List<SetLog> get mine => sets.where((x) => x.key == liftKey(item)).toList();
 
   /// Warm-up rows for this exercise: only the first big lift for its main muscle today, only
@@ -86,8 +96,7 @@ class _LogScreenState extends State<LogScreen> {
       final o = s.lib.byId(day.items[i].exerciseId);
       if (o != null && o.compound && o.primary.first == muscle) return const [];
     }
-    final ps = s.plateSetup;
-    return warmupsFor(w, e, s.unit, barKg: barFor(e, barKg: ps.bar, smithKg: ps.smith));
+    return warmupsFor(w, e, _u, barKg: s.barOf(e));
   }
 
   Future<void> _logWarmup(double wkg, int wreps) async {
@@ -114,7 +123,7 @@ class _LogScreenState extends State<LogScreen> {
     final no = 'Set ${i + 1}';
     if (i < m.length) {
       final x = m[i];
-      final w = e.bodyweight && x.kg == 0 ? '' : '${fmtWeight(x.kg, s.unit)} ${unitLabel(s.unit)}, ';
+      final w = e.bodyweight && x.kg == 0 ? '' : '${fmtWeight(x.kg, _u)} ${unitLabel(_u)}, ';
       return '$no, done, $w${x.reps} ${e.timed ? 'seconds' : 'reps'}${x.type != SetType.work ? ', ${setTypeLabel[x.type]!.toLowerCase()}' : ''}${x.note.isEmpty ? '' : ', note: ${x.note}'}';
     }
     final kgs = _plannedKg(i);
@@ -126,10 +135,7 @@ class _LogScreenState extends State<LogScreen> {
 
   /// Plates per side for [w] (null = not a plate-loaded lift); the weight card uses it too (#10).
   (List<double>, double)? _platesAt(double w) {
-    final ps = s.plateSetup;
-    final bar = barFor(e, barKg: ps.bar, smithKg: ps.smith);
-    if (bar == null || w <= 0) return null;
-    return platesFor(w, bar, ps.plates, s.unit);
+    return s.platesOn(e, w);
   }
 
   /// Sets that count toward the plan (not warm-ups or drop sets).
@@ -162,6 +168,12 @@ class _LogScreenState extends State<LogScreen> {
     s.restScreens++; // this screen beeps for the rest itself
     if (s.settings.keepAwake) WakelockPlus.enable().ignore();
     _timer = Timer.periodic(const Duration(milliseconds: 500), (_) => _tick());
+    final sid = s.session?.id;
+    if (sid != null) {
+      s.repo.pauseOf(sid).then((p) {
+        if (mounted) setState(() => _pause = p);
+      });
+    }
     _beeped = s.restLeft == Duration.zero;
     _load(first: true);
   }
@@ -254,6 +266,14 @@ class _LogScreenState extends State<LogScreen> {
       kg = target?.kg ?? 0;
       reps = target?.reps ?? item.repLow;
     }
+    if (e.cardio) {
+      // cardio (C17): this workout's last set, else last time's, else the plan's minutes
+      final prev = m.isNotEmpty ? m.last : last.lastOrNull;
+      kg = 0;
+      reps = prev == null ? item.repLow : (cardioSecs(prev) / 60).round().clamp(1, 600);
+      _cDist = prev?.meters == null ? 0 : (toDist(prev!.meters!, s.unit) * 100).round() / 100;
+      _cLevel = prev?.level == null ? 0 : levelShown(prev!.level!, e, s.unit);
+    }
     loaded = true;
     final gnext = item.group == null ? null : roundStart(day.items, ex, {for (final x in day.items) x.exerciseId: _countedFor(x)});
     s.restNext = gnext != null ? (s.lib.byId(day.items[gnext].exerciseId)?.name ?? '') : counted.length < item.sets ? e.name : (ex + 1 < day.items.length ? s.lib.byId(day.items[ex + 1].exerciseId)?.name ?? '' : '');
@@ -284,10 +304,10 @@ class _LogScreenState extends State<LogScreen> {
     final t = target!;
     final ps = t.perSet;
     final first = _cardKg;
-    final w = '${fmtWeight(first, s.unit)} ${unitLabel(s.unit)}';
+    final w = '${fmtWeight(first, _u)} ${unitLabel(_u)}';
     final sets = ps != null && ps.length > 1 && ps.any((x) => x != t.kg)
-        ? 'Sets: ${ps.map((x) => x == null ? '?' : fmtWeight(x, s.unit)).join(', ')}'
-        : '${item.sets} × ${t.reps}${e.timed ? ' s' : ''}';
+        ? 'Sets: ${ps.map((x) => x == null ? '?' : fmtWeight(x, _u)).join(', ')}'
+        : '${item.sets} × ${t.reps}${repsSuffix(e)}';
     final pl = _platesAt(first);
     final why = t.why ?? t.reason;
     return Container(
@@ -299,8 +319,8 @@ class _LogScreenState extends State<LogScreen> {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             Text.rich(TextSpan(children: [
-              const TextSpan(text: "Today's weight  ", style: TextStyle(fontSize: 13, color: C.dim)),
-              TextSpan(text: w, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: C.gold)),
+              TextSpan(text: "Today's weight  ", style: TextStyle(fontSize: 13, color: C.dim)),
+              TextSpan(text: w, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: C.gold)),
               TextSpan(text: '  $sets', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
             ])),
             if (pl != null)
@@ -308,11 +328,11 @@ class _LogScreenState extends State<LogScreen> {
                 key: const Key('weightCardPlates'),
                 padding: EdgeInsets.zero,
                 child: Text(
-                  'Per side: ${platesText(pl.$1)}${(pl.$2 - first).abs() > 0.05 ? '  (closest you can load: ${fmtWeight(pl.$2, s.unit)})' : ''}',
-                  style: const TextStyle(fontSize: 13, color: C.teal),
+                  'Per side: ${platesText(pl.$1)}${(pl.$2 - first).abs() > 0.05 ? '  (closest you can load: ${fmtWeight(pl.$2, _u)})' : ''}',
+                  style: TextStyle(fontSize: 13, color: C.teal),
                 ),
               ),
-            if (why != null) Text(why, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.dim, fontSize: 12)),
+            if (why != null) Text(why, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.dim, fontSize: 12)),
           ]),
         ),
         const SizedBox(width: 6),
@@ -335,10 +355,10 @@ class _LogScreenState extends State<LogScreen> {
   Widget _weightCard() {
     final t = target!;
     final ps = t.perSet;
-    final w = '${fmtWeight(t.kg!, s.unit)} ${unitLabel(s.unit)}';
+    final w = '${fmtWeight(t.kg!, _u)} ${unitLabel(_u)}';
     final sets = ps != null && ps.length > 1 && ps.any((x) => x != t.kg)
-        ? 'Sets: ${ps.map((x) => x == null ? '?' : fmtWeight(x, s.unit)).join(', ')} ${unitLabel(s.unit)}'
-        : '${item.sets} × ${t.reps}${e.timed ? ' s' : ''}';
+        ? 'Sets: ${ps.map((x) => x == null ? '?' : fmtWeight(x, _u)).join(', ')} ${unitLabel(_u)}'
+        : '${item.sets} × ${t.reps}${repsSuffix(e)}';
     final why = t.why ?? t.reason;
     // #10: the plates for the first set, so one look before lifting is enough
     final first = ps != null && ps.isNotEmpty && ps.first != null ? ps.first! : t.kg!;
@@ -349,20 +369,20 @@ class _LogScreenState extends State<LogScreen> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(color: C.navy, borderRadius: BorderRadius.circular(12)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text("Today's weight", style: TextStyle(fontSize: 13, color: C.dim)),
-        Text(w, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: C.gold)),
+        Text("Today's weight", style: TextStyle(fontSize: 13, color: C.dim)),
+        Text(w, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: C.gold)),
         Text(sets, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
         if (pl != null)
           Padding(
             key: const Key('weightCardPlates'),
             padding: const EdgeInsets.only(top: 4),
             child: Row(children: [
-              const Icon(Icons.album_outlined, size: 18, color: C.teal),
+              Icon(Icons.album_outlined, size: 18, color: C.teal),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  'Per side: ${platesText(pl.$1)}${(pl.$2 - first).abs() > 0.05 ? '  (closest you can load: ${fmtWeight(pl.$2, s.unit)})' : ''}',
-                  style: const TextStyle(fontSize: 14, color: C.teal),
+                  'Per side: ${platesText(pl.$1)}${(pl.$2 - first).abs() > 0.05 ? '  (closest you can load: ${fmtWeight(pl.$2, _u)})' : ''}',
+                  style: TextStyle(fontSize: 14, color: C.teal),
                 ),
               ),
             ]),
@@ -396,9 +416,9 @@ class _LogScreenState extends State<LogScreen> {
   bool get _firstTimeLift => mine.isEmpty && target?.kg == null && last.isEmpty && !e.bodyweight;
 
   /// Quick jumps for the weight, in the user's unit.
-  List<double> get _jumps => s.unit == Unit.lb ? const [-10, 10, 25, 45] : const [-5, 5, 10, 20];
+  List<double> get _jumps => _u == Unit.lb ? const [-10, 10, 25, 45] : const [-5, 5, 10, 20];
 
-  void _jump(double d) => setState(() => kg = roundToStep((kg + fromUnit(d, s.unit)).clamp(0, 2000).toDouble(), e.step, s.unit));
+  void _jump(double d) => setState(() => kg = roundToStep((kg + fromUnit(d, _u)).clamp(0, 2000).toDouble(), e.step, _u));
 
   void _go(int i) {
     if (i < 0 || i >= day.items.length) return;
@@ -410,23 +430,28 @@ class _LogScreenState extends State<LogScreen> {
     });
   }
 
-  double get _step => stepKg(e.step, s.unit);
+  double get _step => stepOfEx(e, s.unit);
 
   /// This lift goes up "By feel": it needs the effort taps, whatever the chips switch says
   /// (without them it quietly ran the Steady way, 0.9.9 bug 13).
   bool get _byFeel => !e.bodyweight && methodFor(e.id) == 'by_feel' && ruleFor(s.plan?.program, item) == null;
 
+  /// Wave 2 B9: right after the top set of a "Top set at RPE 8" lift the effort chips show, so the
+  /// back-offs can follow how hard it really was (whatever the chips switch says).
+  bool get _topSetFeel => !e.bodyweight && !e.assisted && methodFor(e.id) == 'top_rpe' && ruleFor(s.plan?.program, item) == null && item.perSet == null && counted.length == 1;
+
   /// The weight shown on a set row not done yet (programs: that set's own weight).
   String _plannedKg(int i) {
     final f = s.fillsFor(liftKey(item))[i];
-    if (f != null) return e.bodyweight && f.$1 == 0 ? '–' : '${fmtWeight(f.$1, s.unit)} ${unitLabel(s.unit)}';
+    if (f != null) return e.bodyweight && f.$1 == 0 ? '–' : '${fmtWeight(f.$1, _u)} ${unitLabel(_u)}';
     final ps = target?.perSet;
-    if (ps == null || i >= ps.length) return target?.kg == null ? '–' : '${fmtWeight(target!.kg!, s.unit)} ${unitLabel(s.unit)}';
+    if (ps == null || i >= ps.length) return target?.kg == null ? '–' : '${fmtWeight(target!.kg!, _u)} ${unitLabel(_u)}';
     final w = ps[i];
-    return w == null ? '–' : '${fmtWeight(w, s.unit)} ${unitLabel(s.unit)}';
+    return w == null ? '–' : '${fmtWeight(w, _u)} ${unitLabel(_u)}';
   }
 
   String _plannedReps(int i) {
+    if (e.cardio) return '$reps min'; // C17
     final f = s.fillsFor(liftKey(item))[i];
     if (f != null) return '${f.$2} ${e.timed ? 's' : 'reps'}';
     final ps = item.perSet;
@@ -438,6 +463,91 @@ class _LogScreenState extends State<LogScreen> {
   bool _lastWasWarmup = false;
   DateTime? _tenFor; // the rest whose 10-second buzz has gone
   bool _dropOffered = false;
+
+  // ---------- wave 2, group H: effort targets (B7), the next set up or down (B8), back-offs (B9) ----------
+
+  String? _nudgeSet; // the set whose result moved the sets after it
+  double _nudgeBase = 0; // B8: the next set's weight before the nudge
+  List<int> _nudgeFills = const []; // the set rows it filled (Undo takes them back)
+
+  /// B7: reps left in the tank set [i] of [it] aims for: its own target in the plan, else this
+  /// week of the block (Settings → Progression); null = none.
+  double? _leftTarget(PlanItem it, int i) {
+    final ps = it.perSet;
+    return (ps != null && i < ps.length ? ps[i].leftTarget : null) ?? s.blockLeft;
+  }
+
+  /// B7: "Aim: stop with 2 reps left in the tank" for the set coming up, or null.
+  String? get _aimLine {
+    if (e.timed || _type != SetType.work) return null;
+    final n = counted.length;
+    if (n >= item.sets) return null;
+    final t = _leftTarget(item, n);
+    return t == null ? null : 'Aim: stop with ${leftWords(t)}';
+  }
+
+  /// B9: after the top set of a "Top set at RPE 8" lift, the back-off sets get their weight from
+  /// how it went (its reps, and [left] reps left when an effort was tapped). The line for the snack
+  /// bar, or null when it does not apply.
+  String? _fillBackoffs(SetLog top, PlanItem it, Exercise ex, {double? left}) {
+    if (ex.bodyweight || ex.assisted || ex.timed || it.perSet != null || methodFor(ex.id) != 'top_rpe' || ruleFor(s.plan?.program, it) != null) return null;
+    final key = liftKey(it);
+    final done = sets.where((x) => x.key == key && x.counts).toList();
+    if (done.isEmpty || done.first.id != top.id || done.length >= it.sets) return null; // only the first set is the top set
+    final bk = roundToStep(backoffKg(top, it.repLow, left: left), ex.step, s.unit);
+    if (bk <= 0) return null;
+    final idx = [for (var i = done.length; i < it.sets; i++) i];
+    s.setFills(key, {...s.fillsFor(key), for (final i in idx) i: (bk, it.repLow)});
+    _nudgeSet = top.id;
+    _nudgeFills = idx;
+    if (liftKey(item) == key) {
+      kg = bk;
+      reps = it.repLow;
+    }
+    return 'Back-off sets: ${fmtWeight(bk, s.unit)} ${unitLabel(s.unit)}, from how the top set went';
+  }
+
+  /// B8 (Settings → Progression, off by default): set [x] (number [i] of [it], from 0) moves the
+  /// next set one step up or down; [left]: reps left in the tank when an effort was tapped. A
+  /// second call for the same set (an effort tap after the reps) replaces the first. Sets the plan
+  /// or the way weighs itself (% of a max, pyramids, back-offs) and sets filled by hand stay.
+  String? _nudge(SetLog x, PlanItem it, Exercise ex, int i, {double? left}) {
+    if (!s.settings.setNudge || ex.bodyweight || ex.timed || !x.counts) return null;
+    final key = liftKey(it);
+    if (liftKey(item) != key) return null;
+    final n = counted.length;
+    if (n >= it.sets || n != i + 1) return null; // only the set right after this one
+    if ((it.perSet ?? const <SetSpec>[]).any((p) => p.pct != null) || target?.perSet != null) return null;
+    final again = _nudgeSet == x.id && _nudgeFills.length == 1 && _nudgeFills.first == n;
+    if (s.fillsFor(key)[n] != null && !again) return null;
+    final base = again ? _nudgeBase : kg;
+    final sp = it.specs;
+    final spec = i < sp.length ? sp[i] : sp.last;
+    final top = spec.hi ?? spec.reps;
+    final d = nextSetNudge(reps: x.reps, lo: spec.reps, hi: top, left: left, target: _leftTarget(it, i));
+    final f = {...s.fillsFor(key)};
+    if (d == 0) {
+      if (again) {
+        f.remove(n);
+        s.setFills(key, f);
+        kg = base;
+        _nudgeFills = const [];
+      }
+      return null;
+    }
+    final step = stepKg(ex.step, s.unit) * d * (ex.assisted ? -1 : 1);
+    final w = roundToStep((base + step).clamp(0, 2000).toDouble(), ex.step, s.unit);
+    if ((w - base).abs() < 0.01) return null;
+    f[n] = (w, reps);
+    s.setFills(key, f);
+    kg = w;
+    _nudgeSet = x.id;
+    _nudgeBase = base;
+    _nudgeFills = [n];
+    final why = d > 0 ? (x.reps > top ? 'that went past $top reps' : 'that felt easier than planned') : 'that was harder than planned';
+    if (ex.assisted) return 'Next set: one step ${d > 0 ? 'less' : 'more'} assistance, $why.';
+    return 'Next set one step ${d > 0 ? 'heavier' : 'lighter'}: $why.';
+  }
 
   /// A weighted lift with no weight yet (first time, no history): Done asks for one first (P1-8).
   bool get _needsWeight => !e.bodyweight && kg <= 0 && _type != SetType.warmup;
@@ -451,6 +561,7 @@ class _LogScreenState extends State<LogScreen> {
       return;
     }
     _saving = true;
+    if (_pause.paused) await _setPaused(false); // A3: a set logged means the workout goes on
     // #4: Done set with the weight card up = that weight is used (it is the one on the stepper)
     if (_askCard) s.markAsked(liftKey(item));
     setState(() {});
@@ -463,23 +574,29 @@ class _LogScreenState extends State<LogScreen> {
       final before = counted.length;
       final prevAt = sets.isEmpty ? null : sets.map((x) => x.at).whereType<DateTime>().fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
       final rest = prevAt == null ? null : DateTime.now().difference(prevAt).inSeconds;
-      final logged = await s.repo.logSet(s.session!.id, it.exerciseId, kg, reps, type: type, rest: rest, slot: liftKey(it));
+      final logged = ex.cardio
+          ? await s.repo.logSet(s.session!.id, it.exerciseId, 0, reps, type: type, rest: rest, slot: liftKey(it), secs: reps * 60, meters: _cDist > 0 ? fromDist(_cDist, s.unit) : null, level: _cLevel > 0 ? levelStored(_cLevel, ex, s.unit) : null)
+          : await s.repo.logSet(s.session!.id, it.exerciseId, kg, reps, type: type, rest: rest, slot: liftKey(it));
       _lastSetId = logged.id;
       _undoEx = ex0;
       final wasBest = _bestE1rm, wasKg = _bestKg;
       await _load();
-      if (mounted) _afterSet(logged, ex, it, wasBest, wasKg, type);
+      // wave 2 B9 / B8: the back-off sets from the top set, or the next set one step up
+      final moved = type == SetType.warmup || type == SetType.drop ? null : (_fillBackoffs(logged, it, ex) ?? _nudge(logged, it, ex, before));
+      if (mounted) _afterSet(logged, ex, it, wasBest, wasKg, type, extra: moved);
       // #15: TalkBack hears what was saved ("Set 2 logged: 80 kg, 8 reps")
-      final said = ex.bodyweight && logged.kg <= 0 ? '' : '${fmtWeight(logged.kg, s.unit)} ${unitLabel(s.unit)}, ';
+      final said = ex.bodyweight && logged.kg <= 0 ? '' : '${fmtWeight(logged.kg, s.unitFor(ex.id))} ${unitLabel(s.unitFor(ex.id))}, ';
       final counts = type != SetType.warmup && type != SetType.drop;
-      _announce('${counts ? 'Set ${before + 1}' : setTypeLabel[type]!} logged: $said${logged.reps} ${ex.timed ? 'seconds' : 'reps'}');
+      _announce(ex.cardio
+          ? '${ex.name} logged: ${cardioSetText(logged, ex, s.unit)}'
+          : '${counts ? 'Set ${before + 1}' : setTypeLabel[type]!} logged: $said${logged.reps} ${ex.timed ? 'seconds' : 'reps'}');
       final exerciseDone = type != SetType.warmup && type != SetType.drop && before + 1 == it.sets;
       final allDone = day.items.every((x) => _countedFor(x) >= x.sets);
-      if (exerciseDone && await s.catchUpDue(it)) _catchUp = (liftKey(it), ex.name);
+      if (exerciseDone && !ex.cardio && await s.catchUpDue(it)) _catchUp = (liftKey(it), ex.name);
       // a drop set right after the planned last set: lighter weight, go again with no rest
       if (exerciseDone && it.style == 'drop') {
         _type = SetType.drop;
-        kg = roundToStep(kg * 0.8, ex.step, s.unit);
+        kg = roundEx(kg * 0.8, ex, _u);
         _dropOffered = true;
       }
       s.sounds.play(allDone ? Reward.workout : (exerciseDone ? Reward.exercise : Reward.set));
@@ -528,22 +645,27 @@ class _LogScreenState extends State<LogScreen> {
   }
 
   /// Undo bar, a gold flash for a new record, and what happens next time after the last set.
-  void _afterSet(SetLog x, Exercise exr, PlanItem it, double wasBest, double wasKg, SetType type) {
+  void _afterSet(SetLog x, Exercise exr, PlanItem it, double wasBest, double wasKg, SetType type, {String? extra}) {
     final m = ScaffoldMessenger.of(context);
     m.hideCurrentSnackBar();
     String? msg;
     final counts = type != SetType.warmup && type != SetType.drop;
     final simple = s.settings.simple;
+    if (exr.cardio) {
+      // cardio (C17): no weights to talk about, just what was saved
+      m.showSnackBar(SnackBar(content: Text('${exr.name}: ${cardioSetText(x, exr, s.unit)}'), duration: const Duration(seconds: 2)));
+      return;
+    }
     if (counts && !exr.bodyweight && !exr.assisted && wasBest > 0 && e1rm(x.kg, x.reps) > wasBest + 0.05) { // assisted: more help is not a record
       // research 2 #5: Simple mode says it in plain words, not "est. 1RM"
       msg = !simple
-          ? '🏆 New record: est. 1RM ${fmtWeight(e1rm(x.kg, x.reps), s.unit)} ${unitLabel(s.unit)}'
+          ? '🏆 New record: est. 1RM ${fmtWeight(e1rm(x.kg, x.reps), _u)} ${unitLabel(_u)}'
           : x.kg > wasKg + 0.05
-              ? '🏆 Heaviest yet: ${fmtWeight(x.kg, s.unit)} ${unitLabel(s.unit)}'
-              : '🏆 Best set yet: ${fmtWeight(x.kg, s.unit)} ${unitLabel(s.unit)} × ${x.reps}';
+              ? '🏆 Heaviest yet: ${fmtWeight(x.kg, _u)} ${unitLabel(_u)}'
+              : '🏆 Best set yet: ${fmtWeight(x.kg, _u)} ${unitLabel(_u)} × ${x.reps}';
       s.sounds.play(Reward.exercise);
     } else if (counts && !exr.bodyweight && !exr.assisted && wasKg > 0 && x.kg > wasKg + 0.05) {
-      msg = '🏆 Heaviest yet: ${fmtWeight(x.kg, s.unit)} ${unitLabel(s.unit)}';
+      msg = '🏆 Heaviest yet: ${fmtWeight(x.kg, _u)} ${unitLabel(_u)}';
     }
     final done = counted.length >= it.sets && counts;
     if (msg == null && done && ruleFor(s.plan?.program, it) == null) {
@@ -558,6 +680,7 @@ class _LogScreenState extends State<LogScreen> {
         msg = 'In range: next time aim for one more rep.';
       }
     }
+    if (extra != null) msg = msg == null ? extra : '$msg\n$extra'; // wave 2 B8/B9: the next sets moved
     // a plain set shows nothing (Undo sits in the bottom bar); only records and "next time" get a short line
     if (msg == null) return;
     m.showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
@@ -606,6 +729,14 @@ class _LogScreenState extends State<LogScreen> {
     if (id == null) return;
     HapticFeedback.selectionClick();
     await s.repo.deleteSet(id);
+    if (_nudgeSet == id) {
+      // wave 2 B8/B9: the rows this set filled go back to how they were
+      final at = _undoEx != null && _undoEx! < day.items.length ? day.items[_undoEx!] : item;
+      final key = liftKey(at);
+      s.setFills(key, {for (final en in s.fillsFor(key).entries) if (!_nudgeFills.contains(en.key)) en.key: en.value});
+      _nudgeSet = null;
+      _nudgeFills = const [];
+    }
     _lastSetId = null;
     _dropOffered = false;
     s.stopRest();
@@ -636,7 +767,7 @@ class _LogScreenState extends State<LogScreen> {
     if (day.items.every((x) => _countedFor(x) >= x.sets)) return workoutDoneCue;
     final m = counted;
     if (m.length >= item.sets) return '';
-    final w = kg > 0 && !e.bodyweight ? spokenWeight(fmtWeight(kg, s.unit), s.unit) : null;
+    final w = kg > 0 && !e.bodyweight ? spokenWeight(fmtWeight(kg, _u), _u) : null;
     return setCue(name: m.isEmpty ? e.name : null, setNo: m.length + 1, sets: item.sets, weight: w, reps: '$reps', timed: e.timed);
   }
 
@@ -644,7 +775,7 @@ class _LogScreenState extends State<LogScreen> {
   Future<void> _fillRest() async {
     final left = item.sets - counted.length;
     if (left <= 0) return;
-    if (!await confirm(context, 'Fill $left set${left == 1 ? '' : 's'}?', 'Logs $left × ${fmtWeight(kg, s.unit)} ${unitLabel(s.unit)} × $reps for ${e.name}.', yes: 'Fill')) return;
+    if (!await confirm(context, 'Fill $left set${left == 1 ? '' : 's'}?', 'Logs $left × ${fmtWeight(kg, _u)} ${unitLabel(_u)} × $reps for ${e.name}.', yes: 'Fill')) return;
     for (var i = 0; i < left; i++) {
       await s.repo.logSet(s.session!.id, item.exerciseId, kg, reps, slot: liftKey(item));
     }
@@ -678,13 +809,13 @@ class _LogScreenState extends State<LogScreen> {
               key: ValueKey('ov-${liftKey(day.items[k])}-$k'),
               selected: k == ex,
               leading: Row(mainAxisSize: MainAxisSize.min, children: [
-                ReorderableDragStartListener(index: k, child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.drag_handle, color: C.dim, semanticLabel: 'Drag to move'))),
+                ReorderableDragStartListener(index: k, child: Padding(padding: EdgeInsets.all(8), child: Icon(Icons.drag_handle, color: C.dim, semanticLabel: 'Drag to move'))),
                 Text('${k + 1}', style: const TextStyle(fontWeight: FontWeight.w700)),
               ]),
               title: Text(s.lib.byId(day.items[k].exerciseId)?.name ?? day.items[k].exerciseId),
               subtitle: Dim('${_countedFor(day.items[k])} of ${day.items[k].sets} sets', size: 12),
               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                if (_countedFor(day.items[k]) >= day.items[k].sets) const Icon(Icons.check, color: C.green),
+                if (_countedFor(day.items[k]) >= day.items[k].sets) Icon(Icons.check, color: C.green),
                 IconButton(tooltip: 'Move up', icon: const Icon(Icons.arrow_upward, size: 20), onPressed: k == 0 ? null : () => Navigator.pop(c, -1000 - k)),
                 IconButton(tooltip: 'Move down', icon: const Icon(Icons.arrow_downward, size: 20), onPressed: k == day.items.length - 1 ? null : () => Navigator.pop(c, -2000 - k)),
                 IconButton(
@@ -747,7 +878,7 @@ class _LogScreenState extends State<LogScreen> {
               padding: const EdgeInsets.only(bottom: 8),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(l.first.at == null ? '' : '${l.first.at!.year}-${l.first.at!.month.toString().padLeft(2, '0')}-${l.first.at!.day.toString().padLeft(2, '0')}', style: const TextStyle(fontWeight: FontWeight.w600)),
-                Text(l.map((x) => '${setTypeLetter[x.type]!.isEmpty ? '' : '${setTypeLetter[x.type]} '}${fmtWeight(x.kg, s.unit)}×${x.reps}').join(', '), style: const TextStyle(color: C.dim)),
+                Text(l.map((x) => '${setTypeLetter[x.type]!.isEmpty ? '' : '${setTypeLetter[x.type]} '}${fmtWeight(x.kg, _u)}×${x.reps}').join(', '), style: TextStyle(color: C.dim)),
               ]),
             ),
         ]),
@@ -776,7 +907,7 @@ class _LogScreenState extends State<LogScreen> {
     return Dismissible(
       key: ValueKey('set-${x.id}'),
       direction: DismissDirection.endToStart,
-      background: Container(alignment: Alignment.centerRight, padding: const EdgeInsets.only(right: 16), color: C.card2, child: const Icon(Icons.delete_outline, color: C.gold)),
+      background: Container(alignment: Alignment.centerRight, padding: const EdgeInsets.only(right: 16), color: C.card2, child: Icon(Icons.delete_outline, color: C.gold)),
       onDismissed: (_) async {
         await s.repo.deleteSet(x.id);
         _forget(x.id);
@@ -811,7 +942,20 @@ class _LogScreenState extends State<LogScreen> {
     }
   }
 
-  Duration get _elapsed => DateTime.now().difference(s.session!.started);
+  /// A3: paused time is not workout time; the clock stands still while paused.
+  PauseInfo _pause = PauseInfo.none;
+
+  Duration get _elapsed {
+    final n = DateTime.now();
+    return activeLength(s.session!.started, n, _pause.upTo(n).inMilliseconds);
+  }
+
+  Future<void> _setPaused(bool on) async {
+    final id = s.session?.id;
+    if (id == null) return;
+    final p = on ? await s.repo.pauseSession(id) : await s.repo.resumeSession(id);
+    if (mounted) setState(() => _pause = p);
+  }
 
   String get _clock {
     final d = _elapsed;
@@ -841,6 +985,15 @@ class _LogScreenState extends State<LogScreen> {
     if (ef == Effort.max && _lastReps! < item.repLow && !e.bodyweight && counted.length < item.sets) {
       kg = e.assisted ? kg + _step : (kg - _step).clamp(0, 2000);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.assisted ? 'All-out and short on reps: next set has one step more assistance.' : 'All-out and short on reps: next set is one step lighter.')));
+    } else if (_lastSetId != null) {
+      // wave 2 B9 / B8: the tap tells how much was left: the back-offs or the next set follow it
+      final c = counted;
+      final i = c.indexWhere((x) => x.id == _lastSetId);
+      if (i >= 0) {
+        final left = leftOfEffort(ef.index + 1);
+        final msg = _fillBackoffs(c[i], item, e, left: left) ?? _nudge(c[i], item, e, i, left: left);
+        if (msg != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
+      }
     }
     if (left.inSeconds <= 0) return _stopRest();
     _beeped = false;
@@ -857,13 +1010,13 @@ class _LogScreenState extends State<LogScreen> {
     final reps = ps != null && m.length < ps.length
         ? '${ps[m.length].reps}${ps[m.length].amrap ? '+' : ''}'
         : (item.repLow == item.repHigh ? '${item.repLow}' : '${item.repLow}-${item.repHigh}');
-    final w = kg > 0 && !e.bodyweight ? '${fmtWeight(kg, s.unit)} ${unitLabel(s.unit)}' : null;
+    final w = kg > 0 && !e.bodyweight ? '${fmtWeight(kg, _u)} ${unitLabel(_u)}' : null;
     return guideLine(
       name: e.name,
       setNo: m.length + 1,
       sets: item.sets,
       weight: w,
-      reps: e.timed ? '$reps s' : reps,
+      reps: e.cardio ? '$reps min' : (e.timed ? '$reps s' : reps),
       resting: left != null && left > Duration.zero,
       restOver: left != null && left == Duration.zero,
       exerciseDone: exDone,
@@ -886,6 +1039,10 @@ class _LogScreenState extends State<LogScreen> {
   void _stopRest() => s.stopRest();
 
   Future<void> _editSet(SetLog x) async {
+    if (e.cardio) {
+      if (await editCardioSet(context, s, x, e) != null) await _load(); // C17: minutes, distance, level (swipe deletes)
+      return;
+    }
     var k = x.kg, r = x.reps;
     var type = x.type;
     var rpe = x.rpe;
@@ -905,7 +1062,7 @@ class _LogScreenState extends State<LogScreen> {
                 TextButton.icon(onPressed: () => Navigator.pop(c, 'hurt'), icon: const Icon(Icons.healing, size: 18), label: const Text('That hurt')),
               ]),
               const SizedBox(height: 12),
-              BigStepper(value: fmtWeight(k, s.unit), unit: unitLabel(s.unit), onMinus: () => set(() => k = (k - _step).clamp(0, 2000)), onPlus: () => set(() => k += _step)),
+              BigStepper(value: fmtWeight(k, _u), unit: unitLabel(_u), onMinus: () => set(() => k = (k - _step).clamp(0, 2000)), onPlus: () => set(() => k += _step)),
               const SizedBox(height: 8),
               BigStepper(value: '$r', unit: 'reps', onMinus: () => set(() => r = (r - 1).clamp(0, 500)), onPlus: () => set(() => r++)),
               const SizedBox(height: 10),
@@ -1012,16 +1169,18 @@ class _LogScreenState extends State<LogScreen> {
       await s.setToday(day.copyWith(items: l));
     }
     await _load();
-    if (what == 'lighter' && mounted && !e.bodyweight) setState(() => kg = e.assisted ? roundToStep(kg > 0 ? kg * 1.2 : _step, e.step, s.unit) : roundToStep(kg * 0.8, e.step, s.unit));
+    if (what == 'lighter' && mounted && !e.bodyweight) setState(() => kg = e.assisted ? roundEx(kg > 0 ? kg * 1.2 : _step, e, _u) : roundEx(kg * 0.8, e, _u));
   }
 
   /// Tap the weight: a grid of nearby weights to pick with one tap; typing is the fallback.
   Future<void> _pickWeight() async {
     final st = _step;
     // no weight yet: a barbell starts at the empty bar, everything else at one step
-    final bar = e.equipment == Equipment.barbell && kg <= 0 ? fromUnit(s.unit == Unit.lb ? 45 : 20, s.unit) : null;
+    // A5: the lift's own bar (trap bar, EZ bar, your own), else the usual bar for a barbell
+    final own = kg <= 0 ? s.barOf(e) : null;
+    final bar = kg > 0 ? null : (own != null && own > 0 ? own : (e.equipment == Equipment.barbell ? fromUnit(_u == Unit.lb ? 45 : 20, _u) : null));
     final start = bar ?? ((kg - 12 * st) < st ? st : kg - 12 * st);
-    final values = [for (var i = 0; i < 30; i++) roundToStep(start + i * st, e.step, s.unit)];
+    final values = [for (var i = 0; i < 30; i++) roundEx(start + i * st, e, _u)];
     final v = await showModalBottomSheet<double>(
       context: context,
       backgroundColor: C.card,
@@ -1045,7 +1204,7 @@ class _LogScreenState extends State<LogScreen> {
                   FilledButton.tonal(
                     style: FilledButton.styleFrom(padding: EdgeInsets.zero, backgroundColor: (w - kg).abs() < 0.01 ? C.teal : C.card2, foregroundColor: (w - kg).abs() < 0.01 ? C.onTeal : C.text),
                     onPressed: () => Navigator.pop(c, w),
-                    child: Text(fmtWeight(w, s.unit), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                    child: Text(fmtWeight(w, _u), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                   ),
               ],
             ),
@@ -1061,18 +1220,18 @@ class _LogScreenState extends State<LogScreen> {
   }
 
   Future<void> _typeWeight() async {
-    final c = TextEditingController(text: fmtWeight(kg, s.unit));
+    final c = TextEditingController(text: fmtWeight(kg, _u));
     final v = await showDialog<String>(
       context: context,
       builder: (d) => AlertDialog(
         backgroundColor: C.card,
         title: const Text('Weight'),
-        content: TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: c, keyboardType: const TextInputType.numberWithOptions(decimal: true), autofocus: true, decoration: InputDecoration(suffixText: unitLabel(s.unit))),
+        content: TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: c, keyboardType: const TextInputType.numberWithOptions(decimal: true), autofocus: true, decoration: InputDecoration(suffixText: unitLabel(_u))),
         actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(d, c.text), child: const Text('OK'))],
       ),
     );
     final n = double.tryParse((v ?? '').replaceAll(',', '.'));
-    if (n != null && n >= 0) setState(() => kg = fromUnit(n, s.unit));
+    if (n != null && n >= 0) setState(() => kg = fromUnit(n, _u));
   }
 
   Future<void> _note() async {
@@ -1182,7 +1341,7 @@ class _LogScreenState extends State<LogScreen> {
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(children: [
                 Text(n == 0 ? 'Finish workout?' : 'Workout done', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                if (n > 0) const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.fitness_center, color: C.gold, size: 20)),
+                if (n > 0) Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.fitness_center, color: C.gold, size: 20)),
               ]),
               const SizedBox(height: 6),
               if (n == 0) const Dim('No sets logged, so nothing will be saved and today stays next in line.', size: 14),
@@ -1210,7 +1369,7 @@ class _LogScreenState extends State<LogScreen> {
                 const Text('How was it?'),
                 Row(children: [
                   for (var i = 1; i <= 5; i++)
-                    IconButton(onPressed: () => set(() => rating = rating == i ? 0 : i), icon: Icon(i <= rating ? Icons.star : Icons.star_border, color: C.gold, size: 30)),
+                    IconButton(tooltip: '$i of 5 stars', onPressed: () => set(() => rating = rating == i ? 0 : i), icon: Icon(i <= rating ? Icons.star : Icons.star_border, color: C.gold, size: 30)),
                 ]),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
@@ -1243,7 +1402,7 @@ class _LogScreenState extends State<LogScreen> {
               const SizedBox(height: 8),
               OutlinedButton(onPressed: () => Navigator.pop(c), child: const Text('Keep going')),
               const SizedBox(height: 4),
-              TextButton(onPressed: () => Navigator.pop(c, 'throw'), child: const Text('Throw this workout away', style: TextStyle(color: C.gold))),
+              TextButton(onPressed: () => Navigator.pop(c, 'throw'), child: Text('Throw this workout away', style: TextStyle(color: C.gold))),
             ]),
           ),
         ),
@@ -1270,6 +1429,8 @@ class _LogScreenState extends State<LogScreen> {
     final nav = Navigator.of(context);
     nav.pop();
     if (res == 'finish_ai') nav.push(MaterialPageRoute(builder: (_) => CoachScreen(s: s, ask: 'Sum up the workout I just finished: what went well, and what to do next time.')));
+    // B10: the one optional per-muscle feedback screen (Settings → Progression, off by default)
+    if (s.feedbackDue.isNotEmpty) nav.push(MaterialPageRoute(builder: (_) => MuscleFeedbackScreen(s: s)));
   }
 
   bool _changedFromPlan() {
@@ -1283,7 +1444,7 @@ class _LogScreenState extends State<LogScreen> {
 
   /// Time, sets, volume and records beaten, in plain lines.
   Future<String> _summaryText() async {
-    final mins = DateTime.now().difference(s.session!.started).inMinutes;
+    final mins = _elapsed.inMinutes; // without paused time (A3)
     final work = sets.where((x) => x.counts).toList();
     final vol = work.fold<double>(0, (a, x) => a + x.kg * x.reps);
     final records = <String>[];
@@ -1313,7 +1474,8 @@ class _LogScreenState extends State<LogScreen> {
 
   String _lastText() {
     if (last.isEmpty) return 'First time';
-    return 'Last time ${last.map((x) => e.bodyweight && x.kg == 0 ? '${x.reps}' : '${fmtWeight(x.kg, s.unit)}×${x.reps}').join(', ')}';
+    if (e.cardio) return 'Last time ${last.map((x) => cardioSetText(x, e, s.unit)).join(', ')}'; // C17
+    return 'Last time ${last.map((x) => e.bodyweight && x.kg == 0 ? '${x.reps}' : '${fmtWeight(x.kg, _u)}×${x.reps}').join(', ')}';
   }
 
   /// "today", "yesterday", "5 days ago", "12 Nov".
@@ -1352,7 +1514,7 @@ class _LogScreenState extends State<LogScreen> {
   }
 
   /// "80×8" (bodyweight: "8 reps"; timed: "30 s").
-  String get _numbers => e.bodyweight && kg <= 0 ? '$reps ${e.timed ? 's' : 'reps'}' : '${fmtWeight(kg, s.unit)}×$reps${e.timed ? ' s' : ''}';
+  String get _numbers => e.cardio ? '$reps min' : e.bodyweight && kg <= 0 ? '$reps ${e.timed ? 's' : 'reps'}' : '${fmtWeight(kg, _u)}×$reps${repsSuffix(e)}';
 
   /// #7: what "Rest over" says comes next ("Rest over: Set 3 · 80×8").
   String get _restOverLine {
@@ -1408,6 +1570,20 @@ class _LogScreenState extends State<LogScreen> {
       if (j >= 0 && _countedFor(day.items[j]) < day.items[j].sets) return j;
     }
     return (from + 1).clamp(0, n - 1);
+  }
+
+  /// C22: what the workout notification says while the app is away: this set and its target,
+  /// then the next exercise with sets left. Only text; nothing is shown from here.
+  void _noteForNotice() {
+    final allDone = day.items.every((x) => _countedFor(x) >= x.sets);
+    if (allDone) {
+      s.workoutLine = 'All sets done: open the app and tap Finish';
+      s.workoutAfter = '';
+      return;
+    }
+    s.workoutLine = '${e.name} · $_setLine';
+    final n = _nextOpen(ex);
+    s.workoutAfter = n != ex && n < day.items.length && _countedFor(day.items[n]) < day.items[n].sets ? (s.lib.byId(day.items[n].exerciseId)?.name ?? '') : '';
   }
 
   /// #15: TalkBack reads [msg] out (nothing happens without a screen reader).
@@ -1493,10 +1669,10 @@ class _LogScreenState extends State<LogScreen> {
                     PopupMenuItem(value: -_keepSec, child: Text('Always ${_mmss(Duration(seconds: _keepSec))} for ${e.name}')),
                   ],
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.timer_outlined, color: C.gold),
+                    Icon(Icons.timer_outlined, color: C.gold),
                     const SizedBox(width: 6),
-                    Text(_mmss(left), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.gold, fontFeatures: [FontFeature.tabularFigures()])),
-                    const Icon(Icons.arrow_drop_down, color: C.dim),
+                    Text(_mmss(left), style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.gold, fontFeatures: [FontFeature.tabularFigures()])),
+                    Icon(Icons.arrow_drop_down, color: C.dim),
                   ]),
                 )))),
                 const SizedBox(width: 6),
@@ -1511,15 +1687,15 @@ class _LogScreenState extends State<LogScreen> {
                 key: const Key('restOverLine'),
                 padding: const EdgeInsets.only(bottom: 4),
                 child: Row(textDirection: thumbRow, children: [
-                  const Icon(Icons.timer_off_outlined, color: C.gold),
+                  Icon(Icons.timer_off_outlined, color: C.gold),
                   const SizedBox(width: 8),
                   // #7: big, with the set that comes next
                   Expanded(
                     child: st.doneTarget
-                        ? Text(_restOverLine, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.gold, fontSize: 22, fontWeight: FontWeight.w800))
-                        : const Text('Rest over', style: TextStyle(color: C.gold, fontWeight: FontWeight.w600)),
+                        ? Text(_restOverLine, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.gold, fontSize: 22, fontWeight: FontWeight.w800))
+                        : Text('Rest over', style: TextStyle(color: C.gold, fontWeight: FontWeight.w600)),
                   ),
-                  if (s.restOver != null) Text(' +${_mmss(s.restOver!)}', style: const TextStyle(color: C.gold, fontWeight: FontWeight.w600)),
+                  if (s.restOver != null) Text(' +${_mmss(s.restOver!)}', style: TextStyle(color: C.gold, fontWeight: FontWeight.w600)),
                 ]),
               ),
             const SizedBox(height: 4),
@@ -1576,6 +1752,7 @@ class _LogScreenState extends State<LogScreen> {
     // #16: the "Set 1" column grows with the text size (up to 112 dp), so it stays one line
     final setCol = MediaQuery.textScalerOf(context).scale(64).clamp(64, 112).toDouble();
     final bigText = setCol > 80; // text at 125 % or more
+    _noteForNotice();
     return PopScope(
       // dark in a rest: the first Back only wakes the screen, like a touch (review 5, P3-N39)
       canPop: !dim,
@@ -1592,8 +1769,8 @@ class _LogScreenState extends State<LogScreen> {
           toolbarHeight: MediaQuery.textScalerOf(context).scale(56).clamp(56, 98).toDouble(),
           title: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             Text(day.name, key: const Key('logTitle'), maxLines: 1, overflow: TextOverflow.ellipsis),
-            Text('$_clock · ${sets.where((x) => x.counts).length} sets · ${fmtNum(toUnit(sets.where((x) => x.counts).fold<double>(0, (a, x) => a + x.kg * x.reps), s.unit).roundToDouble())} ${unitLabel(s.unit)}',
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.dim, fontSize: 12)),
+            Text('${_pause.paused ? 'Paused ' : ''}$_clock · ${sets.where((x) => x.counts).length} sets · ${fmtNum(toUnit(sets.where((x) => x.counts).fold<double>(0, (a, x) => a + x.kg * x.reps), s.unit).roundToDouble())} ${unitLabel(s.unit)}',
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.dim, fontSize: 12)),
           ]),
           actions: [
             IconButton(tooltip: 'All exercises', icon: const Icon(Icons.list_alt), onPressed: _overview),
@@ -1608,6 +1785,7 @@ class _LogScreenState extends State<LogScreen> {
                   }
                 }
                 if (v == 'fill') _fillRest();
+                if (v == 'pause') _setPaused(!_pause.paused).ignore();
                 if (v == 'timers') Navigator.push(context, MaterialPageRoute(builder: (_) => TimersScreen(s: s)));
                 if (v == 'finish') _finish();
               },
@@ -1616,6 +1794,7 @@ class _LogScreenState extends State<LogScreen> {
                 PopupMenuItem(value: 'remove', child: Text('Remove ${e.name}')),
                 if (counted.length < item.sets) const PopupMenuItem(value: 'fill', child: Text('Fill the rest of this exercise')),
                 const PopupMenuItem(value: 'timers', child: Text('Timers (stopwatch, EMOM, Tabata)')),
+                PopupMenuItem(key: const Key('pauseItem'), value: 'pause', child: Text(_pause.paused ? 'Resume workout' : 'Pause workout')),
                 const PopupMenuItem(value: 'finish', child: Text('Finish workout')),
               ],
             ),
@@ -1625,6 +1804,7 @@ class _LogScreenState extends State<LogScreen> {
         bottomNavigationBar: RepaintBoundary(key: const Key('bottomBar'), child: _bottomBar()),
         body: SafeArea(
           child: ListView(padding: const EdgeInsets.fromLTRB(14, 0, 14, 16), children: [
+            if (_pause.paused) PausedBanner(onResume: () => _setPaused(false)),
             // #16: the chip row is as tall as its chips (a fixed 48 dp cut them at large text)
             ConstrainedBox(
               key: const Key('chipRow'),
@@ -1653,7 +1833,7 @@ class _LogScreenState extends State<LogScreen> {
             if (sets.isEmpty && s.warmupsOn)
               Card(
                 child: ExpansionTile(
-                  leading: const Icon(Icons.local_fire_department_outlined, color: C.gold),
+                  leading: Icon(Icons.local_fire_department_outlined, color: C.gold),
                   title: const Text('Warm-up first (about 5 min)'),
                   childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                   expandedCrossAxisAlignment: CrossAxisAlignment.start,
@@ -1667,7 +1847,11 @@ class _LogScreenState extends State<LogScreen> {
                 if (v < -300) _go(ex + 1);
                 if (v > 300) _go(ex - 1);
               },
-              child: Center(child: ExerciseAnim(key: ValueKey(e.id), e: e, size: 150)),
+              // C18: your own photo beside the drawing (cardio has no drawing: the photo alone)
+              child: Center(
+                  child: s.exPhotos.pathOf(e.id) == null
+                      ? ExerciseAnim(key: ValueKey(e.id), e: e, size: 150)
+                      : Wrap(spacing: 12, alignment: WrapAlignment.center, children: [if (!e.cardio) ExerciseAnim(key: ValueKey(e.id), e: e, size: 150), ExPhotoThumb(s: s, e: e)])),
             ),
             if (day.items.length > 1) const Center(child: Dim('Swipe the picture for the next exercise', size: 12)),
             const SizedBox(height: 8),
@@ -1675,7 +1859,7 @@ class _LogScreenState extends State<LogScreen> {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(color: C.navy, borderRadius: BorderRadius.circular(12)),
               child: Row(children: [
-                const Icon(Icons.campaign_outlined, color: C.gold),
+                Icon(Icons.campaign_outlined, color: C.gold),
                 const SizedBox(width: 10),
                 Expanded(child: Text(_guide(), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
               ]),
@@ -1692,12 +1876,13 @@ class _LogScreenState extends State<LogScreen> {
                   Text(
                       item.perSet != null
                           ? 'Target ${setsPlain(item.perSet!)}'
-                          : 'Target ${item.sets} × $reps${e.timed ? ' s' : ''}${!e.bodyweight && target?.kg != null ? ' at ${fmtWeight(target!.kg!, s.unit)} ${unitLabel(s.unit)}' : ''}${item.style.isEmpty ? '' : ', last set ${lastSetStyles[item.style]!.toLowerCase()}'}',
-                      style: const TextStyle(color: C.dim, fontSize: 13)),
-                  if (target?.tm != null && !s.settings.simple) Dim('Training max ${fmtWeight(target!.tm!, s.unit)} ${unitLabel(s.unit)} · % sets come from it', size: 12),
+                          : 'Target ${item.sets} × $reps${repsSuffix(e)}${!e.bodyweight && target?.kg != null ? ' at ${fmtWeight(target!.kg!, _u)} ${unitLabel(_u)}' : ''}${item.style.isEmpty ? '' : ', last set ${lastSetStyles[item.style]!.toLowerCase()}'}',
+                      style: TextStyle(color: C.dim, fontSize: 13)),
+                  if (_aimLine != null) Text(_aimLine!, key: const Key('effortAim'), style: TextStyle(color: C.gold, fontSize: 13, fontWeight: FontWeight.w600)),
+                  if (target?.tm != null && !s.settings.simple) Dim('Training max ${fmtWeight(target!.tm!, _u)} ${unitLabel(_u)} · % sets come from it', size: 12),
                   if (target?.why != null)
                     Row(children: [
-                      Flexible(child: Text(target!.why!, style: const TextStyle(color: C.teal, fontSize: 12.5))),
+                      Flexible(child: Text(target!.why!, style: TextStyle(color: C.teal, fontSize: 12.5))),
                       // it does not hurt any more: back to the normal weights (P3-3)
                       // ... or after a break: the return ramp (12-03) ends too
                       if (s.ramp.containsKey(item.exerciseId) || (s.back[item.exerciseId] != null && s.back[item.exerciseId]!['off'] != true))
@@ -1715,23 +1900,26 @@ class _LogScreenState extends State<LogScreen> {
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(minHeight: 48), // 48 dp to tap (F367)
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        const Icon(Icons.help_outline, size: 15, color: C.teal),
+                        Icon(Icons.help_outline, size: 15, color: C.teal),
                         const SizedBox(width: 4),
-                        Flexible(child: Text(target?.reason == null ? 'Why this?' : 'Why? ${target!.reason}', style: const TextStyle(color: C.teal, fontSize: 12.5), maxLines: 2, overflow: TextOverflow.ellipsis)), // P3-N6
+                        Flexible(child: Text(target?.reason == null ? 'Why this?' : 'Why? ${target!.reason}', style: TextStyle(color: C.teal, fontSize: 12.5), maxLines: 2, overflow: TextOverflow.ellipsis)), // P3-N6
                       ]),
                     ),
                   ),
-                  if (_cue.isNotEmpty) Text(_cue, style: const TextStyle(color: C.sky, fontSize: 12.5, fontStyle: FontStyle.italic), maxLines: 2, overflow: TextOverflow.ellipsis),
+                  if (_cue.isNotEmpty) Text(_cue, style: TextStyle(color: C.sky, fontSize: 12.5, fontStyle: FontStyle.italic), maxLines: 2, overflow: TextOverflow.ellipsis),
+                  // A6: the plan slot's own note ("pause 2 s")
+                  if (item.note.isNotEmpty)
+                    Row(key: const Key('slotNoteLine'), children: [Icon(Icons.sticky_note_2_outlined, size: 14, color: C.sky), const SizedBox(width: 4), Expanded(child: Text(item.note, style: TextStyle(color: C.sky, fontSize: 13)))]),
                   if (_exNote.isNotEmpty)
-                    Row(children: [const Icon(Icons.push_pin, size: 14, color: C.gold), const SizedBox(width: 4), Expanded(child: Text(_exNote, style: const TextStyle(color: C.gold, fontSize: 13)))]),
+                    Row(children: [Icon(Icons.push_pin, size: 14, color: C.gold), const SizedBox(width: 4), Expanded(child: Text(_exNote, style: TextStyle(color: C.gold, fontSize: 13)))]),
                   if (e.equipment == Equipment.dumbbell || e.equipment == Equipment.kettlebell) const Dim('Weight per dumbbell', size: 12),
                   if (e.equipment == Equipment.band) const Dim('Band: log reps (weight optional) · tap for how-to', size: 12)
-                  else if (e.bodyweight) const Dim('Weight = added weight (0 = bodyweight) · tap for how-to', size: 12)
+                  else if (e.bodyweight && !e.cardio) const Dim('Weight = added weight (0 = bodyweight) · tap for how-to', size: 12)
                   else if (e.assisted) const Dim("Weight = the machine's help: less is progress · tap for how-to", size: 12)
                   else const Dim('Tap for how to do it', size: 12),
                 ]),
               ),
-              const Icon(Icons.info_outline, color: C.dim),
+              Icon(Icons.info_outline, color: C.dim),
             ]),
             ),
             // last time, as a button: the whole history of this lift
@@ -1744,7 +1932,7 @@ class _LogScreenState extends State<LogScreen> {
                 label: Text(_lastText(), overflow: TextOverflow.ellipsis),
               ),
             ),
-            if (lt.isNotEmpty && m.length < item.sets && m.length < lt.length)
+            if (lt.isNotEmpty && m.length < item.sets && m.length < lt.length && !e.cardio)
               Align(
                 alignment: Alignment.centerLeft,
                 child: OutlinedButton.icon(
@@ -1754,19 +1942,31 @@ class _LogScreenState extends State<LogScreen> {
                   label: const Text('Same as last time'),
                 ),
               ),
+            if (e.cardio)
+              CardioInputs(
+                e: e,
+                unit: s.unit,
+                minutes: this.reps,
+                dist: _cDist,
+                level: _cLevel,
+                onMinutes: (v) => setState(() => this.reps = v),
+                onDist: (v) => setState(() => _cDist = v),
+                onLevel: (v) => setState(() => _cLevel = v),
+              )
+            else ...[
             if (_askCard && !_weightLow) _weightCard(),
             if (_firstTimeLift)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
-                child: Text('First time: set a weight you can do for about ${repsWord(_setReps)}. A guess is fine; it adjusts after today. Tap the number for a quick pick.', style: const TextStyle(color: C.gold, fontSize: 13)),
+                child: Text('First time: set a weight you can do for about ${repsWord(_setReps)}. A guess is fine; it adjusts after today. Tap the number for a quick pick.', style: TextStyle(color: C.gold, fontSize: 13)),
               ),
             const SizedBox(height: 4),
             Row(textDirection: thumbRow, children: [
               Expanded(
                 flex: 13,
                 child: BigStepper(
-                  value: fmtWeight(kg, s.unit),
-                  unit: unitLabel(s.unit),
+                  value: fmtWeight(kg, _u),
+                  unit: unitLabel(_u),
                   onMinus: () => setState(() => kg = (kg - _step).clamp(0, 2000)),
                   onPlus: () => setState(() => kg = kg + _step),
                   onTapValue: _pickWeight,
@@ -1800,8 +2000,8 @@ class _LogScreenState extends State<LogScreen> {
                 key: const Key('lastAtWeight'),
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
-                  'Last time at ${fmtWeight(kg, s.unit)} ${unitLabel(s.unit)}: ${repsWord(_lastAt[(kg * 10).round()]!.$1)}${_lastAt[(kg * 10).round()]!.$2 == null ? '' : ' (${_ago(_lastAt[(kg * 10).round()]!.$2!)})'}',
-                  style: const TextStyle(color: C.sky, fontSize: 13),
+                  'Last time at ${fmtWeight(kg, _u)} ${unitLabel(_u)}: ${repsWord(_lastAt[(kg * 10).round()]!.$1)}${_lastAt[(kg * 10).round()]!.$2 == null ? '' : ' (${_ago(_lastAt[(kg * 10).round()]!.$2!)})'}',
+                  style: TextStyle(color: C.sky, fontSize: 13),
                 ),
               ),
             if (!simple && !e.bodyweight && kg > 0 && (_bestRepsAt[(kg * 10).round()] ?? 0) > 0)
@@ -1820,12 +2020,12 @@ class _LogScreenState extends State<LogScreen> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 48), // 48 dp to tap (F367)
                   child: Row(children: [
-                    const Icon(Icons.album_outlined, size: 18, color: C.teal),
+                    Icon(Icons.album_outlined, size: 18, color: C.teal),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        'Per side: ${platesText(_plates!.$1)}${!simple && (_plates!.$2 - kg).abs() > 0.05 ? '  (closest you can load: ${fmtWeight(_plates!.$2, s.unit)})' : ''}',
-                        style: const TextStyle(color: C.teal),
+                        'Per side: ${platesText(_plates!.$1)}${!simple && (_plates!.$2 - kg).abs() > 0.05 ? '  (closest you can load: ${fmtWeight(_plates!.$2, _u)})' : ''}',
+                        style: TextStyle(color: C.teal),
                       ),
                     ),
                   ]),
@@ -1866,7 +2066,7 @@ class _LogScreenState extends State<LogScreen> {
                   TextButton.icon(
                     onPressed: () => setState(() {
                       _type = SetType.drop;
-                      kg = roundToStep(kg * 0.8, e.step, s.unit);
+                      kg = roundEx(kg * 0.8, e, _u);
                     }),
                     icon: const Icon(Icons.trending_down, size: 18),
                     label: const Text('Drop set (−20%)'),
@@ -1874,6 +2074,7 @@ class _LogScreenState extends State<LogScreen> {
               ]),
             if (_type == SetType.drop && _dropOffered)
               const Padding(padding: EdgeInsets.only(top: 6), child: Dim('Drop set: weight lowered by about 20%. Go again straight away, as many reps as you can.', size: 12)),
+            ], // end of the weight and reps fields (not cardio)
             const SizedBox(height: 8),
             Card(
               child: Padding(
@@ -1891,7 +2092,7 @@ class _LogScreenState extends State<LogScreen> {
                             style: TextStyle(color: warm > i ? C.green : C.sky),
                             child: Row(children: [
                               SizedBox(width: setCol, child: Text('Warm-up ${i + 1}')),
-                              Expanded(child: Text('${fmtWeight(wkg, s.unit)} ${unitLabel(s.unit)}')),
+                              Expanded(child: Text('${fmtWeight(wkg, _u)} ${unitLabel(_u)}')),
                               Expanded(child: Text(repsWord(wreps))), // "1 rep" (P3-N10)
                               Text(warm > i ? '✓' : 'tap when done', style: const TextStyle(fontSize: 12)),
                             ]),
@@ -1906,10 +2107,10 @@ class _LogScreenState extends State<LogScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         alignment: Alignment.centerLeft,
                         child: Row(children: [
-                          SizedBox(width: setCol, child: Text(setTypeLabel[x.type]!, style: const TextStyle(color: C.sky, fontWeight: FontWeight.w700))),
-                          Expanded(child: Text('${fmtWeight(x.kg, s.unit)} ${unitLabel(s.unit)}', style: const TextStyle(color: C.sky))),
-                          Expanded(child: Text('${x.reps} ${e.timed ? 's' : 'reps'}', style: const TextStyle(color: C.sky))),
-                          SizedBox(width: 20, child: Text(x.note.isEmpty ? '' : '✎', style: const TextStyle(color: C.sky))),
+                          SizedBox(width: setCol, child: Text(setTypeLabel[x.type]!, style: TextStyle(color: C.sky, fontWeight: FontWeight.w700))),
+                          Expanded(child: Text('${fmtWeight(x.kg, _u)} ${unitLabel(_u)}', style: TextStyle(color: C.sky))),
+                          Expanded(child: Text('${x.reps} ${e.timed ? 's' : 'reps'}', style: TextStyle(color: C.sky))),
+                          SizedBox(width: 20, child: Text(x.note.isEmpty ? '' : '✎', style: TextStyle(color: C.sky))),
                         ]),
                       ),
                     ),
@@ -1945,19 +2146,23 @@ class _LogScreenState extends State<LogScreen> {
                                       fit(Text.rich(
                                         key: const Key('currentSetMark'),
                                         TextSpan(children: [
-                                          const WidgetSpan(alignment: PlaceholderAlignment.middle, child: Icon(Icons.play_arrow, size: 16, color: C.gold)),
+                                          WidgetSpan(alignment: PlaceholderAlignment.middle, child: Icon(Icons.play_arrow, size: 16, color: C.gold)),
                                           TextSpan(text: 'Set ${i + 1}'),
                                         ]),
                                       ))
                                     else
                                       fit(Text(i < m.length && m[i].type != SetType.work ? 'Set ${i + 1} ${setTypeLetter[m[i].type]}' : 'Set ${i + 1}')),
-                                    Expanded(child: Text(i < m.length ? '${fmtWeight(m[i].kg, s.unit)} ${unitLabel(s.unit)}' : _plannedKg(i))),
-                                    Expanded(child: Text(i < m.length ? '${m[i].reps} ${e.timed ? 's' : 'reps'}' : _plannedReps(i))),
+                                    if (e.cardio) // C17: one line, "25:00 · 4.2 km · level 8"
+                                      Expanded(child: Text(i < m.length ? cardioSetText(m[i], e, s.unit) : _plannedReps(i)))
+                                    else ...[
+                                      Expanded(child: Text(i < m.length ? '${fmtWeight(m[i].kg, _u)} ${unitLabel(_u)}' : _plannedKg(i))),
+                                      Expanded(child: Text(i < m.length ? '${m[i].reps} ${e.timed ? 's' : 'reps'}' : _plannedReps(i))),
+                                    ],
                                   ]);
                                 }),
                               ),
                             ),
-                            if (i >= m.length && i < lt.length)
+                            if (i >= m.length && i < lt.length && !e.cardio)
                               // last time's numbers for this set: tap to use them (#16: at large text it may shrink)
                               Flexible(
                                 fit: FlexFit.loose,
@@ -1968,7 +2173,7 @@ class _LogScreenState extends State<LogScreen> {
                                     kg = lt[i].kg;
                                     this.reps = lt[i].reps;
                                   }),
-                                  child: FittedBox(fit: BoxFit.scaleDown, child: Text('use ${fmtWeight(lt[i].kg, s.unit)}×${lt[i].reps}', maxLines: 1, style: const TextStyle(fontSize: 12, color: C.sky, fontWeight: FontWeight.normal))),
+                                  child: FittedBox(fit: BoxFit.scaleDown, child: Text('use ${fmtWeight(lt[i].kg, _u)}×${lt[i].reps}', maxLines: 1, style: TextStyle(fontSize: 12, color: C.sky, fontWeight: FontWeight.normal))),
                                 ),
                               ),
                             if (i < m.length && m[i].effort != null)
@@ -1976,13 +2181,13 @@ class _LogScreenState extends State<LogScreen> {
                                 width: 8,
                                 height: 8,
                                 margin: const EdgeInsets.only(right: 6),
-                                decoration: BoxDecoration(shape: BoxShape.circle, color: const [C.green, C.teal, C.gold, C.sky][(m[i].effort! - 1).clamp(0, 3)]),
+                                decoration: BoxDecoration(shape: BoxShape.circle, color: [C.green, C.teal, C.gold, C.sky][(m[i].effort! - 1).clamp(0, 3)]),
                               ),
                             if (i < m.length)
                               SizedBox(width: 20, child: Text(m[i].note.isEmpty ? '✓' : '✎'))
                             else if (i < item.sets && item.sets > 1)
                               // a set not done yet: one tap takes it out, today only
-                              IconButton(tooltip: 'Remove set ${i + 1}', icon: const Icon(Icons.close, size: 20, color: C.dim), onPressed: () => _removePlanned(i))
+                              IconButton(tooltip: 'Remove set ${i + 1}', icon: Icon(Icons.close, size: 20, color: C.dim), onPressed: () => _removePlanned(i))
                             else
                               const SizedBox(width: 20),
                           ]),
@@ -2000,7 +2205,7 @@ class _LogScreenState extends State<LogScreen> {
                 ]),
               ),
             ),
-            if (left != null && left > Duration.zero && _setAt != null && !_lastWasFinal && !_lastWasWarmup && (_byFeel || (!simple && s.settings.effortChips && s.settings.rest == null && s.settings.smartRest)))
+            if (left != null && left > Duration.zero && _setAt != null && !_lastWasFinal && !_lastWasWarmup && (_byFeel || _topSetFeel || (!simple && s.settings.effortChips && s.settings.rest == null && s.settings.smartRest)))
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -2068,9 +2273,11 @@ const restDimNoteColor = Color(0xFF7E8C96);
 
 /// The bar drawn with its plates (one side), in plain colours with the number on each plate.
 Future<void> plateSheet(BuildContext context, AppState s, double kg, Exercise e) {
-  final ps = s.plateSetup;
-  final bar = barFor(e, barKg: ps.bar, smithKg: ps.smith) ?? 0;
-  final (plates, made) = platesFor(kg, bar, ps.plates, s.unit);
+  // A4/A5: in the lift's own unit, on its own bar, from the plates you own
+  final u = s.unitFor(e.id);
+  final ps = s.plateSetupIn(u);
+  final bar = s.barOf(e) ?? 0;
+  final (plates, made) = platesFor(kg, bar, ps.plates, u, pairs: ps.pairs);
   Color col(double p) {
     final big = ps.plates.isEmpty ? p : ps.plates.reduce((a, b) => a > b ? a : b);
     final f = p / big;
@@ -2089,8 +2296,8 @@ Future<void> plateSheet(BuildContext context, AppState s, double kg, Exercise e)
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('${fmtWeight(made, s.unit)} ${unitLabel(s.unit)}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
-          Dim(bar > 0 ? 'Bar ${fmtWeight(bar, s.unit)} ${unitLabel(s.unit)} + on each side:' : 'On each side:'),
+          Text('${fmtWeight(made, u)} ${unitLabel(u)}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+          Dim(bar > 0 ? 'Bar ${fmtWeight(bar, u)} ${unitLabel(u)} + on each side:' : 'On each side:'),
           const SizedBox(height: 14),
           SizedBox(
             height: 120,
@@ -2103,14 +2310,14 @@ Future<void> plateSheet(BuildContext context, AppState s, double kg, Exercise e)
                   height: 50 + 70 * (p / (ps.plates.isEmpty ? p : ps.plates.reduce((a, b) => a > b ? a : b))),
                   decoration: BoxDecoration(color: col(p), borderRadius: BorderRadius.circular(4), border: Border.all(color: C.line)),
                   alignment: Alignment.center,
-                  child: RotatedBox(quarterTurns: 3, child: Text(fmtNum(p), style: const TextStyle(fontWeight: FontWeight.w700, color: C.text))),
+                  child: RotatedBox(quarterTurns: 3, child: Text(fmtNum(p), style: TextStyle(fontWeight: FontWeight.w700, color: onFill(col(p))))),
                 ),
               Container(width: 30, height: 10, color: C.dim),
             ]),
           ),
           const SizedBox(height: 8),
           Text(plates.isEmpty ? 'Just the bar.' : 'Per side: ${platesText(plates)}'),
-          if ((made - kg).abs() > 0.05) Dim('${fmtWeight(kg, s.unit)} cannot be made with these plates; this is the closest below.', size: 12),
+          if ((made - kg).abs() > 0.05) Dim('${fmtWeight(kg, u)} cannot be made with ${ps.pairs == null ? 'these plates' : 'the plates you own'}; this is the closest below.', size: 12),
           const SizedBox(height: 6),
           const Dim('Bar and plates come from your gym (Settings → Gyms & equipment → Your gyms).', size: 12),
         ]),

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:sqflite/sqflite.dart' show Database, DatabaseFactory, databaseFactory;
 
+import '../domain/cardio.dart' show cardioSetText;
 import '../domain/exercise.dart';
 import '../domain/library.dart';
 import '../domain/plan.dart';
@@ -14,6 +15,7 @@ import 'backup.dart';
 import 'csv_export.dart';
 import 'pdf.dart';
 import 'xlsx.dart';
+import 'past_workouts.dart' show activeMinutes;
 import 'repo.dart';
 
 /// Every way data leaves the app as a file (batch 20, F310-F320). Nothing here sends anything:
@@ -515,8 +517,9 @@ Future<String> workoutsText(Repo r, Library lib, ExportOptions o) async {
 }
 
 /// One workout as text ("copy as text", F315; also shared from History).
-String workoutText(String name, DateTime start, DateTime? end, List<SetLog> sets, Library lib, Unit u, {String note = ''}) {
-  final b = StringBuffer('## $name, ${_stamp(start)}${end == null ? '' : ' (${end.difference(start).inMinutes} min)'}\n');
+/// [pausedMs]: paused time, left out of the minutes (A3).
+String workoutText(String name, DateTime start, DateTime? end, List<SetLog> sets, Library lib, Unit u, {String note = '', int pausedMs = 0}) {
+  final b = StringBuffer('## $name, ${_stamp(start)}${end == null ? '' : ' (${activeMinutes(start, end, pausedMs)} min)'}\n');
   if (note.isNotEmpty) b.write('$note\n');
   final by = <String, List<SetLog>>{};
   for (final x in sets) {
@@ -526,6 +529,7 @@ String workoutText(String name, DateTime start, DateTime? end, List<SetLog> sets
     final ex = lib.byId(e.key);
     final parts = [
       for (final x in e.value)
+        if (ex?.cardio == true) cardioSetText(x, ex!, u) else // C17
         '${x.type == SetType.warmup ? 'warm-up ' : ''}${ex?.timed == true ? '${x.secs ?? x.reps} s' : '${x.kg > 0 ? '${fmtWeight(x.kg, u)} ${unitLabel(u)} × ' : ''}${x.reps}'}${x.side.isEmpty ? '' : (x.side == 'L' ? ' left' : ' right')}'
     ];
     b.write('- ${ex?.name ?? e.key}: ${parts.join(', ')}\n');

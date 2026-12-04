@@ -34,8 +34,9 @@ double stepKg(StepKind k, Unit u) => fromUnit(stepIn(k, u), u);
 
 /// #14: the weight-step choices in the user's unit, the same list in Settings and on the Plan
 /// sheet; [extra] (the step the gym's plates make) is added when it is not in the list.
+/// A4: a machine stack steps up 4.5 or 7 kg (15 or 20 lb), so those are in the list too.
 List<double> stepChoices(Unit u, {double? extra}) {
-  final l = u == Unit.lb ? [1.25, 2.5, 5.0, 10.0] : [0.5, 1.0, 1.25, 2.0, 2.5, 5.0];
+  final l = u == Unit.lb ? [1.25, 2.5, 5.0, 10.0, 15.0, 20.0] : [0.5, 1.0, 1.25, 2.0, 2.5, 4.5, 5.0, 7.0];
   if (extra != null && extra > 0 && !l.any((x) => (x - extra).abs() < 1e-6)) l.add(extra);
   return l..sort();
 }
@@ -119,4 +120,91 @@ double e1rm(double kg, int reps) {
   if (reps == 1) return kg;
   if (e1rmFormula == 'brzycki' && reps < 37) return kg * 36 / (37 - reps);
   return kg * (1 + reps / 30);
+}
+
+// ---------- A4 (wave 2): a unit and a step for one exercise ----------
+
+/// One exercise's own weight unit (kg plates with lb machines), set from the exercise prefs.
+/// Missing = the app's unit.
+final Map<String, Unit> exerciseUnits = {};
+
+/// One exercise's own weight step in kg (a machine stack of 4.5 or 7 kg), set from the exercise
+/// prefs. Missing = the usual step for its equipment.
+final Map<String, double> exerciseSteps = {};
+
+/// The unit [e] is shown and rounded in: its own, or the app's [u].
+Unit unitOfEx(Exercise e, Unit u) => exerciseUnits[e.id] ?? u;
+
+/// The smallest weight change for [e] in kg: its own step, or the usual for its equipment in its unit.
+double stepOfEx(Exercise e, Unit u) => exerciseSteps[e.id] ?? stepKg(e.step, unitOfEx(e, u));
+
+/// Rounds [kg] for [e]: to a multiple of its own step when it has one (13.5 kg on a 4.5 kg
+/// stack stays 13.5), else to the usual step in its unit. Returns kg.
+double roundEx(double kg, Exercise e, Unit u) {
+  final own = exerciseSteps[e.id];
+  if (own == null || own <= 0) return roundToStep(kg, e.step, unitOfEx(e, u));
+  return (kg / own + 1e-6).round() * own;
+}
+
+// ---------- A4 (wave 2): body measurements in their own units ----------
+
+/// Body weight: kilos, pounds or stone (stone shows as "12 st 4 lb").
+enum BodyUnit { kg, lb, st }
+
+/// The body-weight unit from the setting ('' = the same as the weights).
+BodyUnit bodyUnitOf(String setting, Unit u) => switch (setting) {
+      'kg' => BodyUnit.kg,
+      'lb' => BodyUnit.lb,
+      'st' => BodyUnit.st,
+      _ => u == Unit.kg ? BodyUnit.kg : BodyUnit.lb,
+    };
+
+/// The length unit from the setting ('' = cm with kg, inches with lb), as the [Unit] the length
+/// helpers take (kg = cm, lb = inches).
+Unit lenUnitOf(String setting, Unit u) => switch (setting) {
+      'cm' => Unit.kg,
+      'in' => Unit.lb,
+      _ => u,
+    };
+
+/// Body weight as a number in [b] (stone as a decimal: for charts).
+double toBody(double kg, BodyUnit b) => switch (b) {
+      BodyUnit.kg => kg,
+      BodyUnit.lb => kgToLb(kg),
+      BodyUnit.st => kgToLb(kg) / 14,
+    };
+
+double fromBody(double v, BodyUnit b) => switch (b) {
+      BodyUnit.kg => v,
+      BodyUnit.lb => lbToKg(v),
+      BodyUnit.st => lbToKg(v * 14),
+    };
+
+String bodyLabel(BodyUnit b) => switch (b) { BodyUnit.kg => 'kg', BodyUnit.lb => 'lb', BodyUnit.st => 'st' };
+
+/// "86.2 kg", "190 lb", "13 st 8 lb" (stone with whole pounds; "13 st" when even).
+String fmtBody(double kg, BodyUnit b) {
+  if (b != BodyUnit.st) return '${fmtNum(toBody(kg, b))} ${bodyLabel(b)}';
+  final lb = kgToLb(kg).round();
+  final st = lb ~/ 14, rest = lb % 14;
+  return rest == 0 ? '$st st' : '$st st $rest lb';
+}
+
+/// A change in body weight ("1.2 kg", "3 lb", "5 lb" for stone users: small changes read in pounds).
+String fmtBodyChange(double kg, BodyUnit b) => b == BodyUnit.st ? '${fmtNum(kgToLb(kg))} lb' : '${fmtNum(toBody(kg, b))} ${bodyLabel(b)}';
+
+/// A body weight typed in [b], in kg; null when it does not read. Stone takes "12 4", "12st 4",
+/// "12 st 4 lb" or a decimal "12.5".
+double? parseBody(String text, BodyUnit b) {
+  final t = text.trim().toLowerCase().replaceAll(',', '.');
+  if (b != BodyUnit.st) {
+    final v = double.tryParse(t);
+    return v == null ? null : fromBody(v, b);
+  }
+  final m = RegExp(r'^(\d+(?:\.\d+)?)\s*(?:st|stone)?\s*(?:(\d+(?:\.\d+)?)\s*(?:lb|lbs|pounds)?)?$').firstMatch(t);
+  if (m == null) return null;
+  final st = double.parse(m.group(1)!);
+  final lb = m.group(2) == null ? 0.0 : double.parse(m.group(2)!);
+  if (lb >= 14) return null;
+  return lbToKg(st * 14 + lb);
 }

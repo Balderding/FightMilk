@@ -43,7 +43,8 @@ Report reportFor(DateTime from, DateTime to, List<Workout> ws, List<SetLog> sets
   bool inside(DateTime t) => !t.isBefore(from) && t.isBefore(to);
   final w = [for (final x in ws) if (inside(x.start)) x];
   final ids = {for (final x in w) x.id};
-  final s = [for (final x in sets) if (x.counts && ids.contains(x.sessionId)) x];
+  // cardio (C17) has its own card: its minutes are not reps, its sets not strength sets
+  final s = [for (final x in sets) if (x.counts && ids.contains(x.sessionId) && lib.byId(x.exerciseId)?.cardio != true) x];
   final muscles = <String, double>{};
   final count = <String, int>{};
   for (final x in s) {

@@ -197,7 +197,7 @@ Future<String?> askLock(BuildContext context, {bool required = false}) async {
           // a gentle hint, never a block (review 7, P3-7)
           if (a.text.length >= 8 && a.text.length < 12) const Padding(padding: EdgeInsets.only(top: 4), child: Dim('Longer is stronger: 12 or more characters is a good length.', size: 12)),
           TextField(key: const Key('pw2'), enableIMEPersonalizedLearning: false, controller: b, obscureText: true, autocorrect: false, enableSuggestions: false, decoration: const InputDecoration(labelText: 'The same again')),
-          if (err != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(err!, style: const TextStyle(color: C.gold))),
+          if (err != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(err!, style: TextStyle(color: C.gold))),
           const SizedBox(height: 10),
           FilledButton(
             key: const Key('lockYes'),
@@ -229,7 +229,7 @@ Future<String?> askUnlock(BuildContext context, {String? problem}) async {
       padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(c).viewInsets.bottom),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const Text('This backup is locked', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-        if (problem != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(problem, style: const TextStyle(color: C.gold))),
+        if (problem != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(problem, style: TextStyle(color: C.gold))),
         TextField(enableIMEPersonalizedLearning: false, controller: a, obscureText: true, autocorrect: false, enableSuggestions: false, autofocus: true, decoration: const InputDecoration(labelText: 'Password')),
         const SizedBox(height: 10),
         FilledButton(onPressed: () => Navigator.pop(c, a.text), child: const Text('Open it')),

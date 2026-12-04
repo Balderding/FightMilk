@@ -201,6 +201,41 @@ class Notifier {
     } catch (_) {}
   }
 
+  /// C22: the quiet "workout running" notice: the set up now and its target, a clock since the
+  /// start, and a tap that opens the app. Low importance: no sound, no buzz, no pop-up.
+  @visibleForTesting
+  static AndroidNotificationDetails workoutDetails(DateTime started) => AndroidNotificationDetails(
+        'workout_live',
+        'Workout running',
+        channelDescription: 'Your current set and its target while a workout runs and the app is in the background',
+        importance: Importance.low,
+        priority: Priority.low,
+        ongoing: true,
+        onlyAlertOnce: true,
+        playSound: false,
+        enableVibration: false,
+        showWhen: true,
+        when: started.millisecondsSinceEpoch,
+        usesChronometer: true,
+        visibility: NotificationVisibility.public,
+        category: AndroidNotificationCategory.progress,
+        styleInformation: const BigTextStyleInformation(''),
+      );
+
+  Future<void> workoutOngoing(String title, String body, DateTime started) async {
+    if (!_ready) return;
+    try {
+      await _p.show(id: 3, title: title, body: body, notificationDetails: NotificationDetails(android: workoutDetails(started)));
+    } catch (_) {}
+  }
+
+  Future<void> cancelWorkout() async {
+    if (!_ready) return;
+    try {
+      await _p.cancel(id: 3);
+    } catch (_) {}
+  }
+
   Future<void> cancelOngoing() async {
     if (!_ready) return;
     try {

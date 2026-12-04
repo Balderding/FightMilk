@@ -25,11 +25,14 @@ import '../domain/explain.dart';
 import '../domain/gym.dart';
 import '../domain/plates.dart';
 import '../domain/methods.dart';
+import '../domain/muscle_review.dart';
 import '../domain/progression.dart';
 import '../domain/library.dart';
+import '../domain/cardio.dart' show cardioItem;
 import '../domain/plan.dart';
 import '../domain/programs.dart';
 import '../domain/program.dart';
+import '../domain/training_logic.dart';
 import '../domain/plan_maker.dart';
 import '../data/export.dart' show ExportKind;
 import '../domain/body.dart';
@@ -46,11 +49,14 @@ import '../services/secrets.dart';
 import '../services/sounds.dart';
 import '../services/voice.dart';
 import '../update/updater.dart';
+import 'theme.dart' show themeNames, useTheme;
 import 'widgets.dart' show leftHandedLayout, keyboardHidden;
+import 'ex_photos.dart' show ExPhotos;
 import '../data/import_store.dart';
 import '../data/auto_backup.dart';
 import '../data/webdav.dart';
 import '../data/backup.dart' show BackupError, exportBackup, lockBackup;
+import '../data/past_workouts.dart';
 
 class Settings {
   final bool aiOn;
@@ -101,6 +107,16 @@ class Settings {
   final bool actionRow; // #8: Swap, Skip and Note in a row above the Done button (on by default)
   final bool catchUp; // research 2 #4: Easy / Good / Hard once after a lift's last set in its first 3 workouts (on by default)
   final bool beenAWhile; // research 3 #5: one quiet "been a while" notification 10 days after the last workout (off by default)
+  final bool muscleFeedback; // B10: one skippable per-muscle feedback screen after a workout sets next week's sets (off by default)
+  final bool blockReview; // B12: a note when a block ends, pointing to Plan → Block review (on by default)
+  final String bodyUnit; // A4 (wave 2): body weight in 'kg' | 'lb' | 'st'; '' = the same as the weights
+  final String lenUnit; // A4 (wave 2): body sizes and height in 'cm' | 'in'; '' = cm with kg, inches with lb
+  final bool effortRamp; // wave 2 B7: reps-left targets that get harder through each block, ~3 down to 0-1 (off by default)
+  final bool setNudge; // wave 2 B8: the next set moves a step up after an easy set or one past the range, and down after a too-hard one (off by default)
+  final bool maxDeload; // wave 2 B11: a lighter week for one lift when its estimated max falls two workouts in a row (off by default)
+  final String theme; // C15: 'dark' (default) | 'light' | 'contrast' (Settings → Display)
+  final bool twoPane; // C19: a second page beside the first on wide screens (on by default)
+  final bool workoutNotice; // wave 2 C22: a quiet notification with the set and its target while a workout runs and the app is away (on by default)
 
   const Settings({
     this.aiOn = false,
@@ -151,9 +167,19 @@ class Settings {
     this.actionRow = true,
     this.catchUp = true,
     this.beenAWhile = false,
+    this.bodyUnit = '',
+    this.lenUnit = '',
+    this.muscleFeedback = false,
+    this.blockReview = true,
+    this.effortRamp = false,
+    this.setNudge = false,
+    this.maxDeload = false,
+    this.theme = 'dark',
+    this.twoPane = true,
+    this.workoutNotice = true,
   });
 
-  Settings copyWith({bool? aiOn, AiConfig? ai, bool? preview, bool? autoPacks, bool? keepAwake, int? rest, bool planRest = false, Map<String, double>? steps, bool? chatProject, bool? smartRest, String? sound, List<int>? remindDays, int? remindAt, bool? autoUpdate, bool? aiAuto, bool? hideRecents, bool? warmups, bool? restOff, bool? checkin, bool? effortChips, bool? simple, int? deloadEvery, String? formula, bool? effortDrives, int? dropPct, int? missesToDrop, bool? plateSteps, String? progSpeed, bool? climb, bool? tips, bool? chartSmooth, bool? chartDots, bool? badges, int? weighAt, bool? leftHanded, bool? dimRest, bool? buzz, bool? strongBuzz, bool? speak, bool? kbHidden, String? method, int? methodPct, bool? askWeight, bool? openWorkout, bool? weightLow, bool? doneTarget, bool? actionRow, bool? catchUp, bool? beenAWhile}) => Settings(
+  Settings copyWith({bool? aiOn, AiConfig? ai, bool? preview, bool? autoPacks, bool? keepAwake, int? rest, bool planRest = false, Map<String, double>? steps, bool? chatProject, bool? smartRest, String? sound, List<int>? remindDays, int? remindAt, bool? autoUpdate, bool? aiAuto, bool? hideRecents, bool? warmups, bool? restOff, bool? checkin, bool? effortChips, bool? simple, int? deloadEvery, String? formula, bool? effortDrives, int? dropPct, int? missesToDrop, bool? plateSteps, String? progSpeed, bool? climb, bool? tips, bool? chartSmooth, bool? chartDots, bool? badges, int? weighAt, bool? leftHanded, bool? dimRest, bool? buzz, bool? strongBuzz, bool? speak, bool? kbHidden, String? method, int? methodPct, bool? askWeight, bool? openWorkout, bool? weightLow, bool? doneTarget, bool? actionRow, bool? catchUp, bool? beenAWhile, String? bodyUnit, String? lenUnit, bool? muscleFeedback, bool? blockReview, bool? effortRamp, bool? setNudge, bool? maxDeload, String? theme, bool? twoPane, bool? workoutNotice}) => Settings(
         aiOn: aiOn ?? this.aiOn,
         ai: ai ?? this.ai,
         preview: preview ?? this.preview,
@@ -202,9 +228,19 @@ class Settings {
         actionRow: actionRow ?? this.actionRow,
         catchUp: catchUp ?? this.catchUp,
         beenAWhile: beenAWhile ?? this.beenAWhile,
+        bodyUnit: bodyUnit ?? this.bodyUnit,
+        lenUnit: lenUnit ?? this.lenUnit,
+        muscleFeedback: muscleFeedback ?? this.muscleFeedback,
+        blockReview: blockReview ?? this.blockReview,
+        effortRamp: effortRamp ?? this.effortRamp,
+        setNudge: setNudge ?? this.setNudge,
+        maxDeload: maxDeload ?? this.maxDeload,
+        theme: theme ?? this.theme,
+        twoPane: twoPane ?? this.twoPane,
+        workoutNotice: workoutNotice ?? this.workoutNotice,
       );
 
-  Map<String, dynamic> toJson() => {'aiOn': aiOn, 'ai': ai.toJson(), 'preview': preview, 'autoPacks': autoPacks, 'keepAwake': keepAwake, 'rest': rest, 'steps': steps, 'chatProject': chatProject, 'smartRest': smartRest, 'sound': sound, 'remindDays': remindDays, 'remindAt': remindAt, 'autoUpdate': autoUpdate, 'aiAuto': aiAuto, 'hideRecents': hideRecents, 'warmups': warmups, 'restOff': restOff, 'checkIn': checkin, 'effortChips': effortChips, 'simple': simple, 'deloadEvery': deloadEvery, 'formula': formula, 'effortDrives': effortDrives, 'dropPct': dropPct, 'missesToDrop': missesToDrop, 'plateSteps': plateSteps, 'progSpeed': progSpeed, 'climb': climb, 'tips': tips, 'chartSmooth': chartSmooth, 'chartDots': chartDots, 'badges': badges, 'weighAt': weighAt, 'leftHanded': leftHanded, 'dimRest': dimRest, 'buzz': buzz, 'strongBuzz': strongBuzz, 'speak': speak, 'kbHidden': kbHidden, 'method': method, 'methodPct': methodPct, 'askWeight': askWeight, 'openWorkout': openWorkout, 'weightLow': weightLow, 'doneTarget': doneTarget, 'actionRow': actionRow, 'catchUp': catchUp, 'beenAWhile': beenAWhile};
+  Map<String, dynamic> toJson() => {'aiOn': aiOn, 'ai': ai.toJson(), 'preview': preview, 'autoPacks': autoPacks, 'keepAwake': keepAwake, 'rest': rest, 'steps': steps, 'chatProject': chatProject, 'smartRest': smartRest, 'sound': sound, 'remindDays': remindDays, 'remindAt': remindAt, 'autoUpdate': autoUpdate, 'aiAuto': aiAuto, 'hideRecents': hideRecents, 'warmups': warmups, 'restOff': restOff, 'checkIn': checkin, 'effortChips': effortChips, 'simple': simple, 'deloadEvery': deloadEvery, 'formula': formula, 'effortDrives': effortDrives, 'dropPct': dropPct, 'missesToDrop': missesToDrop, 'plateSteps': plateSteps, 'progSpeed': progSpeed, 'climb': climb, 'tips': tips, 'chartSmooth': chartSmooth, 'chartDots': chartDots, 'badges': badges, 'weighAt': weighAt, 'leftHanded': leftHanded, 'dimRest': dimRest, 'buzz': buzz, 'strongBuzz': strongBuzz, 'speak': speak, 'kbHidden': kbHidden, 'method': method, 'methodPct': methodPct, 'askWeight': askWeight, 'openWorkout': openWorkout, 'weightLow': weightLow, 'doneTarget': doneTarget, 'actionRow': actionRow, 'catchUp': catchUp, 'beenAWhile': beenAWhile, 'bodyUnit': bodyUnit, 'lenUnit': lenUnit, 'muscleFeedback': muscleFeedback, 'blockReview': blockReview, 'effortRamp': effortRamp, 'setNudge': setNudge, 'maxDeload': maxDeload, 'theme': theme, 'twoPane': twoPane, 'workoutNotice': workoutNotice};
 
   /// Reads saved settings. A field that is missing, of the wrong type or not a known choice takes
   /// its default on its own (the other settings are kept); its name is added to [bad].
@@ -327,7 +363,17 @@ class Settings {
       doneTarget: get('doneTarget', d.doneTarget),
       actionRow: get('actionRow', d.actionRow),
       catchUp: get('catchUp', d.catchUp),
+      bodyUnit: pick('bodyUnit', d.bodyUnit, const ['', 'kg', 'lb', 'st']),
+      lenUnit: pick('lenUnit', d.lenUnit, const ['', 'cm', 'in']),
       beenAWhile: get('beenAWhile', d.beenAWhile),
+      muscleFeedback: get('muscleFeedback', d.muscleFeedback),
+      blockReview: get('blockReview', d.blockReview),
+      effortRamp: get('effortRamp', d.effortRamp),
+      setNudge: get('setNudge', d.setNudge),
+      maxDeload: get('maxDeload', d.maxDeload),
+      theme: pick('theme', d.theme, themeNames.keys),
+      twoPane: get('twoPane', d.twoPane),
+      workoutNotice: get('workoutNotice', d.workoutNotice),
     );
   }
 }
@@ -650,9 +696,23 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// C22: what the workout screen shows now ("Bench press · Set 2/4 · 80×8") and what comes after
+  /// it; the workout notification shows them while the app is away.
+  String workoutLine = '', workoutAfter = '';
+
+  /// C22: the workout notification's title and text, or null (no workout running, or turned off).
+  (String, String)? get workoutNoticeText {
+    final ses = session;
+    if (ses == null || !settings.workoutNotice) return null;
+    final now = workoutLine.isEmpty ? 'Workout running: tap to go back to your sets' : workoutLine;
+    return ('Workout: ${ses.day.name}', workoutAfter.isEmpty ? now : '$now. Then: $workoutAfter');
+  }
+
   void appPaused() {
     _background = true;
     updateHomeWidget().ignore(); // the home-screen widget shows what is next when the app is left (F351)
+    final wn = workoutNoticeText;
+    if (wn != null) notifier.workoutOngoing(wn.$1, wn.$2, session!.started).ignore(); // C22
     final left = restLeft;
     if (left != null && left > Duration.zero) {
       notifier.restDone(left, restAlert, _restPayload);
@@ -664,6 +724,7 @@ class AppState extends ChangeNotifier {
     _background = false;
     notifier.cancel();
     notifier.cancelOngoing();
+    notifier.cancelWorkout().ignore(); // C22: only while the app is away
     notifyListeners();
     takeRestCommand().ignore(); // #5: a notification button pressed while away
   }
@@ -729,6 +790,8 @@ class AppState extends ChangeNotifier {
 
   Map<String, String> exScheme = {}; // per-exercise progression: 'linear'
   Map<String, double> exStep = {}; // per-exercise weight step (kg)
+  Map<String, String> exUnit = {}; // A4: per-exercise weight unit ('kg' / 'lb'); missing = the app's
+  Map<String, double> exBar = {}; // A5: per-exercise bar weight (kg); the lift then gets plate maths
 
   /// 'double' (default) or 'linear' for one exercise.
   Future<void> setScheme(String id, String scheme) async {
@@ -743,6 +806,29 @@ class AppState extends ChangeNotifier {
     await _savePrefs();
     applySteps();
   }
+
+  /// A4: this lift's own weight unit (null = the app's). Its own step (kept in kg) stays.
+  Future<void> setExUnit(String id, Unit? u) async {
+    if ((u?.name) == exUnit[id]) return;
+    u == null ? exUnit.remove(id) : exUnit[id] = u.name;
+    await _savePrefs();
+    applySteps();
+  }
+
+  /// A5: this lift's own bar weight in kg (null = the gym's bar for it).
+  Future<void> setExBar(String id, double? kg) async {
+    kg == null || kg < 0 ? exBar.remove(id) : exBar[id] = kg;
+    await _savePrefs();
+  }
+
+  /// A4: body weight's own unit (kg, lb or stone), from Settings → Workout.
+  BodyUnit get bodyUnit => bodyUnitOf(settings.bodyUnit, unit);
+
+  /// A4: the unit for body sizes and height, as the length helpers take it (kg = cm, lb = inches).
+  Unit get lenUnit => lenUnitOf(settings.lenUnit, unit);
+
+  /// A4: the unit one exercise is shown, typed and rounded in.
+  Unit unitFor(String exerciseId) => switch (exUnit[exerciseId]) { 'kg' => Unit.kg, 'lb' => Unit.lb, _ => unit };
 
   /// The library: built in + icon packs + your own, with your names, favourites and hidden ones.
   Future<void> rebuildLib() async {
@@ -764,6 +850,8 @@ class AppState extends ChangeNotifier {
     // a way this app does not know (a newer app's backup, an edited file) is dropped: the lift uses the default
     exScheme = {for (final e in ((prefs['scheme'] ?? const {}) as Map).entries) if (e.key is String && methodById.containsKey(e.value)) e.key as String: e.value as String};
     exStep = {for (final e in ((prefs['step'] ?? const {}) as Map).entries) e.key as String: (e.value as num).toDouble()};
+    exUnit = {for (final e in ((prefs['unit'] ?? const {}) as Map).entries) if (e.value == 'kg' || e.value == 'lb') e.key as String: e.value as String};
+    exBar = {for (final e in ((prefs['bar'] ?? const {}) as Map).entries) if (e.value is num && (e.value as num) >= 0) e.key as String: (e.value as num).toDouble()};
     final base = baseLib.merged([...packs.exercises(), ...customExercises]);
     final l = base.merged([for (final e in renames.entries) if (base.byId(e.key) != null) base.byId(e.key)!.copyWith(name: e.value)]);
     l.hidden.addAll([for (final x in (prefs['hide'] ?? const []) as List) x as String]);
@@ -772,7 +860,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _savePrefs() async {
-    await repo.kvSet('ex_prefs', jsonEncode({'fav': lib.favs.toList(), 'hide': lib.hidden.toList(), 'names': renames, 'scheme': exScheme, 'step': exStep}));
+    await repo.kvSet('ex_prefs', jsonEncode({'fav': lib.favs.toList(), 'hide': lib.hidden.toList(), 'names': renames, 'scheme': exScheme, 'step': exStep, if (exUnit.isNotEmpty) 'unit': exUnit, if (exBar.isNotEmpty) 'bar': exBar}));
     await rebuildLib();
     notifyListeners();
   }
@@ -849,11 +937,13 @@ class AppState extends ChangeNotifier {
     // a broken or edited saved value never stops the whole load (review 4, P3-N22)
     await _safeLoad('gyms', _loadGyms);
     await _safeLoad('deload', _loadDeload);
+    await _safeLoad('muscle feedback', _loadMuscleAdj);
     await _safeLoad('body notes', _loadBodyNotes);
     await _safeLoad('coaching', _loadCoaching);
     await _safeLoad('dashboard', _loadDash);
     await _safeLoad('goals', _loadAims);
     await _safeLoad('body', _loadBody19);
+    await _safeLoad('exercise photos', exPhotos.load); // C18
     await _safeLoad('imports', () async => lastImport = (await importRecords(repo)).lastOrNull);
     await _safeLoad('backup', () async {
       server = await loadServer(repo);
@@ -1051,6 +1141,7 @@ class AppState extends ChangeNotifier {
   void applySteps() {
     e1rmFormula = settings.formula;
     leftHandedLayout = settings.leftHanded;
+    useTheme(settings.theme);
     keyboardHidden = settings.kbHidden;
     progressRules = ProgressRules(
       // bug 18: the speed follows the default way shown on screen; progSpeed is still saved (older backups)
@@ -1063,6 +1154,13 @@ class AppState extends ChangeNotifier {
       method: settings.method,
       pct: settings.methodPct,
     );
+    // A4: each lift's own unit and step, for the rounding in the domain code
+    exerciseUnits
+      ..clear()
+      ..addAll({for (final e in exUnit.entries) e.key: e.value == 'kg' ? Unit.kg : Unit.lb});
+    exerciseSteps
+      ..clear()
+      ..addAll({for (final e in exStep.entries) if (e.value > 0) e.key: e.value});
     stepOverrides.clear();
     settings.steps.forEach((k, v) {
       final p = k.split('_');
@@ -1227,6 +1325,7 @@ class AppState extends ChangeNotifier {
     d = _staged(d);
     d = _careful(d);
     d = _climbed(d);
+    d = _fedBack(d);
     if (sportNear) {
       d = d.copyWith(items: [
         for (final it in d.items)
@@ -1291,6 +1390,13 @@ class AppState extends ChangeNotifier {
     ]);
   }
 
+  /// Wave 2 B7: reps left in the tank this week of the block asks for (3 down to 0-1), or null:
+  /// the switch is off, a deload week, or a program with its own weeks.
+  double? get blockLeft {
+    if (!settings.effortRamp || inDeload || plan == null || plan!.weeksPerCycle > 1) return null;
+    return blockLeftFor(week, settings.deloadEvery);
+  }
+
   /// Sets added to each extra exercise this week of the block (-1 first week), or null when the
   /// climb is off.
   int? get climbStep {
@@ -1312,7 +1418,7 @@ class AppState extends ChangeNotifier {
           final sets = stageSets(r, programLifts[liftKey(it)]?.stage ?? 0);
           if (sets == null) return it;
           changed = true;
-          final n = PlanItem.of(it.exerciseId, sets, rest: it.restSec, tier: it.tier, tmOf: it.tmOf, bump: it.bump, group: it.group);
+          final n = PlanItem.of(it.exerciseId, sets, rest: it.restSec, tier: it.tier, tmOf: it.tmOf, bump: it.bump, group: it.group, note: it.note);
           return n;
         }()
     ];
@@ -1330,7 +1436,7 @@ class AppState extends ChangeNotifier {
     var f = r * sex * ((profile?.age ?? 30) >= 50 ? 0.85 : 1.0);
     if (profile?.experience == 'years') f *= 1.6;
     if (profile?.experience == 'some') f *= 1.25;
-    return roundToStep(bw * f, e.step, unit);
+    return roundEx(bw * f, e, unit);
   }
 
   /// Research 2 #3: where to start a lift with no guess and no history: the empty bar on a
@@ -1338,15 +1444,15 @@ class AppState extends ChangeNotifier {
   /// on installs set up before it (they keep "Pick weight" for a first-time lift).
   (double, String)? startAnchor(Exercise e) {
     if (startDay == null || e.bodyweight || e.assisted) return null;
-    final ps = plateSetup;
-    final bar = barFor(e, barKg: ps.bar, smithKg: ps.smith);
+    final bar = barOf(e);
+    final u = unitFor(e.id);
     if (e.equipment == Equipment.barbell) {
       if (bar == null || bar <= 0) return null;
-      return (bar, 'Start with the empty bar (${fmtWeight(bar, unit)} ${unitLabel(unit)}): add weight if it feels light');
+      return (bar, 'Start with the empty bar (${fmtWeight(bar, u)} ${unitLabel(u)}): add weight if it feels light');
     }
     if ((e.equipment == Equipment.machine || e.equipment == Equipment.cable) && bar == null) {
-      final w = roundToStep(fromUnit(unit == Unit.kg ? 5 : 10, unit), e.step, unit);
-      return (w, 'Start near the lightest pin (${fmtWeight(w, unit)} ${unitLabel(unit)}): go up a pin or two if it feels light');
+      final w = roundEx(fromUnit(u == Unit.kg ? 5 : 10, u), e, unit);
+      return (w, 'Start near the lightest pin (${fmtWeight(w, u)} ${unitLabel(u)}): go up a pin or two if it feels light');
     }
     return null;
   }
@@ -1377,7 +1483,7 @@ class AppState extends ChangeNotifier {
       final (f, why) = await _lighter(e, own ?? tmSt);
       final w = [
         for (final x in it.perSet!)
-          x.pct != null ? (tm == null ? null : roundToStep(tm * x.pct! * f, e.step, unit)) : (own == null ? null : roundToStep(own.workKg * f, e.step, unit))
+          x.pct != null ? (tm == null ? null : roundEx(tm * x.pct! * f, e, unit)) : (own == null ? null : roundEx(own.workKg * f, e, unit))
       ];
       return Target(w.firstWhere((x) => x != null, orElse: () => null), it.perSet!.first.reps, false,
           perSet: w, tm: tm, why: tm == null ? 'No training max yet: pick the first weight; the rest follow from it' : (from ?? why), reason: tmSt?.why);
@@ -1386,7 +1492,7 @@ class AppState extends ChangeNotifier {
     if (st == null && it.tier.isNotEmpty) {
       // a second slot of a lift (T2) starts at about 65% of the main slot's weight
       final base = await repo.lift(it.exerciseId);
-      if (base != null && !e.bodyweight) st = LiftState(exerciseId: liftKey(it), workKg: roundToStep(base.workKg * 0.65, e.step, unit));
+      if (base != null && !e.bodyweight) st = LiftState(exerciseId: liftKey(it), workKg: roundEx(base.workKg * 0.65, e, unit));
     }
     final last = await repo.lastTime(e.id);
     final lastMax = last.isEmpty ? null : last.where((s) => s.counts).fold<double?>(null, (a, s) => a == null || s.kg > a ? s.kg : a);
@@ -1400,10 +1506,10 @@ class AppState extends ChangeNotifier {
       }
       if (lastMax != null && !e.bodyweight && ruleFor(plan?.program, it) == null) {
         final m = methodFor(e.id);
-        final mt = methodTarget(m, null, e, it.sets, it.repLow, it.repHigh, methodReadsBest(m) ? await _bestMax(e.id) : 0, 1, unit);
+        final mt = methodTarget(m, null, e, it.sets, it.repLow, it.repHigh, methodReadsBest(m) ? await _bestMax(e.id) : 0, 1, unitFor(e.id));
         if (mt?.kg != null) return Target(mt!.kg, mt.reps ?? it.repLow, false, why: mt.line, perSet: mt.perSet, tm: mt.tm);
       }
-      return Target(lastMax == null ? null : (e.bodyweight ? lastMax : roundToStep(lastMax, e.step, unit)), it.repLow, false);
+      return Target(lastMax == null ? null : (e.bodyweight ? lastMax : roundEx(lastMax, e, unit)), it.repLow, false);
     }
     final (f, why) = await _lighter(e, st);
     // back after a break: the weight is a share of the one before the break (not of the lighter
@@ -1415,12 +1521,12 @@ class AppState extends ChangeNotifier {
       final since = at != null && st.updated != null && st.updated!.millisecondsSinceEpoch > at;
       st = st.copyWith(workKg: since ? math.max(b.pre, st.workKg / b.f) : b.pre);
     }
-    var kg = e.bodyweight ? st.workKg : roundToStep(st.workKg * f, e.step, unit);
+    var kg = e.bodyweight ? st.workKg : roundEx(st.workKg * f, e, unit);
     var reps = e.bodyweight ? (st.workReps ?? it.repLow).clamp(it.repLow, it.repHigh) : it.repLow;
     if (b != null && e.bodyweight && b.reps != null) reps = math.max(1, (b.reps! * b.f).round());
     final m = methodFor(e.id);
     // the best max is read only by the max methods: no whole-history read for the others (item #6)
-    final mt = ruleFor(plan?.program, it) != null ? null : methodTarget(m, st, e, it.sets, it.repLow, it.repHigh, methodReadsBest(m) ? await _bestMax(e.id) : 0, f, unit);
+    final mt = ruleFor(plan?.program, it) != null ? null : methodTarget(m, st, e, it.sets, it.repLow, it.repHigh, methodReadsBest(m) ? await _bestMax(e.id) : 0, f, unitFor(e.id));
     if (mt != null) {
       kg = mt.kg ?? kg;
       reps = mt.reps ?? reps;
@@ -1538,7 +1644,7 @@ class AppState extends ChangeNotifier {
   /// Adds [e] to the end of today (and to the plan's day when [forever]).
   Future<void> addToToday(Exercise e, {bool forever = false}) async {
     final d = today!;
-    final it = PlanItem(exerciseId: e.id, sets: 3, repLow: e.repLow, repHigh: e.repHigh, restSec: e.compound ? 120 : 75);
+    final it = e.cardio ? cardioItem(e) : PlanItem(exerciseId: e.id, sets: 3, repLow: e.repLow, repHigh: e.repHigh, restSec: e.compound ? 120 : 75);
     final nd = d.copyWith(items: [...d.items, it]);
     await setToday(nd);
     if (forever && plan != null) {
@@ -1617,7 +1723,7 @@ class AppState extends ChangeNotifier {
     final m = methodFor(e.id);
     if (!methodSetsReps(m) || e.bodyweight || it.perSet != null || ruleFor(plan?.program, it) != null) return it;
     final st = await repo.lift(liftKey(it));
-    final mt = methodTarget(m, st, e, it.sets, it.repLow, it.repHigh, await _bestMax(e.id), 1, unit);
+    final mt = methodTarget(m, st, e, it.sets, it.repLow, it.repHigh, await _bestMax(e.id), 1, unitFor(e.id));
     final r = mt?.reps;
     if (mt?.tm == null || r == null) return it; // no max yet: today's sets find it
     return it.copyWith(sets: m == 'russian80' ? 6 : it.sets, repLow: r, repHigh: r);
@@ -1629,6 +1735,9 @@ class AppState extends ChangeNotifier {
     _blockDone = []; // a block that ended before this workout was already shown (review 4, P3-N11)
     restEnd = null;
     await notifier.cancel();
+    await repo.resumeSession(session!.id); // a pause still running ends here (A3)
+    await notifier.cancelWorkout(); // C22
+    workoutLine = workoutAfter = '';
     final fk = 'flags:${session!.id}';
     final old = await repo.kvGet(fk);
     final flags = {...(old == null ? const <String, dynamic>{} : jsonDecode(old) as Map<String, dynamic>), if (excuse) 'excuse': true, if (rating != null) 'rating': rating};
@@ -1662,6 +1771,8 @@ class AppState extends ChangeNotifier {
     }
     // research 2 #4: Easy / Hard in a lift's first workouts (not on a bad day or in a deload)
     if (!excuse && flags['deload'] != true) res.notes.addAll(await _applyCatchUps(sid, day0));
+    // wave 2 B11: a lift whose estimated max fell two workouts in a row gets a lighter week (off by default)
+    if (settings.maxDeload && !excuse && flags['deload'] != true) res.notes.addAll(await _maxDeloads(did));
     await reload();
     // ladders: the plan moves on to the harder (or easier) exercise
     if (res.climbs.isNotEmpty && plan?.program != null) {
@@ -1714,10 +1825,96 @@ class AppState extends ChangeNotifier {
       res.notes.add(newBadges.length <= 2 ? 'New badge${newBadges.length == 1 ? '' : 's'}: ${newBadges.map((b) => b.name).join(', ')} (History → Reports)' : '${newBadges.length} new badges in History → Reports');
       if (settings.sound != 'off') sounds.play(Reward.exercise);
     }
+    await _afterWorkoutReview(sid, weekBefore, excuse: excuse, deload: flags['deload'] == true, notes: res.notes);
     programNotes = [...res.notes, ..._blockDone];
     _blockDone = [];
     applyPrefs(); // reminders now name the next day
     if (autoBackup.when == 'workout') backupNow().ignore(); // after each workout (F339); a problem shows in the status line
+    notifyListeners();
+  }
+
+  // ---------- per-muscle feedback (B10) and the end-of-block review (B12) ----------
+  Map<String, MuscleAdj> muscleAdj = {}; // sets per workout per muscle from feedback
+  List<String> feedbackDue = const []; // the muscles to ask about after the workout just finished
+  int _feedbackWeek = 1; // the week that workout was in
+  bool blockReviewDue = false; // a block ended and its review was not done or put away yet
+
+  Future<void> _loadMuscleAdj() async {
+    final j = await repo.kvGet('muscle_adj');
+    final m = j == null ? null : jsonDecode(j);
+    muscleAdj = {
+      if (m is Map)
+        for (final e in m.entries)
+          if (e.key is String && MuscleAdj.fromJson(e.value) != null) e.key as String: MuscleAdj.fromJson(e.value)!
+    };
+    blockReviewDue = await repo.kvGet('block_review_due') == '1';
+  }
+
+  Future<void> _saveMuscleAdj() => repo.kvSet('muscle_adj', jsonEncode({for (final e in muscleAdj.entries) e.key: e.value.toJson()}));
+
+  /// The day with the feedback changes made (B10). Off, in a deload week (the fixed deload stays
+  /// as it is) and for programs (they keep their own sets): the plan's sets.
+  PlanDay _fedBack(PlanDay d) {
+    final pl = plan;
+    if (!settings.muscleFeedback || muscleAdj.isEmpty || inDeload || pl == null || pl.program != null || pl.weeksPerCycle > 1) return d;
+    return withMuscleSets(d, {for (final e in muscleAdj.entries) e.key: e.value.at(week)}, lib);
+  }
+
+  /// After a workout: which muscles to ask about (B10), and whether a block just ended (B12).
+  Future<void> _afterWorkoutReview(String sid, int weekBefore, {required bool excuse, required bool deload, required List<String> notes}) async {
+    _feedbackWeek = weekBefore;
+    final pl = plan;
+    final asks = settings.muscleFeedback && !excuse && !deload && pl != null && pl.program == null && pl.weeksPerCycle <= 1;
+    feedbackDue = asks ? trainedMuscles(await repo.setsFor(sid), lib) : const [];
+    if (settings.blockReview && pl != null && blockJustEnded(weekBefore, week, blockWeeks(pl, settings.deloadEvery))) {
+      blockReviewDue = true;
+      await repo.kvSet('block_review_due', '1');
+      notes.add('Block done: look back at it in Plan → Block review');
+    }
+  }
+
+  /// The answers from the feedback screen: next week's sets per muscle, one set at most (B10).
+  Future<void> saveMuscleFeedback(Map<String, MuscleAnswer> answers) async {
+    muscleAdj = applyFeedback(muscleAdj, answers, _feedbackWeek);
+    feedbackDue = const [];
+    await _saveMuscleAdj();
+    notifyListeners();
+  }
+
+  void skipMuscleFeedback() {
+    feedbackDue = const [];
+    notifyListeners();
+  }
+
+  /// The block just done: its length in weeks back from today.
+  ({DateTime from, DateTime to}) get blockSpan {
+    final now = DateTime.now();
+    final len = plan == null ? 5 : blockWeeks(plan!, settings.deloadEvery);
+    return (from: now.subtract(Duration(days: 7 * len)), to: now);
+  }
+
+  /// Each plain lift of the plan with its progress over the block (B12).
+  Future<List<LiftReview>> blockLifts() async {
+    final pl = plan;
+    if (pl == null) return const [];
+    final w = blockSpan;
+    return reviewLifts(pl, await repo.setsSince(w.from), lib, w.from, w.to);
+  }
+
+  /// The end-of-block review (B12): sets per muscle baked into the plan, lifts in [rotate]
+  /// swapped. What feedback learned is now the plan itself, so the changes start again from 0.
+  Future<void> applyBlockReview(Map<String, int> sets, Map<String, String> rotate) async {
+    final pl = plan;
+    if (pl == null) return;
+    if (sets.values.any((v) => v != 0) || rotate.isNotEmpty) await savePlanEdits(reviewedPlan(pl, sets, rotate, lib));
+    muscleAdj = {};
+    await _saveMuscleAdj();
+    await dismissBlockReview();
+  }
+
+  Future<void> dismissBlockReview() async {
+    blockReviewDue = false;
+    await repo.kvSet('block_review_due', '0');
     notifyListeners();
   }
 
@@ -1870,6 +2067,8 @@ class AppState extends ChangeNotifier {
     if (session == null) return;
     restEnd = null;
     await notifier.cancel();
+    await notifier.cancelWorkout(); // C22
+    workoutLine = workoutAfter = '';
     await repo.discardSession(session!.id);
     await reload();
   }
@@ -2412,7 +2611,7 @@ class AppState extends ChangeNotifier {
       final sets = [for (final x in done) if (x.key == liftKey(it) && x.counts) x];
       if (e == null || sets.isEmpty || ruleFor(plan?.program, it) != null) continue;
       final prev = await repo.lift(liftKey(it)) ?? LiftState(exerciseId: liftKey(it), workKg: sets.map((x) => x.kg).reduce((a, b) => a > b ? a : b), workReps: e.bodyweight ? it.repLow : null);
-      final nx = nextLiftBy(prev, e, sets, unit, repLow: it.repLow, repHigh: it.repHigh, histBest: await _bestMax(e.id));
+      final nx = nextLiftBy(prev, e, sets, unitFor(e.id), repLow: it.repLow, repHigh: it.repHigh, histBest: await _bestMax(e.id));
       final ch = nx.workKg > prev.workKg + 0.01 || (nx.workReps ?? 0) > (prev.workReps ?? 0) ? 1 : (nx.workKg < prev.workKg - 0.01 ? -1 : 0);
       if (nx.why != null) out.add(NextLine('${e.name}: ${nx.why}', ch));
     }
@@ -2481,19 +2680,24 @@ class AppState extends ChangeNotifier {
   }
 
   /// Every finished workout, oldest first, with its length and planned sets.
-  Future<List<Workout>> workouts() async => [
-        for (final h in (await repo.history(limit: 100000)).reversed)
-          Workout(h.id, h.started, h.finished == null ? 0 : h.finished!.difference(h.started).inMinutes, plannedSets: h.day.items.fold(0, (a, it) => a + it.sets))
-      ];
+  /// Lengths leave out paused time (A3).
+  Future<List<Workout>> workouts() async {
+    final paused = await repo.pausedMsAll();
+    return [
+      for (final h in (await repo.history(limit: 100000)).reversed)
+        Workout(h.id, h.started, activeMinutes(h.started, h.finished, paused[h.id] ?? 0), plannedSets: h.day.items.fold(0, (a, it) => a + it.sets))
+    ];
+  }
 
   Future<List<SetLog>> allSets() => repo.setsSince(DateTime(2000));
 
   /// Every finished workout, oldest first, with its start and length but no planned sets, so the
   /// days' JSON is not read (item #6: years of history on a cheap phone). Enough for the week
   /// strip, streaks, counts and badges, which read only the start; [since] keeps the newer ones.
-  Future<List<Workout>> workoutDates({DateTime? since}) async => [
-        for (final (id, st, fin) in await repo.workoutTimes(since: since)) Workout(id, st, fin.difference(st).inMinutes)
-      ];
+  Future<List<Workout>> workoutDates({DateTime? since}) async {
+    final paused = await repo.pausedMsAll();
+    return [for (final (id, st, fin) in await repo.workoutTimes(since: since)) Workout(id, st, activeMinutes(st, fin, paused[id] ?? 0))];
+  }
 
   /// Workouts and counted sets of this week and last week, Monday to today, as [weekReports]
   /// counts them; reads only the weeks it compares (back to 4 weeks ago), not all history. Only
@@ -2675,6 +2879,9 @@ class AppState extends ChangeNotifier {
     await repo.kvSet('tape', jsonEncode([for (final x in tape) x.toJson()]));
     notifyListeners();
   }
+
+  /// Your own photos of machines and exercises (wave 2 C18), kept like the progress photos.
+  late final ExPhotos exPhotos = ExPhotos(repo, p.join(packs.dir, 'ex_photos'), notifyListeners);
 
   /// Progress photos live only in the app's own folder: never the gallery, never the AI (F302).
   String get photoDir => p.join(packs.dir, 'photos');
@@ -2983,6 +3190,37 @@ class AppState extends ChangeNotifier {
     await hideWelcomeBack();
   }
 
+  /// Wave 2 B11 (Settings → Progression, off by default): each lift just done whose estimated max
+  /// fell two workouts in a row (3% or more) gets the Stuck card's lighter week, before reps start
+  /// being missed. Deload workouts and bad days are left out of the count; bodyweight, assisted
+  /// and timed lifts, Keep my weights, and lifts already easing back are never changed. The notes
+  /// for the finish screen.
+  Future<List<String>> _maxDeloads(Set<String> did) async {
+    final out = <String>[];
+    for (final id in did) {
+      final e = lib.byId(id);
+      if (e == null || e.bodyweight || e.assisted || e.timed || (light[id] ?? 0) > 0 || methodFor(id) == 'keep') continue;
+      if (back[id] != null || ((ramp[id]?['n'] as int?) ?? 0) > 0) continue;
+      final sets = await repo.setsOf(id);
+      final order = <String>[];
+      for (final x in sets) {
+        if (!order.contains(x.sessionId)) order.add(x.sessionId);
+      }
+      final keep = <String>{};
+      for (final sid in order.reversed) {
+        if (keep.length >= 3) break;
+        final fl = await repo.kvGet('flags:$sid');
+        final f = fl == null ? const <String, dynamic>{} : jsonDecode(fl) as Map<String, dynamic>;
+        if (f['deload'] == true || f['excuse'] == true) continue;
+        keep.add(sid);
+      }
+      if (!maxFalling(sessionBests([for (final x in sets) if (keep.contains(x.sessionId)) x]))) continue;
+      await lighterWeek(id);
+      out.add('${e.name}: estimated max fell two workouts in a row, so its next workouts this week are 10% lighter (progress stays)');
+    }
+    return out;
+  }
+
   /// One tap on the Stuck card (#4): this lift's next workouts this week at 90 %, progress kept.
   Future<void> lighterWeek(String exId) async {
     final n = (plan?.days.where((d) => d.items.any((it) => it.exerciseId == exId)).length ?? 1).clamp(1, 3);
@@ -3028,7 +3266,7 @@ class AppState extends ChangeNotifier {
       !e.timed &&
       it.perSet == null &&
       ruleFor(plan?.program, it) == null &&
-      !const {'keep', 'russian80', 'pct_max', 'waves'}.contains(methodFor(e.id)) &&
+      !const {'keep', 'russian80', 'pct_max', 'waves', 'top_rpe'}.contains(methodFor(e.id)) &&
       back[e.id] == null &&
       ((ramp[e.id]?['n'] as int?) ?? 0) == 0;
 
@@ -3065,7 +3303,7 @@ class AppState extends ChangeNotifier {
       final mine = [for (final x in sets) if (x.key == key && x.counts) x];
       final st = await repo.lift(key);
       if (mine.isEmpty || st == null) continue;
-      final nx = catchUpNext(st, e, mine, ans, unit, repLow: it.repLow, repHigh: it.repHigh);
+      final nx = catchUpNext(st, e, mine, ans, unitFor(e.id), repLow: it.repLow, repHigh: it.repHigh);
       if (nx == null) continue;
       await repo.saveLift(nx);
       notes.add('${e.name}: ${nx.why}');
@@ -3140,16 +3378,43 @@ class AppState extends ChangeNotifier {
   }
 
   /// Bar, Smith bar and plates for plate maths: the gym's, or the standard set for the unit.
-  ({double bar, double smith, List<double> plates}) get plateSetup {
+  /// A5: [pairs] = how many of each plate you own per side (null = plenty of each); [u] = the
+  /// unit the plates are given in (a lift's own unit, A4), the app's by default.
+  ({double bar, double smith, List<double> plates, Map<double, int>? pairs, double? trap, double? ez}) plateSetupIn([Unit? inUnit]) {
     final g = activeGym;
-    final u = unit;
+    final u = inUnit ?? unit;
     final std = u == Unit.lb ? defaultPlatesLb : defaultPlatesKg;
     List<double> pl = std;
+    Map<double, int>? pairs;
     if (g?.plates != null && g!.plates!.isNotEmpty) {
       final from = g.platesUnit == 'kg' ? Unit.kg : Unit.lb;
-      pl = [for (final x in g.plates!) toUnit(fromUnit(x, from), u)];
+      double conv(double x) => from == u ? x : toUnit(fromUnit(x, from), u);
+      pl = [for (final x in g.plates!) conv(x)];
+      if (g.pairs != null && g.pairs!.isNotEmpty) pairs = {for (final e in g.pairs!.entries) conv(e.key): e.value};
     }
-    return (bar: g?.barKg ?? defaultBarKg(u), smith: g?.smithKg ?? 0, plates: pl);
+    return (bar: g?.barKg ?? defaultBarKg(u), smith: g?.smithKg ?? 0, plates: pl, pairs: pairs, trap: g?.trapKg, ez: g?.ezKg);
+  }
+
+  ({double bar, double smith, List<double> plates, Map<double, int>? pairs, double? trap, double? ez}) get plateSetup => plateSetupIn();
+
+  /// A5: the bar under [e] in kg (null = not plate-loaded): the lift's own bar, or the gym's bar,
+  /// trap bar, EZ bar or Smith bar for it.
+  double? barOf(Exercise e) => exBar[e.id] ?? gymBarOf(e);
+
+  /// A5: the gym's bar for [e] (its bar, trap bar, EZ bar or Smith bar), leaving out the lift's own.
+  double? gymBarOf(Exercise e) {
+    final ps = plateSetup;
+    return barFor(e, barKg: ps.bar, smithKg: ps.smith, trapKg: ps.trap, ezKg: ps.ez);
+  }
+
+  /// A5: plates per side for [kg] on [e] (null = not plate-loaded), in the lift's own unit, from
+  /// the plates you own.
+  (List<double>, double)? platesOn(Exercise e, double kg) {
+    final bar = barOf(e);
+    if (bar == null || kg <= 0) return null;
+    final u = unitFor(e.id);
+    final ps = plateSetupIn(u);
+    return platesFor(kg, bar, ps.plates, u, pairs: ps.pairs);
   }
 
   bool get warmupsOn => settings.warmups;
@@ -3466,6 +3731,10 @@ class AppState extends ChangeNotifier {
     try {
       final ph = Directory(photoDir); // progress photos (review 4, P1-1)
       if (ph.existsSync()) ph.deleteSync(recursive: true);
+    } catch (_) {}
+    try {
+      final ex = Directory(exPhotos.dir); // your exercise photos go with everything else (C18)
+      if (ex.existsSync()) ex.deleteSync(recursive: true);
     } catch (_) {}
     await clearShared(); // the last file sent through the share menu (review 5, P1-2)
     photos = [];

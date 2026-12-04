@@ -19,22 +19,31 @@ class SetSpec {
   final int? hi; // top of a rep range, null = exact
   final double? pct; // fraction of the training max; null = the working weight
   final bool amrap; // as many reps as possible (the target is the minimum)
-  const SetSpec(this.reps, {this.hi, this.pct, this.amrap = false});
+  /// B7: how hard the set should be, as written: an RPE (5-10, "@rpe8") or reps left in the tank
+  /// ("@rir2"). At most one of the two; null = no effort target (every plan made before).
+  final double? rpe;
+  final int? rir;
+  const SetSpec(this.reps, {this.hi, this.pct, this.amrap = false, this.rpe, this.rir});
 
-  Map<String, dynamic> toJson() => {'r': reps, if (hi != null) 'h': hi, if (pct != null) 'p': pct, if (amrap) 'a': 1};
-  factory SetSpec.fromJson(Map<String, dynamic> j) => SetSpec(j['r'] as int, hi: j['h'] as int?, pct: (j['p'] as num?)?.toDouble(), amrap: j['a'] == 1);
+  /// Reps left in the tank this set aims for (from [rir] or [rpe]); null = no target.
+  double? get leftTarget => rir?.toDouble() ?? (rpe == null ? null : 10 - rpe!);
+
+  Map<String, dynamic> toJson() => {'r': reps, if (hi != null) 'h': hi, if (pct != null) 'p': pct, if (amrap) 'a': 1, if (rpe != null) 'e': rpe, if (rir != null) 'i': rir};
+  factory SetSpec.fromJson(Map<String, dynamic> j) =>
+      SetSpec(j['r'] as int, hi: j['h'] as int?, pct: (j['p'] as num?)?.toDouble(), amrap: j['a'] == 1, rpe: (j['e'] as num?)?.toDouble(), rir: (j['i'] as num?)?.toInt());
 
   @override
-  bool operator ==(Object other) => other is SetSpec && other.reps == reps && other.hi == hi && other.pct == pct && other.amrap == amrap;
+  bool operator ==(Object other) => other is SetSpec && other.reps == reps && other.hi == hi && other.pct == pct && other.amrap == amrap && other.rpe == rpe && other.rir == rir;
   @override
-  int get hashCode => Object.hash(reps, hi, pct, amrap);
+  int get hashCode => Object.hash(reps, hi, pct, amrap, rpe, rir);
 }
 
 /// "1x5@65 1x5@75 1x5+@85", "5x5", "3x8-12", "2x5 1x5+" -> one [SetSpec] per set.
+/// B7: an effort target can follow: "3x8@rpe8", "3x8-12@rir2", "1x5@85@rpe8".
 /// Throws [FormatException] with a plain message on a bad text.
 List<SetSpec> parseSets(String text) {
   final out = <SetSpec>[];
-  final re = RegExp(r'^(\d+)x(\d+)(?:-(\d+))?(\+)?(?:@(\d+(?:\.\d+)?)%?)?$');
+  final re = RegExp(r'^(\d+)x(\d+)(?:-(\d+))?(\+)?(?:@(\d+(?:\.\d+)?)%?)?(?:@?(rpe|rir)(\d+(?:\.\d+)?))?$');
   for (final tok in text.trim().toLowerCase().replaceAll('×', 'x').split(RegExp(r'[\s,]+'))) {
     if (tok.isEmpty) continue;
     final m = re.firstMatch(tok);
@@ -45,8 +54,14 @@ List<SetSpec> parseSets(String text) {
     if (n < 1 || n > 20 || r < 1 || r > 100 || (hi != null && hi < r) || (pct != null && (pct <= 0 || pct > 1.2))) {
       throw FormatException('"$tok" is out of range (1-20 sets, 1-100 reps, up to 120%).');
     }
+    final ev = m[7] == null ? null : double.parse(m[7]!);
+    final rpe = m[6] == 'rpe' ? ev : null;
+    final rir = m[6] == 'rir' ? ev?.round() : null;
+    if ((rpe != null && (rpe < 5 || rpe > 10)) || (rir != null && (rir < 0 || rir > 5 || ev != rir))) {
+      throw FormatException('"$tok": RPE goes from 5 to 10 (rpe8), reps left from 0 to 5 (rir2).');
+    }
     for (var i = 0; i < n; i++) {
-      out.add(SetSpec(r, hi: hi, pct: pct, amrap: m[4] != null && i == n - 1));
+      out.add(SetSpec(r, hi: hi, pct: pct, amrap: m[4] != null && i == n - 1, rpe: rpe, rir: rir));
     }
   }
   if (out.isEmpty) throw const FormatException('write at least one set, like 3x5.');
@@ -66,17 +81,20 @@ String setsText(List<SetSpec> l) {
     final x = l[i];
     // 2x5 then 1x5+ reads better as one group with a + at the end
     var n = j - i + 1;
-    if (j + 1 < l.length && l[j + 1].amrap && l[j + 1].reps == x.reps && l[j + 1].pct == x.pct && l[j + 1].hi == x.hi) {
+    if (j + 1 < l.length && l[j + 1].amrap && l[j + 1].reps == x.reps && l[j + 1].pct == x.pct && l[j + 1].hi == x.hi && l[j + 1].rpe == x.rpe && l[j + 1].rir == x.rir) {
       n++;
       j++;
-      b.add('${n}x${x.reps}${x.hi == null ? '' : '-${x.hi}'}+${x.pct == null ? '' : '@${_pc(x.pct!)}'}');
+      b.add('${n}x${x.reps}${x.hi == null ? '' : '-${x.hi}'}+${x.pct == null ? '' : '@${_pc(x.pct!)}'}${_ef(x)}');
     } else {
-      b.add('${n}x${x.reps}${x.hi == null ? '' : '-${x.hi}'}${x.amrap ? '+' : ''}${x.pct == null ? '' : '@${_pc(x.pct!)}'}');
+      b.add('${n}x${x.reps}${x.hi == null ? '' : '-${x.hi}'}${x.amrap ? '+' : ''}${x.pct == null ? '' : '@${_pc(x.pct!)}'}${_ef(x)}');
     }
     i = j + 1;
   }
   return b.join(' ');
 }
+
+/// B7: the effort target as written ("@rpe8", "@rpe7.5", "@rir2"), or nothing.
+String _ef(SetSpec x) => x.rpe != null ? '@rpe${fmtNum(x.rpe!)}' : (x.rir != null ? '@rir${x.rir}' : '');
 
 String _pc(double p) {
   final v = p * 100;
@@ -85,7 +103,14 @@ String _pc(double p) {
 
 /// A plain line for the workout screen: "65% × 5, 75% × 5, 85% × 5+".
 String setsPlain(List<SetSpec> l) =>
-    setsText(l).split(' ').map((g) => g.replaceAll('x', ' × ').replaceAllMapped(RegExp(r'@(\d+(?:\.\d)?)'), (m) => ' at ${m[1]}%')).join(', ');
+    setsText(l)
+        .split(' ')
+        .map((g) => g
+            .replaceAllMapped(RegExp(r'@rpe(\d+(?:\.\d+)?)'), (m) => ' at RPE ${m[1]}')
+            .replaceAllMapped(RegExp(r'@rir(\d+)'), (m) => ', ${m[1]} left in the tank')
+            .replaceAll('x', ' × ')
+            .replaceAllMapped(RegExp(r'@(\d+(?:\.\d)?)'), (m) => ' at ${m[1]}%'))
+        .join(', ');
 
 /// Just the reps of each set, "5, 3, 1+" (P2-3): Today's row and the coach line.
 String repsShort(List<SetSpec> l) => l.map((x) => '${x.reps}${x.hi != null && x.hi != x.reps ? '-${x.hi}' : ''}${x.amrap ? '+' : ''}').join(', ');

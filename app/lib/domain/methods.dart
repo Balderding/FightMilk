@@ -1,5 +1,6 @@
 import 'exercise.dart';
 import 'progression.dart';
+import 'training_logic.dart';
 import 'units.dart';
 
 /// Ways for the weight to go up (2026-11-30). One is the default (Settings → Progression); any
@@ -30,6 +31,8 @@ const methods = <Method>[
   Method('reverse_pyramid', 'Reverse pyramid', 'Heaviest set first, then 10% lighter each set. Moves up when the first set reaches the top of the range.'),
   // COMPETITOR A2 / #6: the app never moves the weight; you change it yourself on the workout screen
   Method('keep', 'Keep my weights', 'The app never moves the weight: next time starts at the weight you last lifted. Change it yourself on the workout screen whenever you like. Bodyweight lifts keep their reps too.'),
+  // COMPETITOR B9: today's top set sets the back-offs (JuggernautAI-style)
+  Method('top_rpe', 'Top set at RPE 8 + back-offs', 'One top set at the bottom of the rep range with about 2 reps left in the tank (RPE 8), worked out from your estimated max. The back-off sets after it come from how the top set went today: 90% of what today’s max gives. Each top set updates the max.'),
 ];
 
 /// #6: the only ways shown in Simple mode (any other way already picked still shows and works).
@@ -54,7 +57,7 @@ const _tmMethods = {'russian80', 'pct_max', 'waves'};
 
 /// The method reads [methodTarget]'s `best` (the history's best max): only the max methods do,
 /// so for the others a lift's whole history need not be read for it (item #6).
-bool methodReadsBest(String m) => _tmMethods.contains(m);
+bool methodReadsBest(String m) => _tmMethods.contains(m) || m == 'top_rpe';
 const _waves = [(0.70, 8, 'light'), (0.80, 5, 'medium'), (0.875, 3, 'heavy')];
 
 /// True when the method sets its own sets and reps for the day (the workout is laid out by it).
@@ -80,6 +83,14 @@ bool methodSetsReps(String m) => m == 'russian80' || m == 'waves';
         final p = progressRules.pct / 100;
         return (kg: r(tm * p * factor), reps: null, perSet: null, tm: tm, line: '${progressRules.pct}% of your max (${fmtWeight(tm, u)} ${unitLabel(u)})');
     }
+  }
+  if (m == 'top_rpe') {
+    // B9: the top set from the max at RPE 8; back-offs planned at 90% of it (redone after the top set)
+    final tm = st?.tm ?? (best > 0 ? best : null);
+    if (tm == null) return (kg: st == null ? null : r(st.workKg * factor), reps: null, perSet: null, tm: null, line: 'No max yet: pick a weight for the top set; the app works your max out from it');
+    final top = r(weightFor(tm, lo) * factor);
+    final ps = <double?>[for (var i = 0; i < sets; i++) i == 0 ? top : r(top * backoffShare)];
+    return (kg: top, reps: lo, perSet: sets > 1 ? ps : null, tm: tm, line: 'Top set: $lo reps at RPE 8 (2 left) from your max ${fmtWeight(tm, u)} ${unitLabel(u)}; back-off sets from how it goes');
   }
   if (m == 'small' && st != null) {
     // the half step must survive to the screen (a plain target rounds it back to a whole step)
@@ -123,7 +134,7 @@ double _roundHalf(double x, Exercise e, Unit u) {
 /// lift's history (as given to [methodTarget]); the max methods start from it when the lift has
 /// no max of its own yet, as today's weights were worked out from it.
 LiftState nextLiftBy(LiftState s, Exercise e, List<SetLog> sets, Unit u, {int? repLow, int? repHigh, double histBest = 0}) {
-  if (sets.isEmpty) return s;
+  if (sets.isEmpty || e.cardio) return s; // cardio (C17): nothing to work out
   final m = methodFor(e.id);
   if (m == 'keep') {
     // Keep my weights (#6): what was lifted stays, bodyweight and assisted lifts too
@@ -270,6 +281,14 @@ LiftState nextLiftBy(LiftState s, Exercise e, List<SetLog> sets, Unit u, {int? r
       final next = s.tm == null ? 1 : (stage + 1) % 3;
       final wv = _waves[next];
       return s.copyWith(tm: tm, stage: next, workKg: r(tm * wv.$1), workReps: wv.$2, misses: 0, why: 'Wave: ${note}next a ${wv.$3} day, ${wv.$2} reps at ${w(r(tm * wv.$1))}');
+
+    case 'top_rpe':
+      // B9: the top set (the heaviest) gives today's max; the next top set is RPE 8 from it
+      final topSet = sets.reduce((a, b) => b.kg > a.kg + 0.01 || ((b.kg - a.kg).abs() <= 0.01 && b.reps > a.reps) ? b : a);
+      final mx = todaysMax(topSet);
+      if (mx <= 0) return run(steady);
+      final next = r(weightFor(mx, lo));
+      return s.copyWith(tm: mx, workKg: next, misses: 0, tops: 0, why: 'Top set: today’s max works out at ${w(mx)}; next top set ${w(next)} for $lo at RPE 8');
 
     case 'top_backoff':
     case 'pyramid':

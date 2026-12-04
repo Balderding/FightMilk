@@ -113,9 +113,9 @@ class _TimersScreenState extends State<TimersScreen> {
 
   Widget _stepper(String label, int v, int step, int min, int max, void Function(int) f) => Row(children: [
         Expanded(child: Text(label)),
-        IconButton(onPressed: running ? null : () => setState(() => f((v - step).clamp(min, max))), icon: const Icon(Icons.remove)),
+        IconButton(tooltip: '$label: less', onPressed: running ? null : () => setState(() => f((v - step).clamp(min, max))), icon: const Icon(Icons.remove)),
         SizedBox(width: 60, child: Text('$v', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600))),
-        IconButton(onPressed: running ? null : () => setState(() => f((v + step).clamp(min, max))), icon: const Icon(Icons.add)),
+        IconButton(tooltip: '$label: more', onPressed: running ? null : () => setState(() => f((v + step).clamp(min, max))), icon: const Icon(Icons.add)),
       ]);
 
   @override
@@ -149,7 +149,7 @@ class _TimersScreenState extends State<TimersScreen> {
             alignment: Alignment.center,
             decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(18)),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Text(big, style: const TextStyle(fontSize: 64, fontWeight: FontWeight.w700, color: C.gold, fontFeatures: [FontFeature.tabularFigures()])),
+              Text(big, style: TextStyle(fontSize: 64, fontWeight: FontWeight.w700, color: C.gold, fontFeatures: [FontFeature.tabularFigures()])),
               Dim(small, size: 15),
             ]),
           ),
