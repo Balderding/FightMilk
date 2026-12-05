@@ -203,8 +203,10 @@ class Notifier {
 
   /// C22: the quiet "workout running" notice: the set up now and its target, a clock since the
   /// start, and a tap that opens the app. Low importance: no sound, no buzz, no pop-up.
+  /// [started]: the clock's base, with paused time already left out; while [paused] the clock
+  /// stands still (no chronometer, no time), as the app's own clock does (wave 3 A).
   @visibleForTesting
-  static AndroidNotificationDetails workoutDetails(DateTime started) => AndroidNotificationDetails(
+  static AndroidNotificationDetails workoutDetails(DateTime started, {bool paused = false}) => AndroidNotificationDetails(
         'workout_live',
         'Workout running',
         channelDescription: 'Your current set and its target while a workout runs and the app is in the background',
@@ -214,18 +216,18 @@ class Notifier {
         onlyAlertOnce: true,
         playSound: false,
         enableVibration: false,
-        showWhen: true,
+        showWhen: !paused,
         when: started.millisecondsSinceEpoch,
-        usesChronometer: true,
+        usesChronometer: !paused,
         visibility: NotificationVisibility.public,
         category: AndroidNotificationCategory.progress,
         styleInformation: const BigTextStyleInformation(''),
       );
 
-  Future<void> workoutOngoing(String title, String body, DateTime started) async {
+  Future<void> workoutOngoing(String title, String body, DateTime started, {bool paused = false}) async {
     if (!_ready) return;
     try {
-      await _p.show(id: 3, title: title, body: body, notificationDetails: NotificationDetails(android: workoutDetails(started)));
+      await _p.show(id: 3, title: title, body: body, notificationDetails: NotificationDetails(android: workoutDetails(started, paused: paused)));
     } catch (_) {}
   }
 

@@ -219,6 +219,26 @@ class PlanItem {
   /// The planned sets one by one.
   List<SetSpec> get specs => perSet ?? [for (var i = 0; i < sets; i++) SetSpec(repLow, hi: repHigh == repLow ? null : repHigh, amrap: style == 'amrap' && i == sets - 1)];
 
+  /// Even sets whose only extra is one effort target ("3x8@rpe8", "3x8-12@rir2"). The target
+  /// makes them per-set, but they count as plain for top-set back-offs, set changes from
+  /// feedback and block reviews, and the ways that set their own sets (wave 3 A).
+  bool get effortOnly {
+    final p = perSet;
+    if (p == null || p.isEmpty) return false;
+    final f = p.first;
+    return (f.rpe != null || f.rir != null) && p.every((x) => x.pct == null && !x.amrap && x.reps == f.reps && x.hi == f.hi && x.rpe == f.rpe && x.rir == f.rir);
+  }
+
+  /// Plain sets, or plain apart from an effort target.
+  bool get evenSets => perSet == null || effortOnly;
+
+  /// This item with [n] sets (and a new rep range when given); an effort target stays on every set.
+  PlanItem withSets(int n, {int? lo, int? hi}) {
+    if (!effortOnly) return copyWith(sets: n, repLow: lo, repHigh: hi);
+    final f = perSet!.first, l = lo ?? repLow, h = hi ?? repHigh;
+    return copyWith(sets: n, repLow: l, repHigh: h, perSet: List.filled(n, SetSpec(l, hi: h == l ? null : h, rpe: f.rpe, rir: f.rir)));
+  }
+
   PlanItem copyWith(
           {String? exerciseId,
           int? sets,

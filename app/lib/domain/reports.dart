@@ -39,7 +39,35 @@ class Report {
       {this.workouts = 0, this.sets = 0, this.reps = 0, this.minutes = 0, this.records = 0, this.volume = 0, this.muscles = const {}, this.mostDone = const [], this.mostImproved = const [], this.bodyChange});
 }
 
-Report reportFor(DateTime from, DateTime to, List<Workout> ws, List<SetLog> sets, Library lib, {List<(DateTime, double)> body = const []}) {
+/// The sets of one history, indexed once for many reports (wave 3 B): each lift's sets and its
+/// record history are found once, not again in every report (the Year tab made 14 reports a
+/// year, each one walking all sets once per lift). The same numbers as without it.
+class ReportIndex {
+  final List<SetLog> sets;
+  final Map<String, List<SetLog>> _byEx = {};
+  final Map<String, (Exercise, String, List<Rec>)> _recs = {};
+  ReportIndex(this.sets) {
+    for (final x in sets) {
+      (_byEx[x.exerciseId] ??= []).add(x);
+    }
+  }
+
+  /// The sets of [id], in the order of [sets].
+  List<SetLog> of(String id) => _byEx[id] ?? const [];
+
+  /// [recordHistory] of [id]'s sets; worked out again for another exercise entry or formula.
+  List<Rec> records(String id, Exercise e) {
+    final c = _recs[id];
+    if (c != null && identical(c.$1, e) && c.$2 == e1rmFormula) return c.$3;
+    final r = recordHistory(of(id), e);
+    _recs[id] = (e, e1rmFormula, r);
+    return r;
+  }
+}
+
+/// [ix]: an index of the same [sets] (faster with years of history; ignored for other sets).
+Report reportFor(DateTime from, DateTime to, List<Workout> ws, List<SetLog> sets, Library lib, {List<(DateTime, double)> body = const [], ReportIndex? ix}) {
+  if (ix != null && !identical(ix.sets, sets)) ix = null;
   bool inside(DateTime t) => !t.isBefore(from) && t.isBefore(to);
   final w = [for (final x in ws) if (inside(x.start)) x];
   final ids = {for (final x in w) x.id};
@@ -61,9 +89,9 @@ Report reportFor(DateTime from, DateTime to, List<Workout> ws, List<SetLog> sets
   for (final id in count.keys) {
     final e = lib.byId(id);
     if (e == null) continue;
-    final all = [for (final x in sets) if (x.exerciseId == id) x];
+    final all = ix?.of(id) ?? [for (final x in sets) if (x.exerciseId == id) x];
     // a lift that set any new record in a workout counts once, however many kinds it broke
-    records += {for (final r in recordHistory(all, e)) if (r.before != null && inside(r.at)) r.session}.length;
+    records += {for (final r in ix?.records(id, e) ?? recordHistory(all, e)) if (r.before != null && inside(r.at)) r.session}.length;
     if (e.bodyweight || e.timed || e.assisted) continue; // assisted: the weight is help, not an e1RM
     final per = seriesOf([for (final x in all) if (x.at != null && inside(x.at!)) x], ChartKind.e1rm);
     if (per.length >= 2) improved.add((e, per.last.v - per.first.v));
@@ -126,12 +154,24 @@ class YearWrap {
   const YearWrap(this.year, {this.workouts = 0, this.records = 0, this.longestStreak = 0, this.volume = 0, this.minutes = 0, this.bestMonth, this.favourite});
 }
 
-YearWrap yearWrap(int year, List<Workout> ws, List<SetLog> sets, Library lib, {int perWeek = 3, Set<DateTime> away = const {}}) {
-  final r = reportFor(DateTime(year), DateTime(year + 1), ws, sets, lib);
+YearWrap yearWrap(int year, List<Workout> ws, List<SetLog> sets, Library lib, {int perWeek = 3, Set<DateTime> away = const {}, ReportIndex? ix}) {
+  final r = reportFor(DateTime(year), DateTime(year + 1), ws, sets, lib, ix: ix);
+  // each month's volume in one pass over the sets (wave 3 B; was one whole report a month): the
+  // same sets as the month's report counts, added in the same order, so the same sums
+  final monthOf = <String, int>{};
+  final y0 = DateTime(year), y1 = DateTime(year + 1); // made once: a local date is slow to make
+  for (final x in ws) {
+    if (!x.start.isBefore(y0) && x.start.isBefore(y1)) monthOf[x.id] = x.start.month;
+  }
+  final vol = List<double>.filled(13, 0.0);
+  for (final x in sets) {
+    final m = monthOf[x.sessionId];
+    if (m != null && x.counts && lib.byId(x.exerciseId)?.cardio != true) vol[m] = vol[m] + x.kg * x.reps;
+  }
   DateTime? best;
   var bestV = 0.0;
   for (var m = 1; m <= 12; m++) {
-    final v = reportFor(DateTime(year, m), DateTime(year, m + 1), ws, sets, lib).volume;
+    final v = vol[m];
     if (v > bestV) {
       bestV = v;
       best = DateTime(year, m);

@@ -27,9 +27,12 @@ import 'coach_screen.dart';
 import 'muscle_review_screen.dart';
 import 'coaching_screen.dart';
 import 'pickers.dart';
+import 'plate_picture.dart' show ladderFor, plateLadderSheet;
+import 'rir_check_ui.dart' show RirCheckCard;
 import 'theme.dart';
 import 'timers_screen.dart';
 import 'today_edit.dart';
+import 'type_number.dart';
 import 'widgets.dart';
 import '../data/past_workouts.dart';
 import 'past_workout_ui.dart' show PausedBanner;
@@ -61,7 +64,6 @@ class _LogScreenState extends State<LogScreen> {
 
   Timer? _timer;
   bool _beeped = false;
-  int? _undoEx; // the exercise the Undo button's set belongs to
   DateTime? _setAt; // when the last set was logged (for effort taps)
   int? _lastReps;
   bool _lastWasFinal = false;
@@ -69,6 +71,11 @@ class _LogScreenState extends State<LogScreen> {
   (String, String)? _catchUp;
   Effort? _effort;
   String? _lastSetId; // the set the effort tap belongs to
+  /// Wave 3 C (UX 2): the set just logged had a reps-left target (or was a top set): the bottom bar
+  /// asks "Reps left: 0 1 2 3 4+" for it while the rest runs (Settings → Workout).
+  bool _askLeft = false;
+  String? _askLeftKey; // the plan slot of that set
+  int? _left; // the reps left tapped for it
   SetType _type = SetType.work; // what the next "Done set" logs
   String _exNote = ''; // pinned note for this exercise (seat height, grip...)
   double _bestE1rm = 0; // records before today, for the live record flash
@@ -96,6 +103,8 @@ class _LogScreenState extends State<LogScreen> {
       final o = s.lib.byId(day.items[i].exerciseId);
       if (o != null && o.compound && o.primary.first == muscle) return const [];
     }
+    // wave 3 D3: with "Fewest plate changes" on, the rungs bend so plates only go on
+    if (s.settings.fewestPlates && s.barOf(e) != null) return [for (final x in ladderFor(s, e, w)) if (x.warmup) (x.kg, x.reps)];
     return warmupsFor(w, e, _u, barKg: s.barOf(e));
   }
 
@@ -106,7 +115,7 @@ class _LogScreenState extends State<LogScreen> {
       HapticFeedback.selectionClick();
       final l = await s.repo.logSet(s.session!.id, item.exerciseId, wkg, wreps, type: SetType.warmup, slot: liftKey(item));
       _lastSetId = l.id;
-      _undoEx = ex;
+      s.pushUndo(l.id, liftKey(item)); // wave 3 C: Undo is kept with the workout
       await _load();
       _beeped = false;
       _setAt = DateTime.now(); // a rest picked now counts from this set
@@ -157,6 +166,12 @@ class _LogScreenState extends State<LogScreen> {
   /// F086: the last touch; the screen dims [restDimAfter] after it while a rest runs.
   DateTime _touchAt = DateTime.now();
 
+  /// A touch wakes the dark screen; the tick then compares against the awake screen.
+  void _wake() {
+    _touchAt = DateTime.now();
+    _lastSig = null;
+  }
+
   bool get _dimmed {
     final left = s.restLeft;
     return s.settings.dimRest && left != null && left > Duration.zero && DateTime.now().difference(_touchAt) >= restDimAfter;
@@ -203,7 +218,18 @@ class _LogScreenState extends State<LogScreen> {
     }
     // "Rest over" counts up for a while, then goes away by itself (nothing to tap away)
     if (left == Duration.zero && (s.restOver?.inMinutes ?? 0) >= 3) s.stopRest();
-    setState(() {});
+    // redraw when something on screen moves on (the clock, the rest, the hold timer, the dimming):
+    // once a second, not on every 500 ms tick (wave 3 B)
+    final sig = _tickSig();
+    if (sig != _lastSig) setState(() => _lastSig = sig);
+  }
+
+  String? _lastSig;
+
+  /// What the ticking parts of the screen show now; the screen is redrawn when it changes.
+  String _tickSig() {
+    final n = DateTime.now(), left = s.restLeft, over = s.restOver;
+    return '${s.session == null ? '' : _clock}|${left?.inSeconds}|${left == Duration.zero}|${over?.inSeconds}|$_dimmed|${_holdStart == null ? '' : n.difference(_holdStart!).inSeconds}|${n.day}';
   }
 
   @override
@@ -214,22 +240,11 @@ class _LogScreenState extends State<LogScreen> {
     super.dispose();
   }
 
-  Future<void> _load({bool first = false}) async {
-    sets = await s.repo.setsFor(s.session!.id);
-    if (first) {
-      // resume on the first exercise that isn't finished
-      for (var i = 0; i < day.items.length; i++) {
-        final n = _countedFor(day.items[i]);
-        if (n < day.items[i].sets) {
-          ex = i;
-          break;
-        }
-        ex = i;
-      }
-    }
-    target = await s.targetFor(item);
-    last = await s.repo.lastTime(item.exerciseId, notSession: s.session!.id);
-    _exNote = await s.repo.exNote(item.exerciseId);
+  String? _histKey;
+
+  /// The records before today from the lift's finished sets: best e1RM, heaviest, most reps and the
+  /// last workout at each weight.
+  Future<void> _readHistory(String key) async {
     final hist = [for (final x in await s.repo.setsOf(item.exerciseId)) if (x.counts) x];
     _bestE1rm = hist.fold<double>(0, (a, x) => e1rm(x.kg, x.reps) > a ? e1rm(x.kg, x.reps) : a);
     _bestKg = hist.fold<double>(0, (a, x) => x.kg > a ? x.kg : a);
@@ -244,6 +259,30 @@ class _LogScreenState extends State<LogScreen> {
       _lastAt[k] = prev != null && lastSes == x.sessionId && prev.$1 >= x.reps ? prev : (x.reps, x.at);
       lastSes = x.sessionId;
     }
+    _histKey = key;
+  }
+
+  Future<void> _load({bool first = false}) async {
+    sets = await s.repo.setsFor(s.session!.id);
+    s.keepUndo({for (final x in sets) x.id}); // a set deleted another way is not Undo's any more
+    if (first) {
+      // resume on the first exercise that isn't finished
+      for (var i = 0; i < day.items.length; i++) {
+        final n = _countedFor(day.items[i]);
+        if (n < day.items[i].sets) {
+          ex = i;
+          break;
+        }
+        ex = i;
+      }
+    }
+    target = await s.targetFor(item);
+    last = await s.repo.lastTime(item.exerciseId, notSession: s.session!.id);
+    _exNote = await s.repo.exNote(item.exerciseId);
+    // the lift's finished history: read again only for another lift, a history edit or another
+    // max formula, not after every set (wave 3 B; a set of this workout is not in it until Finish)
+    final hk = '${item.exerciseId}|${s.historyVersion}|$e1rmFormula';
+    if (hk != _histKey) await _readHistory(hk);
     _type = _defaultType();
     final m = counted;
     final ps = item.perSet;
@@ -415,10 +454,15 @@ class _LogScreenState extends State<LogScreen> {
   /// First time doing a lift (no target, no history): the weight is picked on the screen, no pop-up.
   bool get _firstTimeLift => mine.isEmpty && target?.kg == null && last.isEmpty && !e.bodyweight;
 
-  /// Quick jumps for the weight, in the user's unit.
-  List<double> get _jumps => _u == Unit.lb ? const [-10, 10, 25, 45] : const [-5, 5, 10, 20];
+  /// Quick jumps for the weight, in the lift's unit; a lift with its own step (a 4.5 kg stack)
+  /// jumps by whole steps, so every jump lands on a weight the stack has (wave 3 A).
+  List<double> get _jumps {
+    final own = exerciseSteps[e.id];
+    if (own != null && own > 0) return [for (final n in const [-1, 1, 2, 4]) n * toUnit(own, _u)];
+    return _u == Unit.lb ? const [-10, 10, 25, 45] : const [-5, 5, 10, 20];
+  }
 
-  void _jump(double d) => setState(() => kg = roundToStep((kg + fromUnit(d, _u)).clamp(0, 2000).toDouble(), e.step, _u));
+  void _jump(double d) => setState(() => kg = roundEx((kg + fromUnit(d, _u)).clamp(0, 2000).toDouble(), e, _u));
 
   void _go(int i) {
     if (i < 0 || i >= day.items.length) return;
@@ -438,7 +482,7 @@ class _LogScreenState extends State<LogScreen> {
 
   /// Wave 2 B9: right after the top set of a "Top set at RPE 8" lift the effort chips show, so the
   /// back-offs can follow how hard it really was (whatever the chips switch says).
-  bool get _topSetFeel => !e.bodyweight && !e.assisted && methodFor(e.id) == 'top_rpe' && ruleFor(s.plan?.program, item) == null && item.perSet == null && counted.length == 1;
+  bool get _topSetFeel => !e.bodyweight && !e.assisted && methodFor(e.id) == 'top_rpe' && ruleFor(s.plan?.program, item) == null && item.evenSets && counted.length == 1;
 
   /// The weight shown on a set row not done yet (programs: that set's own weight).
   String _plannedKg(int i) {
@@ -490,11 +534,12 @@ class _LogScreenState extends State<LogScreen> {
   /// how it went (its reps, and [left] reps left when an effort was tapped). The line for the snack
   /// bar, or null when it does not apply.
   String? _fillBackoffs(SetLog top, PlanItem it, Exercise ex, {double? left}) {
-    if (ex.bodyweight || ex.assisted || ex.timed || it.perSet != null || methodFor(ex.id) != 'top_rpe' || ruleFor(s.plan?.program, it) != null) return null;
+    if (ex.bodyweight || ex.assisted || ex.timed || !it.evenSets || methodFor(ex.id) != 'top_rpe' || ruleFor(s.plan?.program, it) != null) return null;
     final key = liftKey(it);
     final done = sets.where((x) => x.key == key && x.counts).toList();
     if (done.isEmpty || done.first.id != top.id || done.length >= it.sets) return null; // only the first set is the top set
-    final bk = roundToStep(backoffKg(top, it.repLow, left: left), ex.step, s.unit);
+    final u = s.unitFor(ex.id);
+    final bk = roundEx(backoffKg(top, it.repLow, left: left), ex, u);
     if (bk <= 0) return null;
     final idx = [for (var i = done.length; i < it.sets; i++) i];
     s.setFills(key, {...s.fillsFor(key), for (final i in idx) i: (bk, it.repLow)});
@@ -504,7 +549,7 @@ class _LogScreenState extends State<LogScreen> {
       kg = bk;
       reps = it.repLow;
     }
-    return 'Back-off sets: ${fmtWeight(bk, s.unit)} ${unitLabel(s.unit)}, from how the top set went';
+    return 'Back-off sets: ${fmtWeight(bk, u)} ${unitLabel(u)}, from how the top set went';
   }
 
   /// B8 (Settings → Progression, off by default): set [x] (number [i] of [it], from 0) moves the
@@ -535,8 +580,8 @@ class _LogScreenState extends State<LogScreen> {
       }
       return null;
     }
-    final step = stepKg(ex.step, s.unit) * d * (ex.assisted ? -1 : 1);
-    final w = roundToStep((base + step).clamp(0, 2000).toDouble(), ex.step, s.unit);
+    final step = stepOfEx(ex, s.unit) * d * (ex.assisted ? -1 : 1);
+    final w = roundEx((base + step).clamp(0, 2000).toDouble(), ex, s.unitFor(ex.id));
     if ((w - base).abs() < 0.01) return null;
     f[n] = (w, reps);
     s.setFills(key, f);
@@ -567,7 +612,6 @@ class _LogScreenState extends State<LogScreen> {
     setState(() {});
     try {
       s.buzz();
-      final ex0 = this.ex;
       final it = item, ex = e;
       final type = _type;
       final wasDrop = _dropOffered;
@@ -578,11 +622,16 @@ class _LogScreenState extends State<LogScreen> {
           ? await s.repo.logSet(s.session!.id, it.exerciseId, 0, reps, type: type, rest: rest, slot: liftKey(it), secs: reps * 60, meters: _cDist > 0 ? fromDist(_cDist, s.unit) : null, level: _cLevel > 0 ? levelStored(_cLevel, ex, s.unit) : null)
           : await s.repo.logSet(s.session!.id, it.exerciseId, kg, reps, type: type, rest: rest, slot: liftKey(it));
       _lastSetId = logged.id;
-      _undoEx = ex0;
+      s.pushUndo(logged.id, liftKey(it)); // wave 3 C: Undo is kept with the workout
       final wasBest = _bestE1rm, wasKg = _bestKg;
       await _load();
       // wave 2 B9 / B8: the back-off sets from the top set, or the next set one step up
       final moved = type == SetType.warmup || type == SetType.drop ? null : (_fillBackoffs(logged, it, ex) ?? _nudge(logged, it, ex, before));
+      // wave 3 C (UX 2): a set with a reps-left aim, or the top set of a "Top set at RPE 8" lift
+      _askLeft = type == SetType.work && !ex.cardio && !ex.timed && (_leftTarget(it, before) != null || (liftKey(item) == liftKey(it) && _topSetFeel));
+      _askLeftKey = liftKey(it);
+      _left = null;
+      _catchUp = null; // the last lift's question goes once the next set is logged
       if (mounted) _afterSet(logged, ex, it, wasBest, wasKg, type, extra: moved);
       // #15: TalkBack hears what was saved ("Set 2 logged: 80 kg, 8 reps")
       final said = ex.bodyweight && logged.kg <= 0 ? '' : '${fmtWeight(logged.kg, s.unitFor(ex.id))} ${unitLabel(s.unitFor(ex.id))}, ';
@@ -698,7 +747,7 @@ class _LogScreenState extends State<LogScreen> {
 
     return Container(
       key: const Key('catchUpCard'),
-      margin: const EdgeInsets.only(top: 8),
+      margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
       decoration: BoxDecoration(color: C.navy, borderRadius: BorderRadius.circular(12)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -719,29 +768,31 @@ class _LogScreenState extends State<LogScreen> {
   /// Undo the last logged set (the button in the bottom bar).
   /// A set deleted some other way is no longer the one Undo takes back (0.9.9 bug 5).
   void _forget(String id) {
-    if (_lastSetId != id) return;
-    _lastSetId = null;
-    _undoEx = null;
+    s.dropUndo(id);
+    if (_lastSetId == id) _lastSetId = null;
   }
 
+  /// Wave 3 C (UX 7): Undo takes back the newest set logged in this workout, then the one before
+  /// (kept by AppState, so it still works after leaving this screen and coming back).
   Future<void> _undo() async {
-    final id = _lastSetId;
-    if (id == null) return;
+    final u = s.lastUndo;
+    if (u == null) return;
+    final (id, key) = u;
     HapticFeedback.selectionClick();
     await s.repo.deleteSet(id);
+    s.dropUndo(id);
     if (_nudgeSet == id) {
       // wave 2 B8/B9: the rows this set filled go back to how they were
-      final at = _undoEx != null && _undoEx! < day.items.length ? day.items[_undoEx!] : item;
-      final key = liftKey(at);
       s.setFills(key, {for (final en in s.fillsFor(key).entries) if (!_nudgeFills.contains(en.key)) en.key: en.value});
       _nudgeSet = null;
       _nudgeFills = const [];
     }
-    _lastSetId = null;
+    if (_lastSetId == id) _lastSetId = null;
+    _askLeft = false;
     _dropOffered = false;
     s.stopRest();
-    if (_undoEx != null && _undoEx! < day.items.length) ex = _undoEx!;
-    _undoEx = null;
+    final at = day.items.indexWhere((x) => liftKey(x) == key);
+    if (at >= 0) ex = at;
     await _load();
   }
 
@@ -776,11 +827,29 @@ class _LogScreenState extends State<LogScreen> {
     final left = item.sets - counted.length;
     if (left <= 0) return;
     if (!await confirm(context, 'Fill $left set${left == 1 ? '' : 's'}?', 'Logs $left × ${fmtWeight(kg, _u)} ${unitLabel(_u)} × $reps for ${e.name}.', yes: 'Fill')) return;
+    final key = liftKey(item);
+    final ids = <String>[];
     for (var i = 0; i < left; i++) {
-      await s.repo.logSet(s.session!.id, item.exerciseId, kg, reps, slot: liftKey(item));
+      final l = await s.repo.logSet(s.session!.id, item.exerciseId, kg, reps, slot: key);
+      ids.add(l.id);
+      s.pushUndo(l.id, key); // wave 3 C (UX 21): the bottom Undo takes them back one by one too
     }
     s.stopRest();
     await _load();
+    if (!mounted) return;
+    // wave 3 C (UX 21): one Undo for all of them
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text('Logged $left set${left == 1 ? '' : 's'}'),
+        action: SnackBarAction(label: 'Undo', onPressed: () async {
+          for (final id in ids) {
+            await s.repo.deleteSet(id);
+            _forget(id);
+          }
+          if (mounted) await _load();
+        }),
+      ));
   }
 
   static const _dragBase = 10000000; // the overview's answer for a drag: -(base + from * 1000 + to)
@@ -975,13 +1044,17 @@ class _LogScreenState extends State<LogScreen> {
     return smartRest(ex, it, done, lastSet: last, effort: ef);
   }
 
-  /// "How was that set?" adjusts the rest that is already running.
-  void _setEffort(Effort ef) {
+  /// "How was that set?" adjusts the rest that is already running. [repsLeft]: the reps-left row's
+  /// tap (wave 3 C), saved as the set's RPE too (0 left = 10, 4+ left = 6).
+  void _setEffort(Effort ef, {int? repsLeft}) {
     if (_setAt == null || _lastReps == null || _lastWasWarmup) return;
     final total = Duration(seconds: _restFor(e, item, _lastReps!, _lastWasFinal, ef));
     final left = total - DateTime.now().difference(_setAt!);
-    setState(() => _effort = ef);
-    if (_lastSetId != null) s.repo.updateSetInfo(_lastSetId!, effort: ef.index + 1).ignore();
+    setState(() {
+      _effort = ef;
+      _left = repsLeft;
+    });
+    if (_lastSetId != null) s.repo.updateSetInfo(_lastSetId!, effort: ef.index + 1, rpe: repsLeft == null ? null : 10.0 - repsLeft).ignore();
     if (ef == Effort.max && _lastReps! < item.repLow && !e.bodyweight && counted.length < item.sets) {
       kg = e.assisted ? kg + _step : (kg - _step).clamp(0, 2000);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.assisted ? 'All-out and short on reps: next set has one step more assistance.' : 'All-out and short on reps: next set is one step lighter.')));
@@ -990,7 +1063,7 @@ class _LogScreenState extends State<LogScreen> {
       final c = counted;
       final i = c.indexWhere((x) => x.id == _lastSetId);
       if (i >= 0) {
-        final left = leftOfEffort(ef.index + 1);
+        final left = repsLeft?.toDouble() ?? leftOfEffort(ef.index + 1);
         final msg = _fillBackoffs(c[i], item, e, left: left) ?? _nudge(c[i], item, e, i, left: left);
         if (msg != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
       }
@@ -999,6 +1072,34 @@ class _LogScreenState extends State<LogScreen> {
     _beeped = false;
     s.startRest(left);
   }
+
+  /// Wave 3 C (UX 2): one tap for the reps left after a set with a target: 0 1 2 3 4+.
+  void _setLeft(int n) => _setEffort(n <= 0 ? Effort.max : (n == 1 ? Effort.hard : (n == 2 ? Effort.good : Effort.easy)), repsLeft: n);
+
+  /// The reps-left row shows: on (Settings → Workout), resting after that set, on its lift.
+  bool get _leftRow {
+    final l = s.restLeft;
+    return s.settings.repsLeftRow && _askLeft && l != null && l > Duration.zero && _setAt != null && !_lastWasWarmup && _askLeftKey == liftKey(item);
+  }
+
+  Widget _leftRowBar() => Padding(
+        key: const Key('repsLeftRow'),
+        padding: const EdgeInsets.only(top: 4, bottom: 2),
+        child: Row(textDirection: thumbRow, children: [
+          const Padding(padding: EdgeInsets.only(right: 6), child: Text('Reps left', style: TextStyle(fontWeight: FontWeight.w600))),
+          for (var n = 0; n <= 4; n++) ...[
+            Expanded(
+              child: SizedBox(
+                height: 48,
+                child: _left == n
+                    ? FilledButton(key: Key('repsLeft-$n'), style: FilledButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(40, 48)), onPressed: () => _setLeft(n), child: Text(n == 4 ? '4+' : '$n'))
+                    : OutlinedButton(key: Key('repsLeft-$n'), style: OutlinedButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(40, 48)), onPressed: () => _setLeft(n), child: Text(n == 4 ? '4+' : '$n')),
+              ),
+            ),
+            if (n < 4) const SizedBox(width: 4),
+          ],
+        ]),
+      );
 
   String _guide() {
     final m = counted;
@@ -1062,9 +1163,26 @@ class _LogScreenState extends State<LogScreen> {
                 TextButton.icon(onPressed: () => Navigator.pop(c, 'hurt'), icon: const Icon(Icons.healing, size: 18), label: const Text('That hurt')),
               ]),
               const SizedBox(height: 12),
-              BigStepper(value: fmtWeight(k, _u), unit: unitLabel(_u), onMinus: () => set(() => k = (k - _step).clamp(0, 2000)), onPlus: () => set(() => k += _step)),
+              // wave 3 C (UX 6): tap a number to type it
+              BigStepper(
+                  value: fmtWeight(k, _u),
+                  unit: unitLabel(_u),
+                  onMinus: () => set(() => k = (k - _step).clamp(0, 2000)),
+                  onPlus: () => set(() => k += _step),
+                  onTapValue: () async {
+                    final v = await typeWeight(c, k, _u);
+                    if (v != null) set(() => k = v);
+                  }),
               const SizedBox(height: 8),
-              BigStepper(value: '$r', unit: 'reps', onMinus: () => set(() => r = (r - 1).clamp(0, 500)), onPlus: () => set(() => r++)),
+              BigStepper(
+                  value: '$r',
+                  unit: 'reps',
+                  onMinus: () => set(() => r = (r - 1).clamp(0, 500)),
+                  onPlus: () => set(() => r++),
+                  onTapValue: () async {
+                    final v = await typeReps(c, r, title: e.timed ? 'Seconds' : 'Reps');
+                    if (v != null) set(() => r = v);
+                  }),
               const SizedBox(height: 10),
               if (!s.settings.simple) ...[
               Wrap(spacing: 6, runSpacing: 6, children: [
@@ -1112,6 +1230,18 @@ class _LogScreenState extends State<LogScreen> {
     }
     if (res == 'hurt') return _hurt(x);
     if (res != null) await _load();
+    if (res == 'delete' && mounted) {
+      // wave 3 C (UX 7): the same Undo as a swipe
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: const Text('Set deleted'),
+          action: SnackBarAction(label: 'Undo', onPressed: () async {
+            await s.repo.restoreSet(x);
+            if (mounted) await _load();
+          }),
+        ));
+    }
   }
 
   /// "That hurt" (F235): where, then swap it, stop it for today or carry on lighter. The next
@@ -1283,12 +1413,25 @@ class _LogScreenState extends State<LogScreen> {
   /// set's own target goes with it.
   Future<void> _removePlanned(int i) async {
     if (i < counted.length || item.sets <= 1) return;
+    final before = day;
+    final cur = ex;
     final ps = item.perSet;
     final l = [...day.items];
     l[ex] = ps == null || ps.isEmpty || i >= ps.length ? item.copyWith(sets: item.sets - 1) : item.copyWith(sets: item.sets - 1, perSet: [...ps]..removeAt(i));
     await s.setToday(day.copyWith(items: l));
     await _load();
-    if (mounted) toast(context, 'Set removed: ${l[ex].sets} today.');
+    if (!mounted) return;
+    // wave 3 C (UX 7): the × sits by "use 80×8", so a mis-tap gets an Undo
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text('Set removed: ${l[cur].sets} today.'),
+        action: SnackBarAction(label: 'Undo', onPressed: () async {
+          await s.setToday(before);
+          ex = cur.clamp(0, before.items.length - 1);
+          await _load();
+        }),
+      ));
   }
 
   /// One planned set fewer or more of this exercise, today only. A set already logged is never
@@ -1635,6 +1778,8 @@ class _LogScreenState extends State<LogScreen> {
           padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             if (_askCard && _weightLow) RepaintBoundary(child: _weightCardLow()), // its own layer: its golden is just the card
+            // wave 3 C (UX 9): asked here, in sight, not under the next lift's page below the fold
+            if (_catchUp != null) _catchUpCard(),
             if (st.actionRow && !allDone)
               Padding(
                 key: const Key('actionRow'),
@@ -1682,6 +1827,7 @@ class _LogScreenState extends State<LogScreen> {
                 const SizedBox(width: 6),
                 small('Skip rest', _stopRest, box.maxWidth * .25, key: const Key('skipRest')),
               ])),
+            if (_leftRow) _leftRowBar(),
             if (over)
               Padding(
                 key: const Key('restOverLine'),
@@ -1700,7 +1846,7 @@ class _LogScreenState extends State<LogScreen> {
               ),
             const SizedBox(height: 4),
             Row(textDirection: thumbRow, children: [
-              if (_lastSetId != null)
+              if (s.lastUndo != null)
                 SizedBox(width: 52, height: 56, child: IconButton(tooltip: 'Undo last set', onPressed: _saving ? null : _undo, icon: const Icon(Icons.undo))),
               Expanded(
                 child: SizedBox(
@@ -1757,7 +1903,7 @@ class _LogScreenState extends State<LogScreen> {
       // dark in a rest: the first Back only wakes the screen, like a touch (review 5, P3-N39)
       canPop: !dim,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped && dim) setState(() => _touchAt = DateTime.now());
+        if (!popped && dim) setState(_wake);
       },
       child: Listener(
         behavior: HitTestBehavior.translucent,
@@ -1866,7 +2012,18 @@ class _LogScreenState extends State<LogScreen> {
             ),
             const SizedBox(height: 8),
             InkWell(
-              onTap: () => exerciseInfo(context, s, e),
+              // wave 3 C (UX 8): the sheet can change this lift's unit, step and bar: the screen follows
+              onTap: () async {
+                final id = e.id;
+                final was = (s.exUnit[id], s.exStep[id], s.exBar[id]);
+                await exerciseInfo(context, s, e);
+                if (!mounted) return;
+                if (was != (s.exUnit[id], s.exStep[id], s.exBar[id])) {
+                  await _load();
+                } else {
+                  setState(() {});
+                }
+              },
               child: Row(children: [
               ExIcon(s.iconFor(e), size: 48),
               const SizedBox(width: 12),
@@ -1879,6 +2036,14 @@ class _LogScreenState extends State<LogScreen> {
                           : 'Target ${item.sets} × $reps${repsSuffix(e)}${!e.bodyweight && target?.kg != null ? ' at ${fmtWeight(target!.kg!, _u)} ${unitLabel(_u)}' : ''}${item.style.isEmpty ? '' : ', last set ${lastSetStyles[item.style]!.toLowerCase()}'}',
                       style: TextStyle(color: C.dim, fontSize: 13)),
                   if (_aimLine != null) Text(_aimLine!, key: const Key('effortAim'), style: TextStyle(color: C.gold, fontSize: 13, fontWeight: FontWeight.w600)),
+                  // wave 3 D4: the RIR honesty check (off unless turned on) and its hint for the aim
+                  if (s.settings.rirCheck)
+                    RirCheckCard(
+                        key: ValueKey('rir-${liftKey(item)}'),
+                        s: s,
+                        e: e,
+                        lastSet: _type == SetType.work && counted.length == item.sets - 1,
+                        aim: counted.length < item.sets ? _leftTarget(item, counted.length) : null),
                   if (target?.tm != null && !s.settings.simple) Dim('Training max ${fmtWeight(target!.tm!, _u)} ${unitLabel(_u)} · % sets come from it', size: 12),
                   if (target?.why != null)
                     Row(children: [
@@ -2099,6 +2264,17 @@ class _LogScreenState extends State<LogScreen> {
                           ),
                         ),
                       ),
+                  // D3: the plate loader picture for the warm-ups and the work sets
+                  if (m.isEmpty && _warmups.isNotEmpty && s.barOf(e) != null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        key: const Key('plateLadder'),
+                        onPressed: () => plateLadderSheet(context, s, e, target?.kg ?? counted.first.kg),
+                        icon: const Icon(Icons.view_column_outlined, size: 18),
+                        label: const Text('Plates for each warm-up'),
+                      ),
+                    ),
                   for (final x in all.where((x) => !x.counts && !(m.isEmpty && x.type == SetType.warmup && _warmups.isNotEmpty)))
                     InkWell(
                       onTap: () => _editSet(x),
@@ -2205,7 +2381,7 @@ class _LogScreenState extends State<LogScreen> {
                 ]),
               ),
             ),
-            if (left != null && left > Duration.zero && _setAt != null && !_lastWasFinal && !_lastWasWarmup && (_byFeel || _topSetFeel || (!simple && s.settings.effortChips && s.settings.rest == null && s.settings.smartRest)))
+            if (left != null && left > Duration.zero && _setAt != null && !_lastWasFinal && !_lastWasWarmup && !_leftRow && (_byFeel || _topSetFeel || (!simple && s.settings.effortChips && s.settings.rest == null && s.settings.smartRest)))
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -2219,7 +2395,6 @@ class _LogScreenState extends State<LogScreen> {
                     ),
                 ]),
               ),
-            if (_catchUp != null) _catchUpCard(),
             const SizedBox(height: 8),
             // #8: Swap and Note sit by the Done button (with Skip) unless that row is off
             // #10: left-handed, Next is on the left (the thumb's side) and Back on the right
@@ -2245,7 +2420,7 @@ class _LogScreenState extends State<LogScreen> {
             child: GestureDetector(
             key: const Key('restDim'),
             behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _touchAt = DateTime.now()),
+            onTap: () => setState(_wake),
             excludeFromSemantics: false,
             child: ExcludeSemantics(child: ColoredBox(
               color: restDimOverlay,
@@ -2319,7 +2494,12 @@ Future<void> plateSheet(BuildContext context, AppState s, double kg, Exercise e)
           Text(plates.isEmpty ? 'Just the bar.' : 'Per side: ${platesText(plates)}'),
           if ((made - kg).abs() > 0.05) Dim('${fmtWeight(kg, u)} cannot be made with ${ps.pairs == null ? 'these plates' : 'the plates you own'}; this is the closest below.', size: 12),
           const SizedBox(height: 6),
-          const Dim('Bar and plates come from your gym (Settings → Gyms & equipment → Your gyms).', size: 12),
+          // wave 3 C (UX 16): the bar can be the lift's own since wave 2 A5
+          Dim(
+              s.exBar[e.id] != null
+                  ? "The bar is this lift's own (tap the lift's name, then This lift's setup). The plates come from your gym (Settings → Gyms & equipment → Your gyms)."
+                  : "Bar and plates come from your gym (Settings → Gyms & equipment → Your gyms). A lift can have its own bar: tap its name, then This lift's setup.",
+              size: 12),
         ]),
       ),
     ),

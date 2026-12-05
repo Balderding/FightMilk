@@ -214,6 +214,8 @@ void main() {
       await t.tap(find.text('Progression'));
       await settle(t);
       await t.dragUntilVisible(find.byKey(const Key('muscleFeedbackSwitch')), find.byType(Scrollable).last, const Offset(0, -200));
+      await t.ensureVisible(find.byKey(const Key('muscleFeedbackSwitch')));
+      await settle(t);
       await t.tap(find.byKey(const Key('muscleFeedbackSwitch')));
       await settle(t);
       expect(s.settings.muscleFeedback, isTrue);

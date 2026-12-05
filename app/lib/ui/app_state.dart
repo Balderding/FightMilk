@@ -117,6 +117,9 @@ class Settings {
   final String theme; // C15: 'dark' (default) | 'light' | 'contrast' (Settings → Display)
   final bool twoPane; // C19: a second page beside the first on wide screens (on by default)
   final bool workoutNotice; // wave 2 C22: a quiet notification with the set and its target while a workout runs and the app is away (on by default)
+  final bool fewestPlates; // wave 3 D3: warm-up weights bend a little so plates are only added on the way up (off by default)
+  final bool rirCheck; // wave 3 D4: "how honest is your RIR?" check every 4 weeks on a safe machine, cable or dumbbell lift (off by default)
+  final bool repsLeftRow; // wave 3 C (UX 2): after a set with a reps-left target, one tap for the reps left in the bottom bar (on by default)
 
   const Settings({
     this.aiOn = false,
@@ -177,9 +180,12 @@ class Settings {
     this.theme = 'dark',
     this.twoPane = true,
     this.workoutNotice = true,
+    this.fewestPlates = false,
+    this.rirCheck = false,
+    this.repsLeftRow = true,
   });
 
-  Settings copyWith({bool? aiOn, AiConfig? ai, bool? preview, bool? autoPacks, bool? keepAwake, int? rest, bool planRest = false, Map<String, double>? steps, bool? chatProject, bool? smartRest, String? sound, List<int>? remindDays, int? remindAt, bool? autoUpdate, bool? aiAuto, bool? hideRecents, bool? warmups, bool? restOff, bool? checkin, bool? effortChips, bool? simple, int? deloadEvery, String? formula, bool? effortDrives, int? dropPct, int? missesToDrop, bool? plateSteps, String? progSpeed, bool? climb, bool? tips, bool? chartSmooth, bool? chartDots, bool? badges, int? weighAt, bool? leftHanded, bool? dimRest, bool? buzz, bool? strongBuzz, bool? speak, bool? kbHidden, String? method, int? methodPct, bool? askWeight, bool? openWorkout, bool? weightLow, bool? doneTarget, bool? actionRow, bool? catchUp, bool? beenAWhile, String? bodyUnit, String? lenUnit, bool? muscleFeedback, bool? blockReview, bool? effortRamp, bool? setNudge, bool? maxDeload, String? theme, bool? twoPane, bool? workoutNotice}) => Settings(
+  Settings copyWith({bool? aiOn, AiConfig? ai, bool? preview, bool? autoPacks, bool? keepAwake, int? rest, bool planRest = false, Map<String, double>? steps, bool? chatProject, bool? smartRest, String? sound, List<int>? remindDays, int? remindAt, bool? autoUpdate, bool? aiAuto, bool? hideRecents, bool? warmups, bool? restOff, bool? checkin, bool? effortChips, bool? simple, int? deloadEvery, String? formula, bool? effortDrives, int? dropPct, int? missesToDrop, bool? plateSteps, String? progSpeed, bool? climb, bool? tips, bool? chartSmooth, bool? chartDots, bool? badges, int? weighAt, bool? leftHanded, bool? dimRest, bool? buzz, bool? strongBuzz, bool? speak, bool? kbHidden, String? method, int? methodPct, bool? askWeight, bool? openWorkout, bool? weightLow, bool? doneTarget, bool? actionRow, bool? catchUp, bool? beenAWhile, String? bodyUnit, String? lenUnit, bool? muscleFeedback, bool? blockReview, bool? effortRamp, bool? setNudge, bool? maxDeload, String? theme, bool? twoPane, bool? workoutNotice, bool? fewestPlates, bool? rirCheck, bool? repsLeftRow}) => Settings(
         aiOn: aiOn ?? this.aiOn,
         ai: ai ?? this.ai,
         preview: preview ?? this.preview,
@@ -238,9 +244,12 @@ class Settings {
         theme: theme ?? this.theme,
         twoPane: twoPane ?? this.twoPane,
         workoutNotice: workoutNotice ?? this.workoutNotice,
+        fewestPlates: fewestPlates ?? this.fewestPlates,
+        rirCheck: rirCheck ?? this.rirCheck,
+        repsLeftRow: repsLeftRow ?? this.repsLeftRow,
       );
 
-  Map<String, dynamic> toJson() => {'aiOn': aiOn, 'ai': ai.toJson(), 'preview': preview, 'autoPacks': autoPacks, 'keepAwake': keepAwake, 'rest': rest, 'steps': steps, 'chatProject': chatProject, 'smartRest': smartRest, 'sound': sound, 'remindDays': remindDays, 'remindAt': remindAt, 'autoUpdate': autoUpdate, 'aiAuto': aiAuto, 'hideRecents': hideRecents, 'warmups': warmups, 'restOff': restOff, 'checkIn': checkin, 'effortChips': effortChips, 'simple': simple, 'deloadEvery': deloadEvery, 'formula': formula, 'effortDrives': effortDrives, 'dropPct': dropPct, 'missesToDrop': missesToDrop, 'plateSteps': plateSteps, 'progSpeed': progSpeed, 'climb': climb, 'tips': tips, 'chartSmooth': chartSmooth, 'chartDots': chartDots, 'badges': badges, 'weighAt': weighAt, 'leftHanded': leftHanded, 'dimRest': dimRest, 'buzz': buzz, 'strongBuzz': strongBuzz, 'speak': speak, 'kbHidden': kbHidden, 'method': method, 'methodPct': methodPct, 'askWeight': askWeight, 'openWorkout': openWorkout, 'weightLow': weightLow, 'doneTarget': doneTarget, 'actionRow': actionRow, 'catchUp': catchUp, 'beenAWhile': beenAWhile, 'bodyUnit': bodyUnit, 'lenUnit': lenUnit, 'muscleFeedback': muscleFeedback, 'blockReview': blockReview, 'effortRamp': effortRamp, 'setNudge': setNudge, 'maxDeload': maxDeload, 'theme': theme, 'twoPane': twoPane, 'workoutNotice': workoutNotice};
+  Map<String, dynamic> toJson() => {'aiOn': aiOn, 'ai': ai.toJson(), 'preview': preview, 'autoPacks': autoPacks, 'keepAwake': keepAwake, 'rest': rest, 'steps': steps, 'chatProject': chatProject, 'smartRest': smartRest, 'sound': sound, 'remindDays': remindDays, 'remindAt': remindAt, 'autoUpdate': autoUpdate, 'aiAuto': aiAuto, 'hideRecents': hideRecents, 'warmups': warmups, 'restOff': restOff, 'checkIn': checkin, 'effortChips': effortChips, 'simple': simple, 'deloadEvery': deloadEvery, 'formula': formula, 'effortDrives': effortDrives, 'dropPct': dropPct, 'missesToDrop': missesToDrop, 'plateSteps': plateSteps, 'progSpeed': progSpeed, 'climb': climb, 'tips': tips, 'chartSmooth': chartSmooth, 'chartDots': chartDots, 'badges': badges, 'weighAt': weighAt, 'leftHanded': leftHanded, 'dimRest': dimRest, 'buzz': buzz, 'strongBuzz': strongBuzz, 'speak': speak, 'kbHidden': kbHidden, 'method': method, 'methodPct': methodPct, 'askWeight': askWeight, 'openWorkout': openWorkout, 'weightLow': weightLow, 'doneTarget': doneTarget, 'actionRow': actionRow, 'catchUp': catchUp, 'beenAWhile': beenAWhile, 'bodyUnit': bodyUnit, 'lenUnit': lenUnit, 'muscleFeedback': muscleFeedback, 'blockReview': blockReview, 'effortRamp': effortRamp, 'setNudge': setNudge, 'maxDeload': maxDeload, 'theme': theme, 'twoPane': twoPane, 'workoutNotice': workoutNotice, 'fewestPlates': fewestPlates, 'rirCheck': rirCheck, 'repsLeftRow': repsLeftRow};
 
   /// Reads saved settings. A field that is missing, of the wrong type or not a known choice takes
   /// its default on its own (the other settings are kept); its name is added to [bad].
@@ -374,6 +383,9 @@ class Settings {
       theme: pick('theme', d.theme, themeNames.keys),
       twoPane: get('twoPane', d.twoPane),
       workoutNotice: get('workoutNotice', d.workoutNotice),
+      fewestPlates: get('fewestPlates', d.fewestPlates),
+      rirCheck: get('rirCheck', d.rirCheck),
+      repsLeftRow: get('repsLeftRow', d.repsLeftRow),
     );
   }
 }
@@ -440,6 +452,20 @@ String handoffText(AiRequest r, {bool project = false}) {
 }
 
 class AppState extends ChangeNotifier {
+  /// Goes up on every change told to the screens: Today's look-ups made in build are made again
+  /// only after one (wave 3 B), not on every rebuild.
+  int notifyEpoch = 0;
+
+  // (no @override mark: this class has a field named override that hides the annotation)
+  // ignore: annotate_overrides
+  void notifyListeners() {
+    notifyEpoch++;
+    super.notifyListeners();
+  }
+
+  /// How many times [targetFor] ran (a test checks Today does no work under the workout screen).
+  static int targetForCalls = 0;
+
   final Repo repo;
   final PackStore packs;
   final Library baseLib;
@@ -639,6 +665,47 @@ class AppState extends ChangeNotifier {
 
   Future<void>? askedSaving; // tests wait on it
 
+  // wave 3 C (UX 7): the sets logged in the running workout that Undo can take back, newest last,
+  // each with its plan slot. Kept here with the workout (and on disk), so Undo still works after
+  // leaving the workout screen or a killed app, and goes back more than one step.
+  String? _undoSession;
+  final List<(String, String)> _undoSets = [];
+  static const undoDepth = 10;
+
+  /// The set Undo takes back now (its id and plan slot), or null.
+  (String, String)? get lastUndo => session != null && _undoSession == session!.id && _undoSets.isNotEmpty ? _undoSets.last : null;
+
+  void pushUndo(String setId, String slot) {
+    if (session == null) return;
+    if (_undoSession != session!.id) {
+      _undoSets.clear();
+      _undoSession = session!.id;
+    }
+    _undoSets.add((setId, slot));
+    if (_undoSets.length > undoDepth) _undoSets.removeAt(0);
+    _saveUndo();
+  }
+
+  /// A set deleted (by Undo or another way) is no longer one Undo can take back.
+  void dropUndo(String setId) {
+    final n = _undoSets.length;
+    _undoSets.removeWhere((x) => x.$1 == setId);
+    if (_undoSets.length != n) _saveUndo();
+  }
+
+  /// Only sets still in the workout ([ids]) stay on the Undo list.
+  void keepUndo(Set<String> ids) {
+    if (session == null || _undoSession != session!.id) return;
+    final n = _undoSets.length;
+    _undoSets.removeWhere((x) => !ids.contains(x.$1));
+    if (_undoSets.length != n) _saveUndo();
+  }
+
+  Future<void>? undoSaving; // tests wait on it
+  void _saveUndo() {
+    undoSaving = repo.kvSet('undo', jsonEncode({'session': _undoSession, 'sets': [for (final x in _undoSets) [x.$1, x.$2]]}));
+  }
+
   /// The running rest, kept so a workout survives Android closing the app (0.9.9 bug 7).
   Future<void>? restSaving; // tests wait on it
   void _saveRest() {
@@ -674,6 +741,15 @@ class AppState extends ChangeNotifier {
       }
     } catch (_) {}
     try {
+      final u = jsonDecode(await repo.kvGet('undo') ?? '{}') as Map<String, dynamic>;
+      if (u['session'] == id && u['sets'] is List) {
+        _undoSets
+          ..clear()
+          ..addAll([for (final x in u['sets'] as List) if (x is List && x.length == 2 && x[0] is String && x[1] is String) (x[0] as String, x[1] as String)]);
+        _undoSession = id;
+      }
+    } catch (_) {} // an unreadable note: nothing to undo, as before
+    try {
       final f = jsonDecode(await repo.kvGet('fills') ?? '{}') as Map<String, dynamic>;
       if (f['session'] == id && f['slots'] is Map) {
         _fills.clear();
@@ -708,11 +784,25 @@ class AppState extends ChangeNotifier {
     return ('Workout: ${ses.day.name}', workoutAfter.isEmpty ? now : '$now. Then: $workoutAfter');
   }
 
+  /// The workout notice's clock: its base leaves paused time out, and it stands still while the
+  /// workout is paused (wave 3 A: it counted paused time and ran on during a pause).
+  @visibleForTesting
+  (DateTime, bool)? lastWorkoutClock;
+
+  Future<void> _workoutNotice((String, String) wn) async {
+    final ses = session;
+    if (ses == null) return;
+    final p = await repo.pauseOf(ses.id);
+    final base = clockBase(ses.started, p, DateTime.now());
+    lastWorkoutClock = (base, p.paused);
+    await notifier.workoutOngoing(wn.$1, p.paused ? 'Paused. ${wn.$2}' : wn.$2, base, paused: p.paused);
+  }
+
   void appPaused() {
     _background = true;
     updateHomeWidget().ignore(); // the home-screen widget shows what is next when the app is left (F351)
     final wn = workoutNoticeText;
-    if (wn != null) notifier.workoutOngoing(wn.$1, wn.$2, session!.started).ignore(); // C22
+    if (wn != null) _workoutNotice(wn).ignore(); // C22
     final left = restLeft;
     if (left != null && left > Duration.zero) {
       notifier.restDone(left, restAlert, _restPayload);
@@ -1376,7 +1466,7 @@ class AppState extends ChangeNotifier {
     if (profile?.pregnancy == null || session != null || override != null) return null;
     today; // works the counts out for the day shown
     if (careSwapped == 0 && careDropped == 0) return null;
-    return 'Careful mode: ${[if (careSwapped > 0) '$careSwapped swapped', if (careDropped > 0) '$careDropped left out'].join(', ')} (Setup → More choices)';
+    return 'Careful mode: ${[if (careSwapped > 0) '$careSwapped swapped', if (careDropped > 0) '$careDropped left out'].join(', ')} (Settings → Gyms & equipment → Your setup → More choices)';
   }
 
   /// Volume climb (F228): the extra exercises start a block one set lighter and gain a set each
@@ -1462,6 +1552,7 @@ class AppState extends ChangeNotifier {
 
   // ---------- targets ----------
   Future<Target> targetFor(PlanItem it) async {
+    targetForCalls++;
     final e = lib.byId(it.exerciseId);
     if (e == null) return Target(null, it.repLow, false);
     // programs: % sets come from the training max, one weight per set
@@ -1706,7 +1797,7 @@ class AppState extends ChangeNotifier {
       if (e == null) continue;
       var x = await _byMethod(it, e);
       // the first workout back after a break: one set fewer (return ramp, 12-03)
-      if (x.perSet == null && x.sets > 2 && back[e.id] == null && _backOf(e, await repo.lift(liftKey(it))) != null) x = x.copyWith(sets: x.sets - 1);
+      if (x.evenSets && x.sets > 2 && back[e.id] == null && _backOf(e, await repo.lift(liftKey(it))) != null) x = x.withSets(x.sets - 1);
       items.add(x);
     }
     session = await repo.startSession(plan!, todayIndex, d.copyWith(items: items));
@@ -1721,12 +1812,12 @@ class AppState extends ChangeNotifier {
   /// Russian 80% and waves set the day's sets and reps themselves (a plain lift, no program rule).
   Future<PlanItem> _byMethod(PlanItem it, Exercise e) async {
     final m = methodFor(e.id);
-    if (!methodSetsReps(m) || e.bodyweight || it.perSet != null || ruleFor(plan?.program, it) != null) return it;
+    if (!methodSetsReps(m) || e.bodyweight || !it.evenSets || ruleFor(plan?.program, it) != null) return it;
     final st = await repo.lift(liftKey(it));
     final mt = methodTarget(m, st, e, it.sets, it.repLow, it.repHigh, await _bestMax(e.id), 1, unitFor(e.id));
     final r = mt?.reps;
     if (mt?.tm == null || r == null) return it; // no max yet: today's sets find it
-    return it.copyWith(sets: m == 'russian80' ? 6 : it.sets, repLow: r, repHigh: r);
+    return it.withSets(m == 'russian80' ? 6 : it.sets, lo: r, hi: r);
   }
 
   /// [excuse]: a bad day; misses don't count and weights don't drop. [rating]: 1-5 stars.
@@ -2681,13 +2772,14 @@ class AppState extends ChangeNotifier {
 
   /// Every finished workout, oldest first, with its length and planned sets.
   /// Lengths leave out paused time (A3).
-  Future<List<Workout>> workouts() async {
-    final paused = await repo.pausedMsAll();
-    return [
-      for (final h in (await repo.history(limit: 100000)).reversed)
-        Workout(h.id, h.started, activeMinutes(h.started, h.finished, paused[h.id] ?? 0), plannedSets: h.day.items.fold(0, (a, it) => a + it.sets))
-    ];
-  }
+  Future<List<Workout>> workouts() async => workoutsOf(await repo.history(limit: 100000), await repo.pausedMsAll());
+
+  /// [workouts] from finished workouts already read (newest first) and their paused time: Reports
+  /// reads the history once, not twice (wave 3 B).
+  List<Workout> workoutsOf(List<Session> history, Map<String, int> paused) => [
+        for (final h in history.reversed)
+          Workout(h.id, h.started, activeMinutes(h.started, h.finished, paused[h.id] ?? 0), plannedSets: h.day.items.fold(0, (a, it) => a + it.sets))
+      ];
 
   Future<List<SetLog>> allSets() => repo.setsSince(DateTime(2000));
 
@@ -3414,8 +3506,17 @@ class AppState extends ChangeNotifier {
     if (bar == null || kg <= 0) return null;
     final u = unitFor(e.id);
     final ps = plateSetupIn(u);
-    return platesFor(kg, bar, ps.plates, u, pairs: ps.pairs);
+    // the workout screen asks several times a build, twice a second: the same question is
+    // answered once (1-bugs 15); the key holds everything the answer depends on
+    final k = '$kg|$bar|${u.name}|${ps.plates.join(',')}|${ps.pairs == null ? '' : [for (final e in ps.pairs!.entries) '${e.key}:${e.value}'].join(',')}';
+    final hit = _platesMemo[k];
+    if (hit != null) return hit;
+    if (_platesMemo.length >= 64) _platesMemo.remove(_platesMemo.keys.first);
+    final r = platesFor(kg, bar, ps.plates, u, pairs: ps.pairs);
+    return _platesMemo[k] = (List<double>.unmodifiable(r.$1), r.$2); // shared, so read-only
   }
+
+  final _platesMemo = <String, (List<double>, double)>{};
 
   bool get warmupsOn => settings.warmups;
 

@@ -49,6 +49,12 @@ List<double> _bestOf(double perSide, List<double> sorted, Map<double, int> pairs
   }
 
   final caps = [for (final p in sorted) owned(p) ?? (perSide / p + 1e-6).floor()];
+  // the most the plates from i on can add (1-bugs 15: a branch that can neither load more nor tie
+  // with fewer plates is skipped; the answer is the same, found without 200,000 steps)
+  final rest = List<double>.filled(sorted.length + 1, 0);
+  for (var i = sorted.length - 1; i >= 0; i--) {
+    rest[i] = rest[i + 1] + math.max(0, caps[i]) * sorted[i];
+  }
   var best = <double>[];
   var bestSum = 0.0;
   final cur = <double>[];
@@ -61,6 +67,14 @@ List<double> _bestOf(double perSide, List<double> sorted, Map<double, int> pairs
     }
     if (i >= sorted.length) return;
     final p = sorted[i];
+    // (a step may go over perSide by float noise: allowed for)
+    final reach = math.min(perSide + 1e-9, sum + rest[i]);
+    if (reach < bestSum - 1e-6) return; // can't even tie
+    if (reach <= bestSum + 1e-6) {
+      // only a tie is left: it must use fewer plates, and every plate from here is at most p
+      final need = ((bestSum - 1e-6 - sum) / p - 1e-9).ceil();
+      if (cur.length + math.max(1, need) >= best.length) return;
+    }
     final most = math.min(caps[i], ((perSide - sum) / p + 1e-6).floor());
     for (var n = most; n >= 0; n--) {
       for (var k = 0; k < n; k++) {
@@ -136,8 +150,9 @@ List<(double, int)> warmupsFor(double workKg, Exercise e, Unit u, {double? barKg
   return out;
 }
 
-/// The weight for n reps from a 1RM (Epley, the same formula as [e1rm]).
-double weightForReps(double oneRmKg, int reps) => reps <= 1 ? oneRmKg : oneRmKg / (1 + reps / 30);
+/// The weight for n reps from a 1RM: [repsAt], the active formula run backwards, the same one
+/// as [e1rm] (wave 3 A: this was Epley only, so the calculator mixed formulas under Brzycki).
+double weightForReps(double oneRmKg, int reps) => repsAt(oneRmKg, reps);
 
 /// RPE chart (reps in reserve style): % of 1RM for [reps] at [rpe] (Tuchscherer-style table).
 double rpePercent(int reps, double rpe) {

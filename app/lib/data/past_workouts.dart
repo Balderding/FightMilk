@@ -51,6 +51,10 @@ Duration activeLength(DateTime started, DateTime end, int pausedMs) {
   return Duration(milliseconds: ms < 0 ? 0 : ms);
 }
 
+/// Where a workout clock that leaves paused time out starts counting from: the start moved on by
+/// all paused time up to [now] (the workout notification's chronometer, wave 3 A).
+DateTime clockBase(DateTime started, PauseInfo p, DateTime now) => started.add(p.upTo(now));
+
 /// Minutes of a finished workout without its paused time (0 when it is not finished).
 int activeMinutes(DateTime started, DateTime? finished, int pausedMs) => finished == null ? 0 : activeLength(started, finished, pausedMs).inMinutes;
 
@@ -102,14 +106,15 @@ extension PastWorkouts on Repo {
   }
 
   /// A set added to a finished workout: it is timed inside the workout, after its other sets.
-  Future<SetLog> addPastSet(Session ses, String exerciseId, double kg, int reps, {SetType type = SetType.work}) async {
+  /// A cardio set (wave 3 A) gives [secs], and [meters] and [level] when known; its reps are minutes.
+  Future<SetLog> addPastSet(Session ses, String exerciseId, double kg, int reps, {SetType type = SetType.work, int? secs, double? meters, double? level}) async {
     final n = Sqflite.firstIntValue(await db.rawQuery('SELECT COALESCE(MAX(ord), -1) + 1 FROM set_log WHERE session_id = ?', [ses.id])) ?? 0;
     final lastAt = Sqflite.firstIntValue(await db.rawQuery('SELECT MAX(at) FROM set_log WHERE session_id = ?', [ses.id]));
     final end = ses.finished ?? ses.started.add(const Duration(hours: 1));
     var at = lastAt == null ? ses.started.add(const Duration(minutes: 1)) : DateTime.fromMillisecondsSinceEpoch(lastAt).add(const Duration(minutes: 2));
     if (at.isAfter(end)) at = end; // a long list in a short workout: the rest share its end
     if (at.isBefore(ses.started)) at = ses.started;
-    final s = SetLog(id: _uuid.v4(), sessionId: ses.id, exerciseId: exerciseId, kg: kg, reps: reps, ord: n, at: at, type: type);
+    final s = SetLog(id: _uuid.v4(), sessionId: ses.id, exerciseId: exerciseId, kg: kg, reps: reps, ord: n, at: at, type: type, secs: secs, meters: meters, level: level);
     await db.insert('set_log', {...s.toJson(), 'at': at.millisecondsSinceEpoch});
     return s;
   }

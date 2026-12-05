@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../domain/exercise.dart';
 import '../domain/gym.dart';
+import '../domain/units.dart';
 import 'anim/exercise_anim.dart';
 import '../domain/explain.dart';
 import 'app_state.dart';
 import 'ex_photos.dart' show ExPhotoRow;
+import 'lift_kit.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -39,6 +41,8 @@ Future<void> exerciseInfo(BuildContext context, AppState s, Exercise e) => showM
             Dim('Usual range: ${e.repLow}-${e.repHigh} ${e.cardio ? 'minutes' : (e.timed ? 'seconds' : 'reps')}'),
             const SizedBox(height: 6),
             ExPhotoRow(s: s, e: e), // C18
+            // wave 3 C (UX 8): this lift's unit, step and bar, right where you notice them (Simple mode too)
+            if (!e.cardio) LiftSetupTile(s: s, e: e),
             const SizedBox(height: 6),
             StatefulBuilder(
               builder: (c2, set) => Wrap(spacing: 6, runSpacing: 6, children: [
@@ -129,7 +133,11 @@ class _ExercisePickerState extends State<ExercisePicker> {
     final pr = s.profile!;
     var list = s.lib.search(q).where((e) => !widget.exclude.contains(e.id)).toList();
     if (fitOnly) list = list.where((e) => e.cardio || s.lib.usable(e, pr.have, pr.avoid, items: pr.items)).toList(); // cardio: added by hand (C17)
-    if (muscle != null) list = list.where((e) => e.primary.contains(muscle) || e.secondary.contains(muscle)).toList();
+    if (muscle == 'cardio') {
+      list = list.where((e) => e.cardio).toList(); // wave 3 C (UX 13): the machines in one tap
+    } else if (muscle != null) {
+      list = list.where((e) => e.primary.contains(muscle) || e.secondary.contains(muscle)).toList();
+    }
     if (kind != null) list = list.where((e) => e.equipment == kind).toList();
     int rank(Exercise e) => s.lib.favs.contains(e.id) ? 0 : (recent.contains(e.id) && q.isEmpty ? 1 : 2);
     list = [...list]..sort((a, b) {
@@ -158,7 +166,7 @@ class _ExercisePickerState extends State<ExercisePicker> {
         SizedBox(
           height: 40,
           child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
-            for (final m in _muscles)
+            for (final m in ['cardio', ..._muscles])
               Padding(
                 padding: const EdgeInsets.only(right: 6),
                 child: ChoiceChip(label: Text(m.replaceAll('_', ' ')), selected: muscle == m, showCheckmark: false, onSelected: (v) => setState(() => muscle = v ? m : null)),
@@ -402,6 +410,66 @@ class _CustomExerciseScreenState extends State<CustomExerciseScreen> {
         const SizedBox(height: 10),
         TextField(enableIMEPersonalizedLearning: !keyboardHidden, controller: about, maxLines: 3, decoration: const InputDecoration(labelText: 'How to do it (optional)')),
       ]),
+    );
+  }
+}
+
+/// Wave 3 C (UX 8): "This lift's setup" in the info sheet: weights in, weight step and bar, the
+/// same rows as Plan → tap the lift. Reached from Today, the workout and the picker, in Simple
+/// mode too. Saved with its own button; only what changed is written.
+class LiftSetupTile extends StatefulWidget {
+  final AppState s;
+  final Exercise e;
+  const LiftSetupTile({super.key, required this.s, required this.e});
+  @override
+  State<LiftSetupTile> createState() => _LiftSetupTileState();
+}
+
+class _LiftSetupTileState extends State<LiftSetupTile> {
+  late LiftKit _kit = LiftKit.of(widget.s, widget.e.id);
+  int _round = 0; // a new kit after each save, so the rows start from what is saved
+
+  /// "kg · the usual step · the gym's bar", or what this lift has of its own.
+  String get _summary {
+    final s = widget.s, e = widget.e;
+    final u = s.unitFor(e.id);
+    final own = [
+      if (s.exUnit[e.id] != null) 'weights in ${unitLabel(u)}',
+      if (s.exStep[e.id] != null) 'step ${fmtNum2(toUnit(s.exStep[e.id]!, u))} ${unitLabel(u)}',
+      if (s.exBar[e.id] != null) 'own bar ${fmtWeight(s.exBar[e.id]!, u)} ${unitLabel(u)}',
+    ];
+    return own.isEmpty ? 'Same as the app: ${unitLabel(u)}, the usual step and bar' : own.join(' · ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.s, e = widget.e;
+    return ExpansionTile(
+      key: const Key('liftSetup'),
+      tilePadding: EdgeInsets.zero,
+      leading: const Icon(Icons.tune),
+      title: const Text("This lift's setup"),
+      subtitle: Dim(_summary, size: 12),
+      childrenPadding: const EdgeInsets.only(bottom: 8),
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LiftKitRows(key: ValueKey('kit$_round'), s: s, e: e, kit: _kit, plateStep: e.step == StepKind.barbell ? s.gymPlateStep : null),
+        const SizedBox(height: 8),
+        FilledButton(
+          key: const Key('liftSetupSave'),
+          onPressed: () async {
+            final m = ScaffoldMessenger.of(context);
+            await _kit.save(s, e.id);
+            if (!mounted) return;
+            setState(() {
+              _kit = LiftKit.of(s, e.id);
+              _round++;
+            });
+            m.showSnackBar(SnackBar(content: Text('Saved for ${e.name}.')));
+          },
+          child: const Text('Save this setup'),
+        ),
+      ],
     );
   }
 }

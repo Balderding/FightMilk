@@ -71,10 +71,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final st = s.settings;
     return [
       _Section(Icons.fitness_center, 'Workout', 'Units, screen, warm-ups, rest, sounds, weight steps',
-          ['weights in', 'units', 'kg', 'lb', 'pounds', 'kilos', 'keep the screen on', 'warm-up help', 'rest between sets', 'smart rest', 'rest off', 'reward sounds', 'smallest weight steps', 'weight step', 'plates', 'step from plates', 'gym plates', 'how was that set', 'effort chips', 'buzz', 'vibrate', 'strong buzz', 'loud gym', 'spoken cues', 'voice', 'speak', 'talk', "today's weight", 'weight card', 'what weight', 'left-handed', 'left hand', 'dark screen', 'dim', 'pocket', 'rest timer', 'timer', 'awake', 'screen on', 'open a running workout', 'resume', 'app starts', 'thumb reach', 'weight card at the bottom', 'done button', 'set and target', 'rest over', 'swap', 'skip', 'skip an exercise', 'note', 'workout buttons', 'body weight in', 'stone', 'body sizes', 'inches', 'cm', 'height in', 'measurements', 'workout notification', 'notification', 'lock screen', 'current set'], _workout),
+          ['weights in', 'units', 'kg', 'lb', 'pounds', 'kilos', 'keep the screen on', 'warm-up help', 'rest between sets', 'smart rest', 'rest off', 'reward sounds', 'smallest weight steps', 'weight step', 'plates', 'step from plates', 'gym plates', 'how was that set', 'effort chips', 'buzz', 'vibrate', 'strong buzz', 'loud gym', 'spoken cues', 'voice', 'speak', 'talk', "today's weight", 'weight card', 'what weight', 'left-handed', 'left hand', 'dark screen', 'dim', 'pocket', 'rest timer', 'timer', 'awake', 'screen on', 'open a running workout', 'resume', 'app starts', 'thumb reach', 'weight card at the bottom', 'done button', 'set and target', 'rest over', 'swap', 'skip', 'skip an exercise', 'note', 'workout buttons', 'body weight in', 'stone', 'body sizes', 'inches', 'cm', 'height in', 'measurements', 'workout notification', 'notification', 'lock screen', 'current set', 'fewest plate changes', 'plate changes', 'plate loading', 'load the bar', 'plates only added', 'reps left', 'reps left row', 'rir', 'rpe', 'how many reps left'], _workout),
       _Section(Icons.notifications_none, 'Reminders', st.remindDays.isEmpty ? 'Off' : 'On ${st.remindDays.length} days', ['remind me to train', 'reminder time', 'notifications', 'training days', 'weigh-in reminder', 'weigh in', 'morning', 'been a while', 'not trained', 'come back', 'nudge'], _reminders),
       // #12: "Progression" (the Progress tab is another place); tips, charts and badges have their own section
-      _Section(Icons.trending_up, 'Progression', 'How weights go up, deloads, check-in', ['progression speed', 'how the weight goes up', 'russian', '80%', 'percent of max', 'waves', 'pyramid', 'top set', 'back-off', 'linear', 'double progression', 'by feel', 'total reps', 'drop the weight after', 'missed sessions', 'effort taps change the jump', 'deload week', 'how i feel', 'check-in', 'one-rep max formula', 'epley', 'brzycki', 'climb', 'volume climbs', 'method', 'progress', 'keep my weights', 'manual', 'never change my weights', 'catch up', 'first workouts', 'how did it feel', 'easy good hard', 'muscle feedback', 'pump', 'soreness', 'sore', 'joints', 'feedback after a workout', 'block review', 'end of block', 'rotate exercises', 'rpe', 'rir', 'reps left in the tank', 'effort target', 'harder each week', 'next set', 'next set heavier', 'adjust the next set', 'estimated max falls', 'deload one lift', 'top set at rpe 8'], _progression),
+      _Section(Icons.trending_up, 'Progression', 'How weights go up, deloads, check-in', ['progression speed', 'how the weight goes up', 'russian', '80%', 'percent of max', 'waves', 'pyramid', 'top set', 'back-off', 'linear', 'double progression', 'by feel', 'total reps', 'drop the weight after', 'missed sessions', 'effort taps change the jump', 'deload week', 'how i feel', 'check-in', 'one-rep max formula', 'epley', 'brzycki', 'climb', 'volume climbs', 'method', 'progress', 'keep my weights', 'manual', 'never change my weights', 'catch up', 'first workouts', 'how did it feel', 'easy good hard', 'muscle feedback', 'pump', 'soreness', 'sore', 'joints', 'feedback after a workout', 'block review', 'end of block', 'rotate exercises', 'rpe', 'rir', 'reps left in the tank', 'effort target', 'harder each week', 'next set', 'next set heavier', 'adjust the next set', 'estimated max falls', 'deload one lift', 'top set at rpe 8', 'honest', 'honesty check', 'rir check', 'calibrate', 'calibration', 'to failure', 'how many reps left'], _progression),
       _Section(Icons.palette_outlined, 'Display', 'Theme, tablets, tip of the day, charts, badges', ['tablet', 'two panes', 'wide screen', 'foldable', 'side by side', 'theme', 'light theme', 'dark theme', 'high contrast', 'contrast', 'colours', 'colors', 'sunlight', 'low vision', 'tip of the day', 'tips', 'chart', 'smooth lines', 'dots', 'badges', 'levels', 'display'], _display),
       _Section(Icons.store_mall_directory_outlined, 'Gyms & equipment', s.activeGym == null ? 'Set up your gym' : 'At ${s.activeGym!.name}', ['your gyms', 'machines', 'bar and plates', 'planet fitness', 'your setup', 'goal', 'days', 'units', 'kg', 'lb', 'sore joints', 'split'], _gyms),
       _Section(Icons.auto_awesome, 'Ask AI', st.aiOn ? 'On: ${aiKindLabel[st.ai.kind]}' : 'Off', ['ai', 'api key', 'on-phone model', 'lfm', 'claude', 'openai', 'gemini', 'own server', 'ask me first', 'auto'], (c) => [_AiCard(s: s)]),
@@ -166,7 +166,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           selected: {st.lenUnit},
           onTap: (v) => s.saveSettings(st.copyWith(lenUnit: v)),
         ),
-        const Dim('One lift in the other unit (a lb machine in a kg gym): Plan, tap the lift, Weights in.', size: 12),
+        // wave 3 C (UX 8/16): this path is there in Simple mode too
+        const Dim("One lift in the other unit (a lb machine in a kg gym): tap the lift's name in a workout or on Today, then This lift's setup.", size: 12),
       ],
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
@@ -237,6 +238,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: const Text('Set and target on the Done button'),
         subtitle: const Dim('Done set shows "Set 2 of 4 · 80×8", and a rest ends with a big "Rest over: Set 3 · 80×8".', size: 12),
       ),
+      // wave 3 C (UX 2)
+      SwitchListTile(
+        key: const Key('repsLeftRowSwitch'),
+        contentPadding: EdgeInsets.zero,
+        value: st.repsLeftRow,
+        onChanged: (v) => s.saveSettings(st.copyWith(repsLeftRow: v)),
+        title: const Text('Ask the reps left after a set with a target'),
+        subtitle: const Dim('A set that aims for "2 reps left in the tank" (or a top set): one tap on 0 1 2 3 4+ by the rest timer. It is saved with the set and moves the next sets.', size: 12),
+      ),
       SwitchListTile(
         key: const Key('workoutNoticeSwitch'),
         contentPadding: EdgeInsets.zero,
@@ -279,6 +289,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onChanged: (v) => s.saveSettings(st.copyWith(warmups: v)),
         title: const Text('Warm-up help'),
         subtitle: const Dim('A 5-minute warm-up before the first lift, warm-up sets worked out for each big lift, stretches at the end.', size: 12),
+      ),
+      // wave 3 D3: off by default, so the warm-up weights stay as they were until turned on
+      SwitchListTile(
+        key: const Key('fewestPlatesSwitch'),
+        contentPadding: EdgeInsets.zero,
+        value: st.fewestPlates,
+        onChanged: (v) => s.saveSettings(st.copyWith(fewestPlates: v)),
+        title: const Text('Fewest plate changes'),
+        subtitle: const Dim('Warm-up weights bend a little (up to a tenth of the work weight) so plates only go on the way up, never off. "Plates for each warm-up" in the workout draws them.', size: 12),
       ),
       const Q('Rest between sets'),
       Pills<int>(
@@ -476,6 +495,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         subtitle: Dim(
             'The workout shows how many reps to leave in the tank: about 3 in the first week of a block, down to 0-1 in its last hard week${st.deloadEvery > 0 ? ', then the deload (every ${st.deloadEvery} weeks)' : ' (5-week blocks; deloads are off)'}. A set with its own RPE in the plan keeps it. Programs with their own weeks keep theirs.',
             size: 12),
+      ),
+      // wave 3 D4: off by default
+      SwitchListTile(
+        key: const Key('rirCheckSwitch'),
+        contentPadding: EdgeInsets.zero,
+        value: st.rirCheck,
+        onChanged: (v) => s.saveSettings(st.copyWith(rirCheck: v)),
+        title: const Text('How honest is your "reps left"?'),
+        subtitle: const Dim('Every 4 weeks, on the last set of a machine, cable or dumbbell lift (never a barbell): stop where you usually would, guess the reps left, then go on until you cannot do one more with good form. The app keeps the gap and tells you how far to go next time. Not in a deload, with a sore joint, or when pregnant.', size: 12),
       ),
       SwitchListTile(
         key: const Key('setNudgeSwitch'),

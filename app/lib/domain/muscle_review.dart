@@ -72,9 +72,10 @@ String? mainMuscle(PlanItem it, Library lib) {
   return e == null || e.primary.isEmpty ? null : muscleOf(e.primary.first);
 }
 
-/// Can feedback (or a block review) change this item's sets? Plain items only: per-set targets,
-/// % sets and a second slot of a lift belong to their program.
-bool _plain(PlanItem it) => it.perSet == null && it.tier.isEmpty;
+/// Can feedback (or a block review) change this item's sets? Plain items only (an effort target
+/// like "3x8@rpe8" counts as plain): per-set targets, % sets and a second slot of a lift belong
+/// to their program.
+bool _plain(PlanItem it) => it.evenSets && it.tier.isEmpty;
 
 /// A day with the changes per muscle [offs] made: the last plain exercise of each muscle in the
 /// day gets the sets (1-10). Muscles with no plain exercise in the day are left alone.
@@ -85,7 +86,7 @@ PlanDay withMuscleSets(PlanDay d, Map<String, int> offs, Library lib) {
     if (m.value == 0) continue;
     for (var i = items.length - 1; i >= 0; i--) {
       if (!_plain(items[i]) || mainMuscle(items[i], lib) != m.key) continue;
-      items[i] = items[i].copyWith(sets: (items[i].sets + m.value).clamp(1, 10));
+      items[i] = items[i].withSets((items[i].sets + m.value).clamp(1, 10));
       break;
     }
   }
@@ -133,7 +134,8 @@ List<LiftReview> reviewLifts(Plan plan, List<SetLog> log, Library lib, DateTime 
   for (final d in plan.days) {
     for (final it in d.items) {
       final e = lib.byId(it.exerciseId);
-      if (_plain(it) && e != null && !e.timed && !ids.contains(it.exerciseId)) ids.add(it.exerciseId);
+      // assisted machines leave out (wave 3 A): more help is a bigger number, so a gain read as a stall
+      if (_plain(it) && e != null && !e.timed && !e.assisted && !ids.contains(it.exerciseId)) ids.add(it.exerciseId);
     }
   }
   final best1 = <String, double>{}, best2 = <String, double>{};

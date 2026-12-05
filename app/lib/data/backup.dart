@@ -14,13 +14,13 @@ import 'import_store.dart';
 import 'repo.dart';
 
 /// Backups (batch 22, F338, F341, F344, F345). A backup is one JSON file:
-/// `{"format": 2, "app": "workout", "schema": 3, "exported": ..., "kv": [...], <tables>,
+/// `{"format": 2, "app": "workout", "schema": 4, "exported": ..., "kv": [...], <tables>,
 /// "sha256": <hash of everything else>}`. Format 1 (before batch 22, no hash) still restores.
 /// It may be wrapped in a password envelope (AES-256-GCM, a key from PBKDF2-SHA256).
 /// Never in it: API keys (they live in Android's encrypted storage, not the database) and
 /// progress photos (they live in their own folder; the photo list is not an exportable row).
 const backupFormat = 2;
-const backupSchema = 3; // the database version the rows come from
+const backupSchema = 4; // the database version the rows come from (4 since wave 3: set_log.level; 3 and older still restore)
 const backupMaxBytes = 64 * 1024 * 1024; // larger files are refused before they are read (F345)
 
 class BackupError implements Exception {
@@ -45,7 +45,12 @@ const _optional = ['body', 'ex_note'];
 /// P1-3): without them a restore lost every goal and announced every badge again.
 bool _exportable(String k) =>
     !deviceOnlyKeys.contains(k) &&
-    (k == 'profile' || k == 'settings' || k == 'custom_ex' || k == 'ex_prefs' || k == 'gyms' || k == 'gym_active' || k.startsWith('last_day:') || k == 'aims' || k == 'badges_seen' || k == 'block_swaps' || k == 'ramp' || k == 'away_weeks' || k == 'tape' || k == 'imports' || k == 'imports_undone' || k == 'meet'); // progress photos stay on the phone, not in the file; the import list goes, so Undo works after a restore
+    (k == 'profile' || k == 'settings' || k == 'custom_ex' || k == 'ex_prefs' || k == 'gyms' || k == 'gym_active' || k.startsWith('last_day:') || k == 'aims' || k == 'badges_seen' || k == 'block_swaps' || k == 'ramp' || k == 'away_weeks' || k == 'tape' || k == 'imports' || k == 'imports_undone' || k == 'meet' || k == 'rir_check' || _perWorkout(k) != null); // progress photos stay on the phone, not in the file; the import list goes, so Undo works after a restore
+
+/// The workout a per-workout settings row belongs to, else null: `flags:<id>` (deload, bad day,
+/// stars) and `pause:<id>` (paused time). Without them a restore replayed deloads and bad days as
+/// normal workouts and gave paused minutes back as workout time (wave 3 A2).
+String? _perWorkout(String k) => k.startsWith('flags:') ? k.substring(6) : (k.startsWith('pause:') ? k.substring(6) : null);
 
 /// The settings rows that may leave the phone, by allow-list (review 5, P1-1): only the keys a
 /// backup carries, never undo logs or day state (ai_changes, auto_changes, pain, override ...),
@@ -106,7 +111,22 @@ Future<String> exportBackup(Repo r, {bool body = true}) async {
   for (final t in [..._tables, ..._optional]) {
     out[t] = !body && t == 'body' ? const [] : await r.db.query(t);
   }
-  // a hash of all of it: a damaged or cut-short file is caught before anything changes (F341)
+  // a hash of all of it: a damaged or cut-short file is caught before anything changes (F341).
+  // With years of sets, the hash and the text are made on a worker isolate (wave 3 B): the daily
+  // automatic backup runs as the app opens, and two encodes of several MB froze the first touch.
+  final rows = (out['set_log'] as List).length;
+  return rows > backupIsolateRows ? _sealedOff(out) : _sealed(out);
+}
+
+/// [_sealed] on a worker isolate; a function of its own, so the closure holds [out] and nothing else.
+Future<String> _sealedOff(Map<String, dynamic> out) => Isolate.run(() => _sealed(out));
+
+/// Above this many sets, [exportBackup] works on a worker isolate. Small backups (and tests in a
+/// fake clock) stay on this one.
+const backupIsolateRows = 2000;
+
+/// [out] with its hash, as the file's text: the same text on either isolate.
+Future<String> _sealed(Map<String, dynamic> out) async {
   out['sha256'] = await _hash(out);
   return const JsonEncoder.withIndent(' ').convert(out);
 }
@@ -264,7 +284,9 @@ const _more = {
 const _ranges = {
   'set_log': {'kg': (0, 2000), 'reps': (0, 10000), 'rpe': (0, 10), 'secs': (0, 864000), 'meters': (0, 1000000), 'level': (0, 1000), 'rest': (0, 864000)},
   'body': {'kg': (0, 700), 'fat': (0, 100)},
-  'session': {'day_index': (0, 1000)},
+  // -1 = a workout not in the plan (History -> Add a past workout -> Another workout, or a plan
+  // edit that dropped a running workout's day); 0.12.0 wrote such backups but refused them (wave 3 A1)
+  'session': {'day_index': (-1, 1000)},
 };
 
 /// Times in ms that must be between 1990 and a day from now.
@@ -449,6 +471,8 @@ Future<void> _apply(Repo r, Map<String, dynamic> j, bool replace) async {
     }
     for (final row in (j['kv'] as List).cast<Map<String, dynamic>>()) {
       if (!replace && (row['k'] == 'imports' || row['k'] == 'imports_undone')) continue; // merged below
+      final w = _perWorkout(row['k'] as String);
+      if (w != null && skip.contains(w)) continue; // a workout that does not come in brings no flags or pause
       if (_exportable(row['k'] as String)) await tx.insert('kv', row, conflictAlgorithm: mode);
     }
     // one batch for all rows: one trip to the database, not one per row (review 7, P2-4)

@@ -313,6 +313,7 @@ void main() {
     final (s, _) = await make(t);
     await t.runAsync(() async {
       await s.setScheme(benchId, 'top_rpe');
+      await s.saveSettings(s.settings.copyWith(repsLeftRow: false)); // wave 3 C: the old chips (the row is in w3_c_test)
       await s.startWorkout();
     });
     // history 60 x 8: max 76; top set 8 reps at RPE 8 = 76 / (1 + 10/30) = 57 -> 57.5

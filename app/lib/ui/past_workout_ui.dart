@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../data/past_workouts.dart';
 import '../data/repo.dart';
+import '../domain/cardio.dart';
 import '../domain/exercise.dart';
 import '../domain/plan.dart';
 import '../domain/units.dart';
 import 'app_state.dart';
+import 'cardio_ui.dart';
 import 'pickers.dart';
 import 'theme.dart';
+import 'type_number.dart';
 import 'widgets.dart';
 
 /// Wave 2 item A3, the screens: log a past workout, change a finished workout's date and times,
@@ -144,25 +147,108 @@ Future<bool> addSetToPast(BuildContext context, AppState s, Session ses) async {
   );
   if (exId == null || !context.mounted) return false;
   final e = s.lib.byId(exId);
-  final step = e == null ? 2.5 : stepKg(e.step, s.unit);
+  if (e != null && e.cardio) return _addCardioToPast(context, s, ses, e);
+  final u = s.unitFor(exId); // the lift's own unit and step (wave 3 A)
+  final step = e == null ? 2.5 : stepOfEx(e, s.unit);
   final prev = [for (final x in await s.repo.setsFor(ses.id)) if (x.exerciseId == exId) x];
   var k = prev.isNotEmpty ? prev.last.kg : ((await s.repo.lift(exId))?.workKg ?? 0);
   final planned = ses.day.items.where((it) => it.exerciseId == exId).firstOrNull;
   var r = prev.isNotEmpty ? prev.last.reps : (planned?.repLow ?? e?.repLow ?? 8);
   if (!context.mounted) return false;
+  var added = 0; // wave 3 C (UX 4): "Same again" adds a set and keeps the sheet open for the next
   final ok = await showModalBottomSheet<bool>(
     context: context,
     backgroundColor: C.card,
+    isScrollControlled: true,
     builder: (c) => StatefulBuilder(
       builder: (c, set) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(c).viewInsets.bottom),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(e?.name ?? exId, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            if (added > 0) Dim('$added set${added == 1 ? '' : 's'} added', size: 12),
             const SizedBox(height: 12),
-            BigStepper(value: fmtWeight(k, s.unit), unit: unitLabel(s.unit), onMinus: () => set(() => k = (k - step).clamp(0, 2000)), onPlus: () => set(() => k += step)),
+            // wave 3 C (UX 6): tap a number to type it
+            BigStepper(
+                value: fmtWeight(k, u),
+                unit: unitLabel(u),
+                onMinus: () => set(() => k = (k - step).clamp(0, 2000)),
+                onPlus: () => set(() => k += step),
+                onTapValue: () async {
+                  final v = await typeWeight(c, k, u);
+                  if (v != null) set(() => k = v);
+                }),
             const SizedBox(height: 8),
-            BigStepper(value: '$r', unit: 'reps', onMinus: () => set(() => r = (r - 1).clamp(0, 500)), onPlus: () => set(() => r++)),
+            BigStepper(
+                value: '$r',
+                unit: 'reps',
+                onMinus: () => set(() => r = (r - 1).clamp(0, 500)),
+                onPlus: () => set(() => r++),
+                onTapValue: () async {
+                  final v = await typeReps(c, r);
+                  if (v != null) set(() => r = v);
+                }),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(
+                child: OutlinedButton(
+                  key: const Key('pastSetAgain'),
+                  onPressed: () async {
+                    await s.repo.addPastSet(ses, exId, k, r);
+                    set(() => added++);
+                  },
+                  child: const Text('Same again'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: FilledButton(key: const Key('pastSetSave'), onPressed: () => Navigator.pop(c, true), child: const Text('Add set'))),
+            ]),
+          ]),
+        ),
+      ),
+    ),
+  );
+  if (ok == true) {
+    await s.repo.addPastSet(ses, exId, k, r);
+    added++;
+  }
+  if (added == 0) return false;
+  await s.historyChanged([exId]);
+  return true;
+}
+
+/// A cardio set for a past workout (wave 3 A): minutes, distance and level, saved the way the
+/// workout screen saves them (before, the weight and reps steppers saved minutes as reps with no
+/// time, so Records showed 20 minutes as "0:20").
+Future<bool> _addCardioToPast(BuildContext context, AppState s, Session ses, Exercise e) async {
+  final u = s.unit;
+  final prev = [for (final x in await s.repo.setsFor(ses.id)) if (x.exerciseId == e.id) x];
+  final planned = ses.day.items.where((it) => it.exerciseId == e.id).firstOrNull;
+  var min = prev.isNotEmpty ? (cardioSecs(prev.last) / 60).round().clamp(1, 600) : (planned?.repLow ?? 20).clamp(1, 600);
+  var dist = prev.isNotEmpty ? ((toDist(prev.last.meters ?? 0, u)) * 100).round() / 100 : 0.0;
+  var level = prev.isNotEmpty ? levelShown(prev.last.level ?? 0, e, u) : 0.0;
+  if (!context.mounted) return false;
+  final ok = await showModalBottomSheet<bool>(
+    context: context,
+    backgroundColor: C.card,
+    isScrollControlled: true,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(e.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 12),
+            CardioInputs(
+              e: e,
+              unit: u,
+              minutes: min,
+              dist: dist,
+              level: level,
+              onMinutes: (v) => set(() => min = v),
+              onDist: (v) => set(() => dist = v),
+              onLevel: (v) => set(() => level = v),
+            ),
             const SizedBox(height: 12),
             FilledButton(key: const Key('pastSetSave'), onPressed: () => Navigator.pop(c, true), child: const Text('Add set')),
           ]),
@@ -171,8 +257,8 @@ Future<bool> addSetToPast(BuildContext context, AppState s, Session ses) async {
     ),
   );
   if (ok != true) return false;
-  await s.repo.addPastSet(ses, exId, k, r);
-  await s.historyChanged([exId]);
+  await s.repo.addPastSet(ses, e.id, 0, min, secs: min * 60, meters: dist > 0 ? fromDist(dist, u) : null, level: level > 0 ? levelStored(level, e, u) : null);
+  await s.historyChanged([e.id]);
   return true;
 }
 

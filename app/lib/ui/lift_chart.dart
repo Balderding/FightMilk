@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../data/repo.dart';
 import '../domain/body.dart';
 import '../domain/exercise.dart';
 import '../domain/plates.dart';
@@ -26,8 +25,7 @@ class _Data {
   final List<SetLog> other; // the lift it is compared with
   final Map<String, int> minutes; // workout length per session
   final List<(DateTime, double)> body;
-  final Map<String, Session> sessions;
-  const _Data(this.sets, this.other, this.minutes, this.body, this.sessions);
+  const _Data(this.sets, this.other, this.minutes, this.body);
 }
 
 class LiftChart extends StatefulWidget {
@@ -56,11 +54,11 @@ class _LiftChartState extends State<LiftChart> {
     final ids = variants ? [for (final x in variantsOf(e, s.lib)) x.id] : [e.id];
     final sets = <SetLog>[for (final id in ids) ...await s.repo.setsOf(id)]..sort((a, b) => (a.at ?? DateTime(0)).compareTo(b.at ?? DateTime(0)));
     final other = compare == null ? const <SetLog>[] : await s.repo.setsOf(compare!.id);
-    final hist = await s.repo.history();
+    // every workout's length, not only the newest 500, and no day plans decoded (wave 3 A)
     final paused = await s.repo.pausedMsAll(); // A3: paused time is not workout time
-    final minutes = {for (final h in hist) if (h.finished != null) h.id: activeMinutes(h.started, h.finished, paused[h.id] ?? 0)};
+    final minutes = {for (final (id, st, fin) in await s.repo.workoutTimes()) id: activeMinutes(st, fin, paused[id] ?? 0)};
     final body = [for (final b in await s.repo.bodyLog()) if (b.$3 != null) (b.$2, b.$3!)];
-    return _Data(sets, other, minutes, body, {for (final h in hist) h.id: h});
+    return _Data(sets, other, minutes, body);
   }
 
   void _reload() => setState(() {
@@ -242,17 +240,25 @@ class _LiftChartState extends State<LiftChart> {
   /// A tapped point (F255): that workout's sets; tap again (Open) for the whole workout.
   Widget _point(_Data d, Pt p) {
     final sets = [for (final x in d.sets) if (x.sessionId == p.session && x.counts) x];
-    final ses = d.sessions[p.session];
+    final has = d.minutes.containsKey(p.session); // a finished workout: it opens (read on tap, any age)
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Row(children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(fmtDate(p.at), style: const TextStyle(fontWeight: FontWeight.w600)),
-            Dim(sets.map((x) => '${s.lib.byId(x.exerciseId)?.id == e.id ? '' : '${s.lib.byId(x.exerciseId)?.name}: '}${fmtWeight(x.kg, s.unit)}×${x.reps}').join(', '), size: 12),
+            Dim(sets.map((x) => '${s.lib.byId(x.exerciseId)?.id == e.id ? '' : '${s.lib.byId(x.exerciseId)?.name}: '}${fmtWeight(x.kg, s.unitFor(x.exerciseId))}×${x.reps}').join(', '), size: 12),
           ]),
         ),
-        if (ses != null) TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SessionDetail(s: s, session: ses))), child: const Text('Open')),
+        if (has)
+          TextButton(
+            key: const Key('chartOpen'),
+            onPressed: () async {
+              final ses = await s.repo.session(p.session);
+              if (ses != null && mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => SessionDetail(s: s, session: ses)));
+            },
+            child: const Text('Open'),
+          ),
       ]),
     );
   }

@@ -379,7 +379,9 @@ void main() {
       expect(meetPhases(10), [...List.filled(5, 'strength'), 'peak', 'peak', 'peak', 'taper', 'meet']);
       expect(meetPhases(4), ['peak', 'peak', 'taper', 'meet']);
       expect(meetPhases(3), ['peak', 'taper', 'meet']);
-      expect(meetPhases(1), meetPhases(3), reason: 'too close: the shortest layout');
+      expect(meetPhases(2), ['taper', 'meet'], reason: 'too close: only the last weeks, so the meet week is the meet (wave 3 A)');
+      expect(meetPhases(1), ['meet']);
+      expect(meetPhases(0), ['meet'], reason: 'a past date: the shortest layout');
       expect(meetPhases(30).length, meetMaxWeeks);
     });
 

@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../domain/exercise.dart';
 import '../domain/library.dart';
 import '../domain/units.dart';
+import 'past_workouts.dart' show PastWorkouts;
 import 'repo.dart';
 
 /// Every logged set as a CSV in the column layout Strong uses, which Hevy, Liftosaur and most
@@ -12,6 +13,7 @@ const csvHeader = ['Date', 'Workout Name', 'Duration', 'Exercise Name', 'Set Ord
 
 Future<String> exportCsv(Repo r, Library lib, Unit unit) async {
   final rows = <List<String>>[csvHeader];
+  final paused = await r.pausedMsAll(); // left out of the duration (wave 3 A)
   for (final s in await r.db.query('session', orderBy: 'started')) {
     final sets = await r.db.query('set_log', where: 'session_id = ?', whereArgs: [s['id']], orderBy: 'ord, at');
     if (sets.isEmpty) continue;
@@ -36,7 +38,7 @@ Future<String> exportCsv(Repo r, Library lib, Unit unit) async {
       rows.add([
         csvDate(started),
         name,
-        csvDuration(Duration(milliseconds: end - (s['started'] as int))),
+        csvDuration(Duration(milliseconds: (end - (s['started'] as int) - (paused[s['id']] ?? 0)).clamp(0, 1 << 52))),
         e?.name ?? id,
         mark ?? '${order[id]}',
         csvNum(toUnit(x.kg, unit)),

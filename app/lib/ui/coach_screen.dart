@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../ai/log_ask.dart';
 import '../ai/quick.dart';
 import '../ai/tools.dart';
 import '../services/handoff.dart';
 import 'ai_sheet.dart';
 import 'app_state.dart';
+import 'history_screen.dart' show SessionDetail;
 import 'theme.dart';
 import 'today_screen.dart';
 import 'widgets.dart';
@@ -24,7 +26,9 @@ class _Turn {
   List<String> did = const []; // done
   final List<String> problems; // the AI tried a change the app refused
   int? change; // index into s.aiChanges when done (for Undo)
-  _Turn(this.q, this.answer, {this.pending = const [], this.problems = const []});
+  final String looked; // wave 3 D2: what a log question looked for ("I looked for: ...")
+  final List<(String, DateTime)> workouts; // D2: the workouts behind a log answer (tap to open)
+  _Turn(this.q, this.answer, {this.pending = const [], this.problems = const [], this.looked = '', this.workouts = const []});
 }
 
 /// Ask AI: questions about training, or tell it to set things up ("shoulders, arms and chest
@@ -59,6 +63,8 @@ class _CoachScreenState extends State<CoachScreen> {
     'Remind me to train Monday, Wednesday and Friday at 6 pm.',
     'My bench has been stuck for 3 weeks. What should I change?',
     'What can I do instead of squats if my knees hurt?',
+    'When did I last squat 140?', // wave 3 D2: answered on the phone from your log
+    'How many sets of chest last week?',
   ];
 
   Future<void> _send([String? text]) async {
@@ -70,13 +76,20 @@ class _CoachScreenState extends State<CoachScreen> {
     // Everyday requests the app handles by itself (instant, no AI). An AI service with a key gets
     // the request instead, since it can follow extra wishes ("heavy", "no machines").
     final ai = s.settings;
-    final quick = (!ai.aiOn || ai.ai.isOnDevice || ai.ai.isHandoff) ? quickCommand(t, s) : null;
+    // wave 3 D2: a question about your own log is answered on the phone from the database (any
+    // AI setting, AI off too); nothing is sent anywhere for it
+    final log = await answerLogQuestion(s, t);
+    if (!mounted) return;
+    final quick = log == null && (!ai.aiOn || ai.ai.isOnDevice || ai.ai.isHandoff) ? quickCommand(t, s) : null;
     final _Turn turn;
-    if (quick != null) {
+    if (log != null) {
+      turn = _Turn(t, log.text, looked: log.lookedFor, workouts: log.workouts);
+    } else if (quick != null) {
       turn = _Turn(t, quick.say, pending: quick.actions);
     } else if (!ai.aiOn) {
       turn = _Turn(t, "The AI is off, so I only understand simple requests, like: 'set me up a chest and arms workout', "
-          "'remind me Monday and Thursday at 6 pm', '2 minutes rest', 'I only have 30 minutes', 'the bench is taken'. "
+          "'remind me Monday and Thursday at 6 pm', '2 minutes rest', 'I only have 30 minutes', 'the bench is taken', "
+          "and questions about your log, like 'when did I last squat 140?' or 'best bench this year'. "
           'Turn the AI on in Settings for anything else.');
     } else {
       // A chat app can only answer in words; the tools need a reply the app receives itself.
@@ -89,7 +102,8 @@ class _CoachScreenState extends State<CoachScreen> {
         });
         return;
       }
-      turn = ai.ai.isHandoff ? _Turn(t, plainText(a)) : _fromReply(t, a);
+      turn = ai.ai.isHandoff ? _Turn(t, plainText(a)) : await _fromReply(t, a);
+      if (!mounted) return;
     }
     // Auto never runs a step that always asks (taking out an import): it waits for Apply
     if (turn.pending.isNotEmpty && s.settings.aiAuto && !turn.pending.any((a) => a.alwaysAsk)) await _apply(turn);
@@ -101,12 +115,22 @@ class _CoachScreenState extends State<CoachScreen> {
     });
   }
 
-  _Turn _fromReply(String asked, String a) {
-    final r = parseToolReply(a, widget.s);
-    final say = plainText(r.say.isEmpty && r.actions.isNotEmpty ? 'Done.' : r.say);
+  Future<_Turn> _fromReply(String asked, String a) async {
+    // D2: an ASK line is a look-up in the log, run here on the phone (read only); its answer is
+    // shown, not sent back
+    final (rest, looks) = await runAskLines(widget.s, a);
+    final r = parseToolReply(rest, widget.s);
+    var say = plainText(r.say.isEmpty && r.actions.isNotEmpty ? 'Done.' : r.say);
+    if (looks.isNotEmpty) say = [if (say.isNotEmpty) say, for (final l in looks) l.text].join('\n\n');
     // the changes that work are kept (Apply / Auto as usual); the ones the app refused are listed with why
     final ok = widget.s.settings.ai.isOnDevice ? tidyActions(r.actions, asked) : r.actions;
-    return _Turn(asked, say, pending: ok, problems: r.errors);
+    return _Turn(asked, say, pending: ok, problems: r.errors, looked: looks.map((l) => l.lookedFor).where((x) => x.isNotEmpty).join(' '), workouts: [for (final l in looks) ...l.workouts]);
+  }
+
+  Future<void> _openWorkout(String id) async {
+    final ses = await widget.s.repo.session(id);
+    if (ses == null || !mounted) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => SessionDetail(s: widget.s, session: ses)));
   }
 
   Future<void> _apply(_Turn t) async {
@@ -187,6 +211,12 @@ class _CoachScreenState extends State<CoachScreen> {
                   decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(14)),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     if (t.answer.isNotEmpty) SelectableText(t.answer, style: const TextStyle(height: 1.4)),
+                    if (t.looked.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Dim(t.looked, size: 12)),
+                    if (t.workouts.isNotEmpty)
+                      Wrap(spacing: 6, runSpacing: 4, children: [
+                        for (final (id, at) in t.workouts.take(6))
+                          ActionChip(key: Key('logWorkout-$id'), avatar: const Icon(Icons.history, size: 16), label: Text('Open ${fmtShortDay(at)}'), onPressed: () => _openWorkout(id)),
+                      ]),
                     if (t.problems.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       Text(t.pending.isEmpty && t.did.isEmpty ? 'It tried to change something, but the app said no, so nothing changed:' : 'The app said no to these (the other changes are fine):', style: TextStyle(color: C.gold)),
@@ -306,3 +336,6 @@ class _AiChangesScreenState extends State<AiChangesScreen> {
     );
   }
 }
+
+/// "3 Nov" for a workout chip.
+String fmtShortDay(DateTime d) => '${d.day} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.month - 1]}';

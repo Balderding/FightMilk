@@ -90,12 +90,12 @@ class ExPhotoThumb extends StatelessWidget {
           builder: (d) => Dialog(
             backgroundColor: C.card,
             insetPadding: const EdgeInsets.all(12),
-            child: InkWell(onTap: () => Navigator.pop(d), child: InteractiveViewer(child: Image.file(File(f), fit: BoxFit.contain))),
+            child: InkWell(onTap: () => Navigator.pop(d), child: InteractiveViewer(child: Image.file(File(f), fit: BoxFit.contain, cacheWidth: (2 * MediaQuery.sizeOf(d).width * MediaQuery.devicePixelRatioOf(d)).round()))),
           ),
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(12),
-          child: Image.file(File(f), width: size, height: size, fit: BoxFit.cover, errorBuilder: (_, _, _) => SizedBox(width: size, height: size, child: const Icon(Icons.broken_image))),
+          child: Image.file(File(f), width: size, height: size, fit: BoxFit.cover, cacheWidth: (2 * size * MediaQuery.devicePixelRatioOf(context)).round(), errorBuilder: (_, _, _) => SizedBox(width: size, height: size, child: const Icon(Icons.broken_image))),
         ),
       ),
     );

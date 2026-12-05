@@ -16,6 +16,7 @@ import '../domain/superset.dart';
 import '../domain/units.dart';
 import '../domain/volume.dart';
 import '../ui/app_state.dart';
+import 'log_query.dart' show logToolHelp;
 import 'plan_json.dart';
 import '../data/export.dart' show ExportKind, exportLabel;
 
@@ -169,6 +170,7 @@ DO: goal volume <tonnes> [by YYYY-MM-DD]               tonnes lifted a month
 DO: goal remove <n>               remove the nth goal (1 = first)
 DO: program start <description>   also works with a description, e.g. "program start 531 bbb 4 days"
 
+${logToolHelp()}
 "today" changes only today's workout; "always" also changes the plan.
 Use only exercise ids from the exercise list. Never invent ids.
 ''';

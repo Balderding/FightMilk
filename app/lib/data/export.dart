@@ -15,7 +15,7 @@ import 'backup.dart';
 import 'csv_export.dart';
 import 'pdf.dart';
 import 'xlsx.dart';
-import 'past_workouts.dart' show activeMinutes;
+import 'past_workouts.dart' show PastWorkouts, activeLength, activeMinutes;
 import 'repo.dart';
 
 /// Every way data leaves the app as a file (batch 20, F310-F320). Nothing here sends anything:
@@ -98,11 +98,16 @@ class _Workout {
   final String id, name, note;
   final DateTime start, end;
   final List<SetLog> sets;
-  _Workout(this.id, this.name, this.note, this.start, this.end, this.sets);
+  final int pausedMs; // left out of every length (wave 3 A: exports still counted paused time)
+  _Workout(this.id, this.name, this.note, this.start, this.end, this.sets, [this.pausedMs = 0]);
+
+  /// How long it was trained, paused time left out.
+  Duration get length => activeLength(start, end, pausedMs);
 }
 
 Future<List<_Workout>> _workouts(Repo r, ExportOptions o) async {
   final out = <_Workout>[];
+  final paused = await r.pausedMsAll();
   for (final s in await r.db.query('session', where: 'finished IS NOT NULL', orderBy: 'started')) {
     final start = DateTime.fromMillisecondsSinceEpoch(s['started'] as int);
     if (!o.inRange(start)) continue;
@@ -114,7 +119,7 @@ Future<List<_Workout>> _workouts(Repo r, ExportOptions o) async {
     } catch (_) {
       name = 'Workout';
     }
-    out.add(_Workout(s['id'] as String, name, s['note'] as String? ?? '', start, DateTime.fromMillisecondsSinceEpoch(s['finished'] as int), sets));
+    out.add(_Workout(s['id'] as String, name, s['note'] as String? ?? '', start, DateTime.fromMillisecondsSinceEpoch(s['finished'] as int), sets, paused[s['id']] ?? 0));
   }
   return out;
 }
@@ -186,7 +191,7 @@ Future<String> _strong(Repo r, Library lib, ExportOptions o) async {
       if (mark == null) order[x.exerciseId] = (order[x.exerciseId] ?? 0) + 1;
       final rpe = x.rpeOrEffort;
       rows.add([
-        csvDate(w.start), w.name, csvDuration(w.end.difference(w.start)), e?.name ?? x.exerciseId, mark ?? '${order[x.exerciseId]}', //
+        csvDate(w.start), w.name, csvDuration(w.length), e?.name ?? x.exerciseId, mark ?? '${order[x.exerciseId]}', //
         csvNum(toUnit(x.kg, o.unit)), e?.timed == true ? '0' : '${x.reps}', csvNum(x.meters ?? 0), '${x.secs ?? (e?.timed == true ? x.reps : 0)}',
         [if (x.side.isNotEmpty) x.side == 'L' ? 'left' : 'right', if (x.note.isNotEmpty) x.note].join('; '), w.note, rpe == null ? '' : csvNum(rpe),
       ]);
@@ -288,7 +293,7 @@ Future<List<List<String>>> _workoutRows(Repo r, Library lib, ExportOptions o) as
     final work = [for (final x in w.sets) if (x.type != SetType.warmup) x];
     final vol = work.fold<double>(0, (a, x) => a + x.kg * x.reps);
     final names = <String>{for (final x in w.sets) lib.byId(x.exerciseId)?.name ?? x.exerciseId};
-    rows.add([csvDate(w.start), w.name, '${w.end.difference(w.start).inMinutes}', '${work.length}', csvNum(toUnit(vol, o.unit).roundToDouble()), names.join(', '), w.note]);
+    rows.add([csvDate(w.start), w.name, '${w.length.inMinutes}', '${work.length}', csvNum(toUnit(vol, o.unit).roundToDouble()), names.join(', '), w.note]);
   }
   return rows;
 }
@@ -310,7 +315,7 @@ Future<Uint8List> reportPdf(Repo r, Library lib, ExportOptions o, {List<Map<Stri
   y += 26;
   final work = [for (final w in ws) for (final x in w.sets) if (x.type != SetType.warmup) x];
   final vol = work.fold<double>(0, (a, x) => a + x.kg * x.reps);
-  final mins = ws.fold<int>(0, (a, w) => a + w.end.difference(w.start).inMinutes);
+  final mins = ws.fold<int>(0, (a, w) => a + w.length.inMinutes);
   for (final (k, v) in [('Workouts', '${ws.length}'), ('Sets', '${work.length}'), ('Volume', '${fmtNum(toUnit(vol, u).roundToDouble())} ${unitLabel(u)}'), ('Time', '${mins ~/ 60} h ${mins % 60} min')]) {
     pg.box(40 + [('Workouts'), ('Sets'), ('Volume'), ('Time')].indexOf(k) * 130.0, y, 120, 44, fill: 0.95, gray: 0.8);
     final x0 = 48 + [('Workouts'), ('Sets'), ('Volume'), ('Time')].indexOf(k) * 130.0;
@@ -380,7 +385,7 @@ Future<Uint8List> reportPdf(Repo r, Library lib, ExportOptions o, {List<Map<Stri
     final names = <String>{for (final x in w.sets) lib.byId(x.exerciseId)?.name ?? x.exerciseId}.join(', ');
     pg.text(40, y, _stamp(w.start), size: 9);
     pg.text(110, y, fit(w.name, 26), size: 9);
-    pg.text(250, y, '${w.end.difference(w.start).inMinutes}', size: 9);
+    pg.text(250, y, '${w.length.inMinutes}', size: 9);
     pg.text(285, y, '${w.sets.where((x) => x.type != SetType.warmup).length}', size: 9);
     pg.text(320, y, fit(names, 52), size: 9);
     y += 14;
@@ -511,7 +516,7 @@ Future<List<List<String>>> _recordsRows(Repo r, Library lib, Unit u) async {
 Future<String> workoutsText(Repo r, Library lib, ExportOptions o) async {
   final b = StringBuffer('# FightMilk workouts\n');
   for (final w in await _workouts(r, o)) {
-    b.write('\n${workoutText(w.name, w.start, w.end, w.sets, lib, o.unit, note: w.note)}');
+    b.write('\n${workoutText(w.name, w.start, w.end, w.sets, lib, o.unit, note: w.note, pausedMs: w.pausedMs)}');
   }
   return b.toString();
 }
@@ -548,11 +553,11 @@ Future<String> _tcx(Repo r, Library lib, ExportOptions o) async {
   final b = StringBuffer('<?xml version="1.0" encoding="UTF-8"?>\n'
       '<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">\n<Activities>\n');
   for (final w in await _workouts(r, o)) {
-    final secs = w.end.difference(w.start).inSeconds;
+    final secs = w.length.inSeconds;
     b.write('<Activity Sport="Other">\n<Id>${_iso(w.start)}</Id>\n<Lap StartTime="${_iso(w.start)}">\n'
         '<TotalTimeSeconds>$secs</TotalTimeSeconds>\n<DistanceMeters>0</DistanceMeters>\n<Calories>0</Calories>\n'
         '<Intensity>Active</Intensity>\n<TriggerMethod>Manual</TriggerMethod>\n</Lap>\n'
-        '<Notes>${_xml(workoutText(w.name, w.start, w.end, w.sets, lib, o.unit, note: w.note))}</Notes>\n</Activity>\n');
+        '<Notes>${_xml(workoutText(w.name, w.start, w.end, w.sets, lib, o.unit, note: w.note, pausedMs: w.pausedMs))}</Notes>\n</Activity>\n');
   }
   b.write('</Activities>\n</TrainingCenterDatabase>\n');
   return b.toString();

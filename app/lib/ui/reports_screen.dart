@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../data/past_workouts.dart' show PastWorkouts;
 import '../data/repo.dart';
 import '../domain/exercise.dart';
 import '../domain/reports.dart';
@@ -25,15 +26,21 @@ class _All {
   final List<SetLog> sets;
   final List<(DateTime, double)> body;
   final List<Session> sessions;
-  const _All(this.ws, this.sets, this.body, this.sessions);
+  final ReportIndex ix; // each lift's sets and records, found once for all the reports (wave 3 B)
+  _All(this.ws, this.sets, this.body, this.sessions) : ix = ReportIndex(sets);
 }
 
-Future<_All> _loadAll(AppState s) async => _All(await s.workouts(), await s.allSets(), await s.bodySeries(), await s.repo.history(limit: 100000));
+Future<_All> _loadAll(AppState s) async {
+  final h = await s.repo.history(limit: 100000); // read once: the workouts come from it too (wave 3 B)
+  return _All(s.workoutsOf(h, await s.repo.pausedMsAll()), await s.allSets(), await s.bodySeries(), h);
+}
 
 Widget _loader(AppState s, Widget Function(_All a) child) => CachedFuture<_All>(
       cacheKey: s.historyVersion,
       load: () => _loadAll(s),
-      builder: (c, snap) => snap.data == null ? const Center(child: CircularProgressIndicator()) : child(snap.data!),
+      builder: (c, snap) => snap.hasError
+          ? LoadFailed(error: snap.error, stack: snap.stackTrace, what: 'your reports') // not an endless spinner (wave 3 A)
+          : (snap.data == null ? const Center(child: CircularProgressIndicator()) : child(snap.data!)),
     );
 
 String _hours(int minutes) => minutes < 60 ? '$minutes min' : '${(minutes / 60).toStringAsFixed(minutes < 600 ? 1 : 0)} h';
@@ -158,7 +165,7 @@ Widget _reportCard(AppState s, String title, Report r, {Report? vs, String vsLab
         row('Lifted', bigWeight(r.volume, u), vs == null ? '' : ch(r.volume, vs.volume), vs2 == null ? '' : ch(r.volume, vs2.volume)),
         row('Time', _hours(r.minutes), vs == null ? '' : ch(r.minutes, vs.minutes), vs2 == null ? '' : ch(r.minutes, vs2.minutes)),
         row('Records', '${r.records}', vs == null ? '' : ch(r.records, vs.records), vs2 == null ? '' : ch(r.records, vs2.records)),
-        if (r.bodyChange != null) row('Body weight', '${r.bodyChange! >= 0 ? '+' : ''}${fmtWeight(r.bodyChange!, u)} ${unitLabel(u)}'),
+        if (r.bodyChange != null) row('Body weight', '${r.bodyChange! >= 0 ? '+' : '−'}${fmtBodyChange(r.bodyChange!.abs(), s.bodyUnit)}'), // in the body unit (wave 3 A)
         if (ms.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Dim('Sets per muscle: ${ms.take(8).map((m) => '${muscleName(m.key).toLowerCase()} ${fmtSets(m.value)}').join(', ')}', size: 12)),
         if (r.mostDone.isNotEmpty) Dim('Most done: ${r.mostDone.take(3).map((x) => '${x.$1.name} (${x.$2} set${x.$2 == 1 ? '' : 's'})').join(', ')}', size: 12),
         if (r.mostImproved.isNotEmpty) Dim('Most improved: ${r.mostImproved.take(3).map((x) => '${x.$1.name} +${fmtWeight(x.$2, u)} ${unitLabel(u)}').join(', ')}', size: 12),
@@ -240,8 +247,8 @@ class _MonthTabState extends State<_MonthTab> {
     final months = monthsWithWorkouts(a.ws);
     if (months.isEmpty) return const Center(child: Dim('No workouts yet.'));
     final cur = m ?? months.first;
-    final r = reportFor(cur, DateTime(cur.year, cur.month + 1), a.ws, a.sets, s.lib, body: a.body);
-    final prev = reportFor(DateTime(cur.year, cur.month - 1), cur, a.ws, a.sets, s.lib);
+    final r = reportFor(cur, DateTime(cur.year, cur.month + 1), a.ws, a.sets, s.lib, body: a.body, ix: a.ix);
+    final prev = reportFor(DateTime(cur.year, cur.month - 1), cur, a.ws, a.sets, s.lib, ix: a.ix);
     return ListView(padding: const EdgeInsets.all(12), children: [
       SizedBox(
         height: 40,
@@ -271,8 +278,7 @@ class _YearTab extends StatelessWidget {
     return ListView(padding: const EdgeInsets.all(12), children: [
       for (final y in years)
         () {
-          final w = yearWrap(y, a.ws, a.sets, s.lib, perWeek: s.perWeekGoal, away: s.awayWeeks);
-          final r = reportFor(DateTime(y), DateTime(y + 1), a.ws, a.sets, s.lib, body: a.body);
+          final w = yearWrap(y, a.ws, a.sets, s.lib, perWeek: s.perWeekGoal, away: s.awayWeeks, ix: a.ix);
           return Card(
             child: Padding(
               padding: const EdgeInsets.all(12),
@@ -284,7 +290,7 @@ class _YearTab extends StatelessWidget {
                 Dim('${w.records} records · longest run: ${w.longestStreak} weeks on plan', size: 12),
                 if (w.bestMonth != null) Dim('Best month: ${_monthNames[w.bestMonth!.month - 1]}', size: 12),
                 if (w.favourite != null) Dim('Favourite lift: ${w.favourite!.name}', size: 12),
-                Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: () => _recap(context, s, '$y', r), icon: const Icon(Icons.auto_stories_outlined), label: const Text('Recap pages'))),
+                Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: () => _recap(context, s, '$y', reportFor(DateTime(y), DateTime(y + 1), a.ws, a.sets, s.lib, body: a.body, ix: a.ix)), icon: const Icon(Icons.auto_stories_outlined), label: const Text('Recap pages'))),
               ]),
             ),
           );
@@ -306,7 +312,7 @@ class _DatesTabState extends State<_DatesTab> {
   @override
   Widget build(BuildContext context) {
     final s = widget.s, a = widget.a;
-    final r = reportFor(dayOf(range.start), addDays(dayOf(range.end), 1), a.ws, a.sets, s.lib, body: a.body);
+    final r = reportFor(dayOf(range.start), addDays(dayOf(range.end), 1), a.ws, a.sets, s.lib, body: a.body, ix: a.ix);
     return ListView(padding: const EdgeInsets.all(12), children: [
       OutlinedButton.icon(
         onPressed: () async {
@@ -329,7 +335,7 @@ class _AllTimeTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final u = s.unit;
-    final r = reportFor(DateTime(2000), DateTime.now().add(const Duration(days: 1)), a.ws, a.sets, s.lib);
+    final r = reportFor(DateTime(2000), DateTime.now().add(const Duration(days: 1)), a.ws, a.sets, s.lib, ix: a.ix);
     final (h, m, l) = repSplit(a.sets);
     final run = runningVolume(a.ws, a.sets);
     final grid = whenGrid(a.ws);
@@ -420,7 +426,7 @@ Future<void> _recap(BuildContext context, AppState s, String title, Report r) =>
               builder: (c) => IconButton(
                 tooltip: 'Share as a picture',
                 icon: const Icon(Icons.share),
-                onPressed: () => shareCardSheet(c, recapCard(title, r, u), withBody: r.bodyChange == null ? null : recapCard(title, r, u, body: true)),
+                onPressed: () => shareCardSheet(c, recapCard(title, r, u), withBody: r.bodyChange == null ? null : recapCard(title, r, u, body: true, bodyUnit: s.bodyUnit)),
               ),
             ),
           ]),
@@ -596,7 +602,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 }(),
             ],
           ),
-          Dim(planned.isEmpty ? 'Filled: you trained (tap for the workout). Pick training days (Setup → More choices) to see them ahead here and move them.' : 'Filled: you trained (tap for the workout). Ringed: a planned day ahead (tap to move it to another day).', size: 12),
+          Dim(planned.isEmpty ? 'Filled: you trained (tap for the workout). Pick training days (Settings → Gyms & equipment → Your setup → More choices) to see them ahead here and move them.' : 'Filled: you trained (tap for the workout). Ringed: a planned day ahead (tap to move it to another day).', size: 12),
           const SizedBox(height: 12),
           // the calendar filter (F290)
           Card(
@@ -801,7 +807,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
                 enableIMEPersonalizedLearning: !keyboardHidden,
                 controller: value,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: InputDecoration(labelText: kind == 'reps' ? 'Reps in one set' : (kind == 'volume' ? 'Tonnes a month' : 'Target'), suffixText: kind == 'reps' ? 'reps' : (kind == 'volume' ? 't' : unitLabel(s.unit))),
+                decoration: InputDecoration(labelText: kind == 'reps' ? 'Reps in one set' : (kind == 'volume' ? 'Tonnes a month' : 'Target'), suffixText: kind == 'reps' ? 'reps' : (kind == 'volume' ? 't' : (kind == 'body' ? bodyLabel(s.bodyUnit) : unitLabel(s.unit)))),
               ),
               const SizedBox(height: 6),
               if (kind != 'volume') // a monthly total starts fresh each month: no date
@@ -820,9 +826,10 @@ class _GoalsScreenState extends State<GoalsScreen> {
         ),
       ),
     );
-    final v = double.tryParse(value.text.replaceAll(',', '.'));
+    // a body-weight goal is typed in the body unit (stone too: "12 4"), not the lifts' unit (wave 3 A)
+    final v = kind == 'body' ? parseBody(value.text, s.bodyUnit) : double.tryParse(value.text.replaceAll(',', '.'));
     if (ok != true || v == null || v <= 0 || ((kind == 'lift' || kind == 'reps') && ex == null)) return;
-    await s.addAim(kind, kind == 'reps' || kind == 'volume' ? v : fromUnit(v, s.unit), exercise: ex ?? '', by: kind == 'volume' ? null : by);
+    await s.addAim(kind, kind == 'reps' || kind == 'volume' || kind == 'body' ? v : fromUnit(v, s.unit), exercise: ex ?? '', by: kind == 'volume' ? null : by);
     // already past a lift or reps target: say so (it counts as reached, review 3 P1-2)
     final g = s.aims.last;
     final st = aimState(g, await s.aimSeries(g), DateTime.now());
@@ -835,7 +842,10 @@ class _AimCard extends StatelessWidget {
   final Aim a;
   const _AimCard({required this.s, required this.a});
 
-  String _v(double x) => a.kind == 'reps' ? '${x.round()} reps' : (a.kind == 'volume' ? '${fmtNum(x)} t' : '${fmtWeight(x, s.unit)} ${unitLabel(s.unit)}');
+  String _v(double x) => a.kind == 'reps' ? '${x.round()} reps' : (a.kind == 'volume' ? '${fmtNum(x)} t' : (a.kind == 'body' ? fmtBody(x, s.bodyUnit) : '${fmtWeight(x, s.unit)} ${unitLabel(s.unit)}'));
+
+  /// A difference: body weight reads as a change ("5 lb" for stone users).
+  String _d(double x) => a.kind == 'body' ? fmtBodyChange(x, s.bodyUnit) : _v(x);
 
   @override
   Widget build(BuildContext context) => CachedFuture<List<Pt>>(
@@ -872,7 +882,7 @@ class _AimCard extends StatelessWidget {
                       if (st.reached)
                         'reached'
                       else if (!st.waiting) ...[
-                        a.by == null ? '${_v((a.target - st.now).abs())} to go' : '${_v((a.target - st.now).abs())} to go by ${fmtDate(a.by!)}',
+                        a.by == null ? '${_d((a.target - st.now).abs())} to go' : '${_d((a.target - st.now).abs())} to go by ${fmtDate(a.by!)}',
                         if (st.onTrack == true) 'on track',
                         // the gold bar says it in words too, never by colour alone (F360)
                         if (st.onTrack == false) 'slower than that date needs',

@@ -69,6 +69,9 @@ void main() {
     theme: 'contrast',
     twoPane: false,
     workoutNotice: false,
+    fewestPlates: true,
+    rirCheck: true,
+    repsLeftRow: false,
   );
 
   String enc(Object? v) => jsonEncode(v);
@@ -123,6 +126,8 @@ void main() {
       effortRamp: odd.effortRamp, setNudge: odd.setNudge, maxDeload: odd.maxDeload,
       theme: odd.theme, twoPane: odd.twoPane,
       workoutNotice: odd.workoutNotice,
+      fewestPlates: odd.fewestPlates, rirCheck: odd.rirCheck,
+      repsLeftRow: odd.repsLeftRow,
     );
     expect(enc(s.toJson()), enc(odd.toJson()));
   });

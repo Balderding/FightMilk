@@ -59,9 +59,10 @@ CardData workoutCard(String name, DateTime start, DateTime? end, List<SetLog> se
       for (final e in by.entries.take(7))
         () {
           final ex = lib.byId(e.key);
-          final best = e.value.reduce((a, b) => a.kg * (1 + a.reps / 30) >= b.kg * (1 + b.reps / 30) ? a : b);
+          final best = e.value.reduce((a, b) => e1rm(a.kg, a.reps) >= e1rm(b.kg, b.reps) ? a : b); // the active formula (wave 3 A)
           if (ex?.cardio == true) return '${ex!.name}: ${cardioSetText(e.value.last, ex, u)}'; // C17
-          return '${ex?.name ?? e.key}: ${e.value.length} × ${ex?.timed == true ? '${best.secs ?? best.reps} s' : '${best.kg > 0 ? '${fmtWeight(best.kg, u)} ${unitLabel(u)} × ' : ''}${best.reps}'}';
+          final eu = ex == null ? u : unitOfEx(ex, u); // the lift's own unit (wave 3 A)
+          return '${ex?.name ?? e.key}: ${e.value.length} × ${ex?.timed == true ? '${best.secs ?? best.reps} s' : '${best.kg > 0 ? '${fmtWeight(best.kg, eu)} ${unitLabel(eu)} × ' : ''}${best.reps}'}';
         }(),
       if (by.length > 7) '+ ${by.length - 7} more',
     ],
@@ -78,7 +79,7 @@ CardData recordCard(Exercise e, Rec r, Unit u) => CardData(
     );
 
 /// [body]: the body weight change goes on the card only when the person turned it on.
-CardData recapCard(String title, Report r, Unit u, {bool body = false}) => CardData(
+CardData recapCard(String title, Report r, Unit u, {bool body = false, BodyUnit? bodyUnit}) => CardData(
       kicker: 'Recap',
       title: title,
       stats: [('Workouts', '${r.workouts}'), ('Lifted', bigWeight(r.volume, u)), ('Records', '${r.records}')],
@@ -86,7 +87,7 @@ CardData recapCard(String title, Report r, Unit u, {bool body = false}) => CardD
         if (r.minutes > 0) '${r.minutes ~/ 60} h ${r.minutes % 60} min of training',
         if (r.mostDone.isNotEmpty) 'Most done: ${r.mostDone.first.$1.name}',
         if (r.mostImproved.isNotEmpty) 'Most improved: ${r.mostImproved.first.$1.name} +${fmtWeight(r.mostImproved.first.$2, u)} ${unitLabel(u)}',
-        if (body && r.bodyChange != null) 'Body weight ${r.bodyChange! >= 0 ? '+' : '−'}${fmtWeight(r.bodyChange!.abs(), u)} ${unitLabel(u)}',
+        if (body && r.bodyChange != null) 'Body weight ${r.bodyChange! >= 0 ? '+' : '−'}${fmtBodyChange(r.bodyChange!.abs(), bodyUnit ?? bodyUnitOf('', u))}', // the body unit (wave 3 A)
       ],
       file: 'fightmilk-recap-${_f(title)}',
     );

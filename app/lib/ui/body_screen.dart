@@ -515,7 +515,7 @@ class _PhotosCardState extends State<_PhotosCard> {
                         margin: const EdgeInsets.only(right: 6),
                         decoration: BoxDecoration(border: Border.all(color: picked.contains(ph['id']) ? C.gold : Colors.transparent, width: 2)),
                         child: Column(children: [
-                          Expanded(child: Image.file(File(s.photoPath(ph)), width: 70, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox(width: 70, child: Icon(Icons.broken_image)))),
+                          Expanded(child: Image.file(File(s.photoPath(ph)), width: 70, fit: BoxFit.cover, cacheWidth: _thumbPx(context, 92), errorBuilder: (_, _, _) => const SizedBox(width: 70, child: Icon(Icons.broken_image)))),
                           Dim(fmtDate(DateTime.fromMillisecondsSinceEpoch(ph['at'] as int)).split(' ').skip(1).join(' '), size: 12),
                         ]),
                       ),
@@ -536,7 +536,7 @@ class _PhotosCardState extends State<_PhotosCard> {
                         for (final id in picked)
                           Expanded(
                             child: Column(children: [
-                              Expanded(child: Image.file(File(s.photoPath(s.photos.firstWhere((x) => x['id'] == id))), fit: BoxFit.contain)),
+                              Expanded(child: Image.file(File(s.photoPath(s.photos.firstWhere((x) => x['id'] == id))), fit: BoxFit.contain, cacheWidth: _screenPx(context))),
                               Dim(fmtDate(DateTime.fromMillisecondsSinceEpoch(s.photos.firstWhere((x) => x['id'] == id)['at'] as int)), size: 12),
                             ]),
                           ),
@@ -596,3 +596,11 @@ class _WeighInReminderTileState extends State<WeighInReminderTile> {
         ),
       );
 }
+
+/// Photos are decoded at the size they are shown, not at the camera's 12-50 MP (wave 3 B: a strip
+/// of full-size thumbnails could run a phone out of memory). A thumbnail [side] dp across is
+/// decoded twice as wide, so a wide photo still covers its box sharply.
+int _thumbPx(BuildContext c, double side) => (2 * side * MediaQuery.devicePixelRatioOf(c)).round();
+
+/// A photo shown up to the screen's width: decoded at the screen's width in pixels.
+int _screenPx(BuildContext c) => (MediaQuery.sizeOf(c).width * MediaQuery.devicePixelRatioOf(c)).round();

@@ -2,7 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../domain/cardio.dart' show repsSuffix;
+import '../domain/cardio.dart' show cardioItem, repsSuffix;
+import '../domain/meet_prep.dart' show weeksToMeet;
 import '../domain/exercise.dart';
 import '../domain/plan.dart';
 import '../domain/program.dart';
@@ -19,6 +20,9 @@ import '../domain/plan_maker.dart';
 import 'timers_screen.dart';
 import 'app_state.dart';
 import 'log_screen.dart';
+import 'meet_day_screen.dart' show MeetDayCard;
+import 'meet_screen.dart' show MeetScreen, savedMeet;
+import 'muscle_review_screen.dart' show BlockReviewScreen;
 import 'pickers.dart';
 import 'reports_screen.dart';
 import 'setup_screen.dart';
@@ -83,6 +87,7 @@ class TodayScreen extends StatelessWidget {
                 Dim(plan.weeksPerCycle > 1
                     ? '${plan.name} · week ${s.programWeek.$1} of ${plan.weeksPerCycle} · cycle ${s.programWeek.$2} · ~${dayMinutes(day, s.lib)} min'
                     : 'Week ${s.week} · day ${di + 1} of ${plan.days.length} · ~${dayMinutes(day, s.lib)} min${(s.climbStep ?? 0) == 0 ? '' : ' · extras ${s.climbStep! > 0 ? '+' : ''}${s.climbStep} set'}'),
+                if (plan.program?.id == 'meet_prep') _MeetLine(s: s), // wave 3 C (UX 18)
                 if (s.carefulNote != null) Dim(s.carefulNote!, size: 12),
                 const SizedBox(height: 4),
                 ActionChip(
@@ -220,7 +225,19 @@ class TodayScreen extends StatelessWidget {
                 child: ListTile(
                   leading: Icon(Icons.trending_up, color: C.green),
                   title: const Text('After your last workout'),
-                  subtitle: Dim(s.programNotes.join('\n'), size: 12),
+                  subtitle: !s.blockReviewDue
+                      ? Dim(s.programNotes.join('\n'), size: 12)
+                      : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Dim(s.programNotes.join('\n'), size: 12),
+                          // wave 3 C (UX 12): the block review in one tap
+                          TextButton.icon(
+                            key: const Key('reviewNow'),
+                            style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 48)),
+                            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => BlockReviewScreen(s: s))),
+                            icon: Icon(Icons.flag, size: 18, color: C.gold),
+                            label: const Text('Review now'),
+                          ),
+                        ]),
                   trailing: TextButton(
                       onPressed: s.clearProgramNotes,
                       child: const Text('OK')),
@@ -284,6 +301,7 @@ class TodayScreen extends StatelessWidget {
                 ),
               ),
             if (s.session == null) WeekStripCard(s: s),
+            if (s.session == null) MeetDayCard(s: s), // wave 3 D1: one tap to Meet Day mode when a meet is set
             if (s.session == null && plan.program != null) _GraduateHint(s: s),
             if (s.session == null && s.soreToday.isNotEmpty) _SoreCard(s: s),
             if (s.session == null) _RecoveryCard(s: s),
@@ -321,11 +339,40 @@ class TodayScreen extends StatelessWidget {
   }
 }
 
-class _ExTile extends StatelessWidget {
+/// A look-up started in build, made again only after the app told the screens of a change while
+/// this screen is the one shown (wave 3 B): Today stays under the workout screen, and every set
+/// logged there used to make each item read its target again, unseen. Coming back to it, it reads
+/// them once.
+class _Fresh<T> {
+  Future<T>? _f;
+  int _epoch = -1;
+  Object? _key;
+
+  Future<T> get(BuildContext c, AppState s, Object key, Future<T> Function() load) {
+    final shown = ModalRoute.of(c)?.isCurrent ?? true; // also rebuilds this when the route shows again
+    if (_f == null || key != _key || (shown && _epoch != s.notifyEpoch)) {
+      _f = load();
+      _epoch = s.notifyEpoch;
+      _key = key;
+    }
+    return _f!;
+  }
+}
+
+class _ExTile extends StatefulWidget {
   final AppState s;
   final PlanItem item;
   final int index;
   const _ExTile({required this.s, required this.item, required this.index});
+  @override
+  State<_ExTile> createState() => _ExTileState();
+}
+
+class _ExTileState extends State<_ExTile> {
+  final _target = _Fresh<Target>();
+  AppState get s => widget.s;
+  PlanItem get item => widget.item;
+  int get index => widget.index;
 
   @override
   Widget build(BuildContext context) {
@@ -344,7 +391,7 @@ class _ExTile extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(e.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
               FutureBuilder<Target>(
-                future: s.targetFor(item),
+                future: _target.get(context, s, item, () => s.targetFor(item)),
                 builder: (c, snap) {
                   final t = snap.data;
                   final reps = item.repLow == item.repHigh ? '${item.repLow}' : '${item.repLow}-${item.repHigh}';
@@ -492,12 +539,20 @@ Future<void> quickWorkout(BuildContext context, AppState s) async {
   const areas = {'chest': 'Chest', 'back': 'Back', 'shoulders': 'Shoulders', 'arms': 'Arms', 'legs': 'Legs', 'glutes': 'Glutes', 'core': 'Core', 'full': 'Full body'};
   final picked = <String>{};
   var mins = s.profile?.minutes ?? 60;
+  // wave 3 C (UX 13): cardio on its own (or after the lifts); the machine used last comes first
+  final machines = [for (final e in s.lib.all) if (e.cardio && !s.lib.hidden.contains(e.id)) e];
+  final recent = await s.repo.loggedExercises();
+  machines.sort((a, b) => (recent.contains(a.id) ? recent.indexOf(a.id) : 9999).compareTo(recent.contains(b.id) ? recent.indexOf(b.id) : 9999));
+  var cardio = false;
+  Exercise? machine = machines.firstOrNull;
+  if (!context.mounted) return;
   final go = await showModalBottomSheet<bool>(
     context: context,
     backgroundColor: C.card,
+    isScrollControlled: true, // the cardio machines make it taller (wave 3 C)
     builder: (c) => StatefulBuilder(
       builder: (c, set) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const Text('Quick workout', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
@@ -506,29 +561,47 @@ Future<void> quickWorkout(BuildContext context, AppState s) async {
             Wrap(spacing: 6, runSpacing: 6, children: [
               for (final a in areas.entries)
                 FilterChip(label: Text(a.value), selected: picked.contains(a.key), onSelected: (v) => set(() => v ? picked.add(a.key) : picked.remove(a.key))),
+              if (machines.isNotEmpty)
+                FilterChip(key: const Key('quickCardio'), avatar: const Icon(Icons.directions_bike, size: 18), label: const Text('Cardio'), selected: cardio, onSelected: (v) => set(() => cardio = v)),
             ]),
+            if (cardio) ...[
+              const SizedBox(height: 8),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final m in machines) ChoiceChip(key: Key('quickMachine-${m.id}'), label: Text(m.name), selected: machine == m, showCheckmark: false, onSelected: (_) => set(() => machine = m)),
+              ]),
+              Dim(picked.isEmpty ? 'Cardio only: the length below is its minutes.' : 'After the lifts: 20 minutes (change it in the workout).', size: 12),
+            ],
             const SizedBox(height: 10),
             Wrap(spacing: 6, children: [
               for (final m in const [30, 45, 60, 90]) ChoiceChip(label: Text('$m min'), selected: mins == m, showCheckmark: false, onSelected: (_) => set(() => mins = m)),
             ]),
             const SizedBox(height: 12),
-            FilledButton(onPressed: picked.isEmpty ? null : () => Navigator.pop(c, true), child: const Text("Make it today's workout")),
+            FilledButton(key: const Key('quickGo'), onPressed: picked.isEmpty && !(cardio && machine != null) ? null : () => Navigator.pop(c, true), child: const Text("Make it today's workout")),
           ]),
         ),
       ),
     ),
   );
   if (go != true || s.profile == null || s.plan == null) return;
+  if (cardio && machine != null && picked.isEmpty) {
+    // wave 3 C (UX 13): one cardio machine for the minutes picked; nothing else to finish
+    final m = machine!;
+    final d = PlanDay(name: 'Cardio: ${m.name}', items: [PlanItem(exerciseId: m.id, sets: 1, repLow: mins, repHigh: mins, restSec: 120)]);
+    await s.setToday(d);
+    if (context.mounted) toast(context, "${d.name} is today's workout ($mins min).");
+    return;
+  }
   final names = {'chest': 'Chest', 'back': 'Back', 'shoulders': 'Shoulders', 'arms': 'Arms', 'legs': 'Legs', 'glutes': 'Glutes', 'core': 'Core', 'full': 'Full body'};
   final order = [for (final k in areas.keys) if (picked.contains(k)) k];
   final title = order.length == 1 ? names[order.first]! : '${order.sublist(0, order.length - 1).map((k) => names[k]).join(', ')} & ${names[order.last]}';
-  final d = makeDayFor(order, s.profile!, s.lib, minutes: mins, name: title);
+  final lifts = makeDayFor(order, s.profile!, s.lib, minutes: mins, name: title);
+  final d = cardio && machine != null && lifts.items.isNotEmpty ? lifts.copyWith(name: '$title & Cardio', items: [...lifts.items, cardioItem(machine!)]) : lifts;
   if (d.items.isEmpty) {
     if (context.mounted) toast(context, 'Your gym has nothing for that. Check Settings → Gyms & equipment → Your gyms.');
     return;
   }
   await s.setToday(d);
-  if (context.mounted) toast(context, '$title is today\'s workout (${d.items.length} exercises).');
+  if (context.mounted) toast(context, '${d.name} is today\'s workout (${d.items.length} exercises).');
 }
 
 /// "Several lifts are stalling": suggests a deload week.
@@ -571,7 +644,7 @@ Future<void> soreSheet(BuildContext context, AppState s) async {
           padding: const EdgeInsets.all(16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const Text('Sore today?', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-            const Dim('Only for today. Exercises that are hard on it get flagged, with a swap. For something that lasts, use Setup → More choices → Go easy on.', size: 12),
+            const Dim('Only for today. Exercises that are hard on it get flagged, with a swap. For something that lasts: Settings → Gyms & equipment → Your setup → More choices → Go easy on.', size: 12),
             const SizedBox(height: 10),
             Wrap(spacing: 6, runSpacing: 6, children: [
               for (final j in Joint.values)
@@ -656,12 +729,13 @@ class _GraduateHint extends StatefulWidget {
 
 class _GraduateHintState extends State<_GraduateHint> {
   static final Set<String> _hidden = {}; // plans whose hint was put away this run
+  final _hint = _Fresh<String?>();
   @override
   Widget build(BuildContext context) {
     final id = widget.s.plan?.id ?? '';
     if (_hidden.contains(id)) return const SizedBox.shrink();
     return FutureBuilder<String?>(
-      future: widget.s.graduateHint(),
+      future: _hint.get(context, widget.s, id, widget.s.graduateHint),
       builder: (c, snap) {
         final h = snap.data;
         if (h == null) return const SizedBox.shrink();
@@ -754,12 +828,19 @@ Future<void> awaySheet(BuildContext context, AppState s) => showModalBottomSheet
       ),
     );
 
-class _StallHint extends StatelessWidget {
+class _StallHint extends StatefulWidget {
   final AppState s;
   const _StallHint({required this.s});
   @override
+  State<_StallHint> createState() => _StallHintState();
+}
+
+class _StallHintState extends State<_StallHint> {
+  final _n = _Fresh<int>();
+  AppState get s => widget.s;
+  @override
   Widget build(BuildContext context) => FutureBuilder<int>(
-        future: s.stalling(),
+        future: _n.get(context, s, s.plan?.id ?? '', s.stalling),
         builder: (c, snap) {
           final n = snap.data ?? 0;
           if (n < 3) return const SizedBox.shrink();
@@ -774,4 +855,48 @@ class _StallHint extends StatelessWidget {
           );
         },
       );
+}
+
+/// Wave 3 C (UX 18): "Meet in 40 days (6 weeks)" under the day's name while the meet program runs;
+/// one tap opens the meet page with its attempts.
+class _MeetLine extends StatefulWidget {
+  final AppState s;
+  const _MeetLine({required this.s});
+  @override
+  State<_MeetLine> createState() => _MeetLineState();
+}
+
+class _MeetLineState extends State<_MeetLine> {
+  DateTime? _meet;
+
+  @override
+  void initState() {
+    super.initState();
+    savedMeet(widget.s).then((d) {
+      if (mounted) setState(() => _meet = d);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = _meet;
+    if (d == null) return const SizedBox.shrink();
+    final now = DateTime.now();
+    final days = DateTime(d.year, d.month, d.day).difference(DateTime(now.year, now.month, now.day)).inDays;
+    final w = weeksToMeet(now, d);
+    final text = days < 0 ? 'Your meet is past: see the meet page' : (days == 0 ? 'Meet day: your attempts' : 'Meet in $days days ($w ${w == 1 ? 'week' : 'weeks'}) · attempts');
+    return InkWell(
+      key: const Key('meetLine'),
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MeetScreen(s: widget.s))),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.flag_outlined, size: 18, color: C.gold),
+          const SizedBox(width: 6),
+          Flexible(child: Text(text, style: TextStyle(color: C.gold, fontWeight: FontWeight.w600))),
+          Icon(Icons.chevron_right, size: 18, color: C.dim),
+        ]),
+      ),
+    );
+  }
 }

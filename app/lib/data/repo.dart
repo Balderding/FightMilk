@@ -254,7 +254,7 @@ class Repo {
       final nx = nextLiftBy(prev, e, entry.value, unitOfEx(e, unit), repLow: item?.repLow, repHigh: item?.repHigh, histBest: await bestMax(e.id));
       if (deload) {
         // the deload week does not move the weights; a lift seen first in a deload starts at the real weight
-        if (await lift(entry.key) == null && !e.bodyweight) updates.add(prev.copyWith(workKg: roundToStep(prev.workKg / 0.9, e.step, unit)));
+        if (await lift(entry.key) == null && !e.bodyweight) updates.add(prev.copyWith(workKg: roundEx(prev.workKg / 0.9, e, unit)));
         continue;
       }
       updates.add(excuse && (nx.misses > prev.misses || nx.workKg < prev.workKg - 0.01) ? prev.copyWith(why: 'Bad day: kept at the same weight') : nx);
@@ -290,9 +290,13 @@ class Repo {
 
   /// How many of the newest [within] finished workouts were done on plan [planId]: the same
   /// count as `history(limit: within)` filtered by plan, without reading the days (item #6).
+  /// Finished workouts of the plan (of the newest [within]) that move its week. A workout not in
+  /// the plan (day -1: History -> Add a past workout -> Another workout) does not (wave 3 A:
+  /// logging old free workouts jumped the plan a week on and could start a deload early).
   Future<int> finishedOn(String planId, {int within = 500}) async =>
       Sqflite.firstIntValue(await db.rawQuery(
-          'SELECT COUNT(*) FROM (SELECT plan_id FROM session WHERE finished IS NOT NULL ORDER BY started DESC LIMIT ?) WHERE plan_id = ?', [within, planId])) ??
+          'SELECT COUNT(*) FROM (SELECT plan_id, day_index FROM session WHERE finished IS NOT NULL ORDER BY started DESC LIMIT ?) WHERE plan_id = ? AND day_index >= 0',
+          [within, planId])) ??
       0;
 
   Future<void> deleteSession(String id) => discardSession(id);
@@ -357,6 +361,10 @@ class Repo {
     final r = await db.query('set_log', where: 'session_id = ?', whereArgs: [sessionId], orderBy: 'ord');
     return [for (final x in r) SetLog.fromJson(x)];
   }
+
+  /// Every set as (workout, exercise, kg, reps, note), by workout and then its order: the History
+  /// list in one read, not one [setsFor] per workout (wave 3 B).
+  Future<List<Map<String, Object?>>> setLines() => db.rawQuery('SELECT session_id, exercise_id, kg, reps, note FROM set_log ORDER BY session_id, ord');
 
   /// How many times [setsOf] ran (tests check Progress does not re-read on every rebuild).
   static int setsOfCalls = 0;
@@ -439,29 +447,54 @@ class Repo {
   }
 
   /// Works the lift state out again from all finished workouts (after a set or workout in
-  /// history was changed or deleted).
+  /// history was changed or deleted). [exerciseIds] are exercise ids; each one's second slots
+  /// ("id#T2", "id#B", wave 3 A: they were never worked out again) are rebuilt with it.
+  /// All new states are worked out first and then written in one transaction, so a failure
+  /// half-way leaves every lift as it was; a lift no longer in the library keeps its state.
   Future<void> rebuildLifts(Iterable<String> exerciseIds, Library lib, Unit unit) async {
-    for (final id in exerciseIds.toSet()) {
-      final e = lib.byId(id);
+    final ids = {for (final id in exerciseIds) id.split('#').first}.toList();
+    if (ids.isEmpty) return;
+    final q = List.filled(ids.length, '?').join(', ');
+    // every key these lifts were logged or saved under
+    final keys = <String>{
+      ...ids,
+      for (final r in await db.rawQuery('SELECT DISTINCT slot FROM set_log WHERE exercise_id IN ($q) AND slot IS NOT NULL', ids)) r['slot'] as String,
+      for (final r in await db.rawQuery('SELECT exercise_id FROM lift_state WHERE ${[for (final _ in ids) 'exercise_id LIKE ?'].join(' OR ')}', [for (final id in ids) '$id#%']))
+        r['exercise_id'] as String,
+    }..removeWhere((k) => !ids.contains(k.split('#').first));
+    // two reads, not one per workout: every finished set of these lifts, and the workouts' flags
+    final rows = await db.rawQuery(
+        'SELECT s.*, w.id AS w_id, w.plan_id AS w_plan, w.day_index AS w_di, w.day AS w_day, w.started AS w_st, w.finished AS w_fin, w.note AS w_note '
+        'FROM set_log s JOIN session w ON s.session_id = w.id WHERE s.exercise_id IN ($q) AND w.finished IS NOT NULL ORDER BY w.started, s.ord',
+        ids);
+    final sessions = <String, Session>{};
+    final bySession = <String, List<SetLog>>{};
+    for (final r in rows) {
+      final sid = r['w_id'] as String;
+      sessions[sid] ??= Session.fromRow({'id': sid, 'plan_id': r['w_plan'], 'day_index': r['w_di'], 'day': r['w_day'], 'started': r['w_st'], 'finished': r['w_fin'], 'note': r['w_note']});
+      (bySession[sid] ??= []).add(SetLog.fromJson({for (final e in r.entries) if (!e.key.startsWith('w_')) e.key: e.value}));
+    }
+    final flagsOf = {
+      for (final r in await db.query('kv', where: "k LIKE 'flags:%'"))
+        (r['k'] as String).substring(6): r['v'] as String,
+    };
+    final news = <String, LiftState?>{};
+    for (final id in keys) {
+      final e = lib.byId(id.split('#').first);
+      if (e == null) continue; // not in the library any more: its state stays as it is
       final old = await lift(id); // a program's training max and stage are kept, the weights are worked out again
-      await db.delete('lift_state', where: 'exercise_id = ?', whereArgs: [id]);
-      if (e == null) continue;
-      final rows = await db.rawQuery(
-          'SELECT DISTINCT w.* FROM session w JOIN set_log s ON s.session_id = w.id WHERE s.exercise_id = ? AND w.finished IS NOT NULL ORDER BY w.started',
-          [id]);
       LiftState? st;
       var runBest = 0.0; // the best estimated max before each replayed workout
-      for (final row in rows) {
-        final ses = Session.fromRow(row);
-        final sets = [for (final x in await setsFor(ses.id)) if (x.key == id && x.counts) x]; // its own slot only
+      for (final ses in sessions.values) {
+        final sets = [for (final x in bySession[ses.id]!) if (x.key == id && x.counts) x]; // its own slot only
         if (sets.isEmpty) continue;
-        final item = ses.day.items.where((i) => i.exerciseId == id).firstOrNull;
-        final fl = await kvGet('flags:${ses.id}');
+        final item = ses.day.items.where((i) => liftKey(i) == id).firstOrNull ?? ses.day.items.where((i) => i.exerciseId == e.id).firstOrNull;
+        final fl = flagsOf[ses.id];
         final flags = fl == null ? const <String, dynamic>{} : jsonDecode(fl) as Map<String, dynamic>;
         final top = sets.map((x) => x.kg).reduce((a, b) => a > b ? a : b);
         if (flags['deload'] == true) {
           // a deload was done at about 90%: it starts the lift at the real weight and moves nothing
-          st ??= LiftState(exerciseId: id, workKg: e.bodyweight ? top : roundToStep(top / 0.9, e.step, unit), workReps: e.bodyweight ? (item?.repLow ?? e.repLow) : null);
+          st ??= LiftState(exerciseId: id, workKg: e.bodyweight ? top : roundEx(top / 0.9, e, unit), workReps: e.bodyweight ? (item?.repLow ?? e.repLow) : null);
           continue;
         }
         st ??= LiftState(exerciseId: id, workKg: top, workReps: e.bodyweight ? (item?.repLow ?? e.repLow) : null);
@@ -473,9 +506,17 @@ class Repo {
       }
       // a program's max and stage are kept; the max methods (Russian 80%, waves, % of max) worked theirs out again
       const own = {'russian80', 'waves', 'pct_max', 'top_rpe'};
-      if (st != null && old != null && (old.tm != null || old.stage != 0) && !own.contains(methodFor(id))) st = st.copyWith(tm: old.tm, stage: old.stage);
-      if (st != null) await saveLift(st);
+      if (st != null && old != null && (old.tm != null || old.stage != 0) && !own.contains(methodFor(e.id))) st = st.copyWith(tm: old.tm, stage: old.stage);
+      news[id] = st;
     }
+    // all or nothing (wave 3 A): the old states go only when the new ones are written
+    await db.transaction((t) async {
+      for (final n in news.entries) {
+        await t.delete('lift_state', where: 'exercise_id = ?', whereArgs: [n.key]);
+        final st = n.value;
+        if (st != null) await t.insert('lift_state', {'exercise_id': st.exerciseId, 'json': jsonEncode(st.toJson())}, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+    });
   }
 
   Future<void> setSessionDayIndex(String id, int i) => db.update('session', {'day_index': i}, where: 'id = ?', whereArgs: [id]);

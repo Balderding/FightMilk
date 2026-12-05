@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../services/crash_log.dart';
 import 'theme.dart';
 
 class ExIcon extends StatelessWidget {
@@ -263,6 +264,34 @@ Future<bool> confirm(BuildContext context, String title, String body, {String ye
     ),
   );
   return r ?? false;
+}
+
+/// What a screen shows when its data could not be read (wave 3 A, quality test gap 12): a plain
+/// line instead of an endless spinner. The error goes to the crash log once (type and frames only).
+class LoadFailed extends StatefulWidget {
+  final Object? error;
+  final StackTrace? stack;
+  final String what; // "your workouts"
+  const LoadFailed({super.key, required this.error, this.stack, required this.what});
+  @override
+  State<LoadFailed> createState() => _LoadFailedState();
+}
+
+class _LoadFailedState extends State<LoadFailed> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.error != null) CrashLog.current?.record(widget.error!, widget.stack).ignore();
+  }
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          key: const Key('loadFailed'),
+          padding: const EdgeInsets.all(24),
+          child: Dim('${widget.what[0].toUpperCase()}${widget.what.substring(1)} could not be read: something saved may be damaged. Nothing was changed. Settings → About & updates → Debug info has the details.', size: 15),
+        ),
+      );
 }
 
 /// A FutureBuilder that loads once per [cacheKey], not on every rebuild (review 2, P2-8): Progress

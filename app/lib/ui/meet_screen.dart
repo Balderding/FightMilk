@@ -6,6 +6,7 @@ import '../domain/meet_prep.dart';
 import '../domain/units.dart';
 import 'app_state.dart';
 import 'history_screen.dart' show fmtDate;
+import 'meet_day_screen.dart';
 import 'programs_screen.dart' show startProgramSheet;
 import 'theme.dart';
 import 'widgets.dart';
@@ -87,6 +88,16 @@ class _MeetScreenState extends State<MeetScreen> {
                 const Dim('Pick the day of your meet (or test day). The app lays out the weeks left: strength first, then heavy singles to peak, a lighter taper week, and an easy meet week. Your current plan is kept under Saved plans.', size: 13),
                 const SizedBox(height: 10),
                 if (_running && _saved != null) _status(now),
+                if (_saved != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: FilledButton.tonalIcon(
+                      key: const Key('meetDayOpen'),
+                      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MeetDayScreen(s: s))),
+                      icon: const Icon(Icons.flag_outlined),
+                      label: const Text('Meet Day mode: warm-up times, attempts, handler view'),
+                    ),
+                  ),
                 OutlinedButton.icon(
                   key: const Key('meetDate'),
                   onPressed: _pick,
@@ -96,7 +107,7 @@ class _MeetScreenState extends State<MeetScreen> {
                 if (weeks != null && weeks < meetMinWeeks)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
-                    child: Text('Under 3 weeks away: too close for a full peak. The program starts with the peak weeks; keep the weights you know, and use the attempt picks below.', style: TextStyle(color: C.gold, fontSize: 13)),
+                    child: Text(weeks <= 1 ? 'This week: too close for a peak. The program is only the meet week (light openers); use the attempt picks below.' : 'Under 3 weeks away: too close for a full peak. The program is only the taper and the meet week; keep the weights you know, and use the attempt picks below.', style: TextStyle(color: C.gold, fontSize: 13)),
                   ),
                 if (weeks != null && weeks > meetMaxWeeks)
                   Padding(

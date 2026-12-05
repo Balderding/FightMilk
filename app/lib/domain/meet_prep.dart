@@ -25,11 +25,15 @@ int weeksToMeet(DateTime today, DateTime meet) {
   return days < 0 ? 0 : days ~/ 7 + 1;
 }
 
-/// What each week is, first week first: 'strength', 'peak', 'taper', 'meet'.
+/// What each week is, first week first: 'strength', 'peak', 'taper', 'meet'. A meet under 3
+/// weeks away gets only its last weeks (2: taper and meet week; 1 or a past date: the meet week),
+/// so the meet week always lands on the meet (wave 3 A: before, the 95% single fell in the real
+/// meet week and the openers a week after it).
 List<String> meetPhases(int weeks) {
   final n = weeks.clamp(meetMinWeeks, meetMaxWeeks);
   final peak = (n - 2).clamp(1, 3);
-  return [for (var i = 0; i < n - 2 - peak; i++) 'strength', for (var i = 0; i < peak; i++) 'peak', 'taper', 'meet'];
+  final all = [for (var i = 0; i < n - 2 - peak; i++) 'strength', for (var i = 0; i < peak; i++) 'peak', 'taper', 'meet'];
+  return weeks < meetMinWeeks ? all.sublist(meetMinWeeks - weeks.clamp(1, meetMinWeeks)) : all;
 }
 
 const meetPhaseLabel = {
@@ -47,7 +51,7 @@ const meetPhaseLabel = {
       // 6s, then 5s, then 4s across the block; +2.5% a week, the last strength week at most 82.5%
       final third = of <= 1 ? 2 : (i * 3 ~/ of);
       final reps = 6 - third;
-      final pct = (70 + 2.5 * (i % 6)).clamp(70, 82.5);
+      final pct = 70 + 2.5 * (i < 5 ? i : 5); // climbs to 82.5% and stays there (it fell back to 72.5% after 6 weeks)
       final p = pct + (third * 2.5);
       return (heavy: '4x$reps@${_n(p.clamp(70, 82.5))}', light: '3x$reps@${_n((p - 10).clamp(60, 72.5))}', dead: '3x${reps - 1}@${_n(p.clamp(70, 82.5))}');
     case 'peak':

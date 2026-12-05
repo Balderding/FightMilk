@@ -95,6 +95,9 @@ class _LiftKitRowsState extends State<LiftKitRows> {
           k.unit = v;
           // the typed step and bar stay in kg; they are shown again in the new unit
           if (_ownStep && k.stepKg != null) _step.text = fmtNum2(toUnit(k.stepKg!, _u));
+          // a step picked from the pills was one of the old unit's (2.5 kg is 5.51 lb): unless the
+          // new unit has the same pill, go back to the usual step (wave 3 A)
+          if (!_ownStep && k.stepKg != null && !_stepOpts.any((o) => (fromUnit(o, _u) - k.stepKg!).abs() < 1e-6)) k.stepKg = null;
           if (_ownBar && k.barKg != null) _bar.text = fmtNum2(toUnit(k.barKg!, _u));
         }),
       ),

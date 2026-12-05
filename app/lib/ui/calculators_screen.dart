@@ -59,7 +59,7 @@ class _CalculatorsScreenState extends State<CalculatorsScreen> {
                 const SizedBox(height: 6),
                 const Text('Rep maxes', style: TextStyle(fontWeight: FontWeight.w600)),
                 Wrap(spacing: 14, runSpacing: 4, children: [
-                  for (final n in const [1, 2, 3, 4, 5, 6, 8, 10, 12, 15]) Text('$n× ${fmtWeight(weightForReps(one, n), u)}'),
+                  for (final n in const [1, 2, 3, 4, 5, 6, 8, 10, 12, 15]) Text('$n× ${fmtWeight(repsAt(one, n), u)}'),
                 ]),
                 const SizedBox(height: 6),
                 const Text('% of 1RM', style: TextStyle(fontWeight: FontWeight.w600)),
