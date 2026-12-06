@@ -1014,7 +1014,7 @@ AppAction _profile(String k, String a1, String a2, AppState s, {String more = ''
       return AppAction('Body weight ${fmtWeight(kg, s.unit)} ${unitLabel(s.unit)} (only for first weights)', (s) => s.saveProfile(s.profile!.copyWith(bodyKg: kg)));
     case 'age':
       if (a1 == 'none') return AppAction('Age not used', (s) => s.saveProfile(Profile.fromJson({...s.profile!.toJson()..remove('age')})));
-      final n = _int(a1, 12, 100, 'age');
+      final n = _int(a1, 1, 120, 'age');
       return AppAction('Age $n (only for first weights)', (s) => s.saveProfile(s.profile!.copyWith(age: n)));
     case 'height':
       if (a1 == 'none') return AppAction('Height not used', (s) => s.saveProfile(Profile.fromJson({...s.profile!.toJson()..remove('height')})));

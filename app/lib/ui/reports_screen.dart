@@ -252,7 +252,7 @@ class _MonthTabState extends State<_MonthTab> {
     final prev = reportFor(DateTime(cur.year, cur.month - 1), cur, a.ws, a.sets, s.lib, ix: a.ix);
     return ListView(padding: const EdgeInsets.all(12), children: [
       SizedBox(
-        height: 40,
+        height: MediaQuery.textScalerOf(context).scale(40).clamp(40, 88).toDouble(), // large text is not cut off (wave 3 E)
         child: ListView(scrollDirection: Axis.horizontal, children: [
           for (final x in months)
             Padding(

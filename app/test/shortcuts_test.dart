@@ -131,7 +131,7 @@ void main() {
       expect(readLink('fightmilk://weight?kg=80.5')?.kg, 80.5);
       expect(readLink('fightmilk://weight?kg=80,5')?.kg, 80.5);
       expect(readLink('fightmilk://weight?lb=176')!.kg, closeTo(79.83, 0.01));
-      for (final odd in ['fightmilk://weight?kg=5', 'fightmilk://weight?kg=9000', 'fightmilk://weight?kg=abc', 'fightmilk://weight?kg=NaN', 'fightmilk://weight?kg=-80']) {
+      for (final odd in ['fightmilk://weight?kg=1', 'fightmilk://weight?kg=9000', 'fightmilk://weight?kg=abc', 'fightmilk://weight?kg=NaN', 'fightmilk://weight?kg=-80']) {
         final l = readLink(odd)!;
         expect(l.go, 'weight', reason: odd);
         expect(l.kg, isNull, reason: odd);

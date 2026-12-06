@@ -164,7 +164,7 @@ class _ExercisePickerState extends State<ExercisePicker> {
         ),
         SwitchListTile(value: fitOnly, onChanged: (v) => setState(() => fitOnly = v), title: const Text('Only what my gym has and my joints like'), dense: true),
         SizedBox(
-          height: 40,
+          height: MediaQuery.textScalerOf(context).scale(40).clamp(40, 88).toDouble(), // large text is not cut off (wave 3 E)
           child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
             for (final m in ['cardio', ..._muscles])
               Padding(
@@ -174,7 +174,7 @@ class _ExercisePickerState extends State<ExercisePicker> {
           ]),
         ),
         SizedBox(
-          height: 40,
+          height: MediaQuery.textScalerOf(context).scale(40).clamp(40, 88).toDouble(),
           child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
             for (final k in Equipment.values)
               Padding(

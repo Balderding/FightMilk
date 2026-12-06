@@ -230,7 +230,7 @@ Future<GoalChange> saveMealGoal(AppState s, {MealGoal? goal, int? rate, String? 
 
 /// Why a stored target is not shown now.
 enum TargetHidden {
-  /// The profile now says under 18 (or under 13): no calorie targets at all.
+  /// Not used any more: every age gets targets (kept so older code paths still compile).
   young,
 
   /// A 'lose' target that is refused now (careful mode, or BMI under 18.5).
@@ -240,19 +240,12 @@ enum TargetHidden {
 /// The one-line note for a hidden 'lose' target (Today card, Meal Plan).
 const updateGoalWords = 'Losing weight is not offered for you now, so no target is shown. Update your goal in Meal Plan, Goal and targets.';
 
-/// The person is under 13 by the profile: the Meal Plan is not offered.
-bool mealTooYoung(AppState s) {
-  final a = s.profile?.age;
-  return a != null && a > 0 && a < 13;
-}
 
 /// Why [t] is not shown with today's profile, or null when it is shown.
 TargetHidden? targetHiddenWhy(AppState s, MealTarget? t) {
   if (t == null) return null;
   final p = s.profile;
   final ty = typedOf(p == null ? t : null);
-  final age = p?.age ?? ty.age;
-  if (age != null && age > 0 && age < 18) return TargetHidden.young;
   if (t.goal == MealGoal.lose.name) {
     if (p?.pregnancy == 'pregnant' || p?.pregnancy == 'postpartum') return TargetHidden.loseRefused;
     final kg = s.bodyKgNow ?? ty.kg, cm = p?.heightCm ?? ty.cm;
@@ -261,15 +254,13 @@ TargetHidden? targetHiddenWhy(AppState s, MealTarget? t) {
   return null;
 }
 
-/// A stored target as it may be shown now: null for the under-18s, and null for a 'lose' target
+/// A stored target as it may be shown now: null for a 'lose' target
 /// that is refused now (the Today card and Meal Plan add [updateGoalWords]). Every screen and
 /// answer reads stored targets through this or [effectiveBook].
 MealTarget? effectiveTarget(AppState s, MealTarget? t) => targetHiddenWhy(s, t) == null ? t : null;
 
 /// The target book with [effectiveTarget] applied to every day (History, calendar, charts,
-/// averages); empty for the under-18s.
+/// averages).
 TargetBook effectiveBook(AppState s, TargetBook b) {
-  final a = s.profile?.age;
-  if (a != null && a > 0 && a < 18) return TargetBook(const []);
   return b.showing((t) => effectiveTarget(s, t));
 }

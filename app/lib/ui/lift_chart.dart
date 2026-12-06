@@ -46,6 +46,7 @@ class _LiftChartState extends State<LiftChart> {
   double _s0 = 0, _s1 = 1, _fx = 0;
   Pt? sel;
   late Future<_Data> _data = _load();
+  late int _hv = s.historyVersion; // wave 3 E: an edit made through Open shows when we come back
 
   AppState get s => widget.s;
   Exercise get e => widget.e;
@@ -70,6 +71,11 @@ class _LiftChartState extends State<LiftChart> {
 
   @override
   Widget build(BuildContext context) {
+    if (_hv != s.historyVersion) {
+      _hv = s.historyVersion;
+      sel = null;
+      _data = _load();
+    }
     final u = s.unit;
     final label = paintLabel(context);
     return FutureBuilder<_Data>(
@@ -91,7 +97,7 @@ class _LiftChartState extends State<LiftChart> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               if (!s.settings.simple)
               SizedBox(
-                height: 36,
+                height: MediaQuery.textScalerOf(context).scale(36).clamp(48, 80).toDouble(), // large text is not cut off; 48 for the share button (wave 3 E)
                 child: ListView(scrollDirection: Axis.horizontal, children: [
                   for (final k in _kinds)
                     Padding(
@@ -109,7 +115,7 @@ class _LiftChartState extends State<LiftChart> {
                   // F322: the est. 1-rep max chart as a picture (never body weight; none for assisted help)
                   if (!e.assisted) IconButton(
                     tooltip: 'Share as a picture',
-                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48), // a full tap area even with a compact theme
                     icon: const Icon(Icons.share, size: 18),
                     onPressed: () => shareCardSheet(context, chartCard(e, [for (final p in seriesOf(d.sets, ChartKind.e1rm)) Pt(p.at, toUnit(p.v, u), '')], u)),
                   ),
@@ -315,7 +321,7 @@ class ChartPainter extends CustomPainter {
   static Pt? nearest(List<Pt> pts, Offset at, Size size, double v0, double v1, (DateTime, double)? proj) {
     if (pts.isEmpty || at.dx < _left) return null;
     final (a, b) = span(pts, proj);
-    final total = b.difference(a).inMinutes.toDouble();
+    final total = math.max(1, b.difference(a).inMinutes).toDouble(); // two workouts in one minute: no divide by 0
     final f = v0 + (at.dx - _left) / (size.width - _left) * (v1 - v0);
     final t = a.add(Duration(minutes: (f * total).round()));
     return pts.reduce((x, y) => (x.at.difference(t).inMinutes.abs() <= y.at.difference(t).inMinutes.abs()) ? x : y);
@@ -325,7 +331,7 @@ class ChartPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (pts.isEmpty) return;
     final (a, b) = span(pts, proj);
-    final total = b.difference(a).inMinutes.toDouble();
+    final total = math.max(1, b.difference(a).inMinutes).toDouble(); // two workouts in one minute: no divide by 0
     final w = size.width - _left, h = size.height - _bottom;
     final mainH = body.isEmpty ? h : h * 0.72;
     double xOf(DateTime t) => _left + ((t.difference(a).inMinutes / total) - v0) / (v1 - v0) * w;
@@ -547,7 +553,8 @@ class _LiftRecordsState extends State<LiftRecords> {
               padding: const EdgeInsets.symmetric(vertical: 2),
               child: Row(children: [
                 Expanded(child: Text(recordLabel[k]!)),
-                Text(cur[k] == null ? '–' : recordText(cur[k]!, u, bodyweight: e.bodyweight), style: TextStyle(color: C.gold, fontWeight: FontWeight.w600)),
+                // large text: the record wraps instead of running off the right edge (wave 3 E)
+                Flexible(child: Text(cur[k] == null ? '–' : recordText(cur[k]!, u, bodyweight: e.bodyweight), textAlign: TextAlign.right, style: TextStyle(color: C.gold, fontWeight: FontWeight.w600))),
                 SizedBox(width: 84, child: Text(cur[k] == null ? '' : fmtDate(cur[k]!.at), textAlign: TextAlign.right, style: TextStyle(color: C.dim, fontSize: 12))),
               ]),
             ),

@@ -286,7 +286,7 @@ void main() {
       r = parseToolReply('SAY: ok\nDO: profile height 178', s);
       await r.actions.single.run(s);
       expect(s.profile!.heightCm, 178);
-      expect(parseToolReply('SAY: x\nDO: profile height 30', s).errors, isNotEmpty); // 30 in is not a height
+      expect(parseToolReply('SAY: x\nDO: profile height 10', s).errors, isNotEmpty); // 10 in is not a height
     });
   });
 
@@ -314,7 +314,7 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'Body weight'), '5000');
     await tester.tap(find.text('Save'));
     await settle();
-    expect(find.textContaining('That looks off. Body weight between 44'), findsOneWidget);
+    expect(find.textContaining('That looks off. Body weight between 4.4'), findsOneWidget);
     expect(await rows(), 0);
     await tester.enterText(find.widgetWithText(TextField, 'Body weight'), '180');
     await tester.enterText(find.widgetWithText(TextField, 'Body fat (optional)'), '0');

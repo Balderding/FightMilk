@@ -194,8 +194,8 @@ void main() {
 
       final young = await app(p: Profile(goal: Goal.both, days: 3, minutes: 60, have: Equipment.values.toSet(), avoid: {}, unit: Unit.kg, age: 16, sex: 'm', heightCm: 175, bodyKg: 70));
       final y = parseToolReply('DO: food goal gain', young).actions.single;
-      expect(y.says, contains('no calorie targets'));
-      expect(y.mealTarget, isNull);
+      // every age gets a target
+      expect(y.mealTarget, isNotNull);
       await young.repo.close();
     });
 

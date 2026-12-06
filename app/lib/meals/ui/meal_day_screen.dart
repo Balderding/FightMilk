@@ -137,7 +137,7 @@ class MealDayView extends StatelessWidget {
             if (d == null) return const Center(child: CircularProgressIndicator());
             final hide = s.settings.mealHide;
             final totals = DayTotals.of(day, d.entries);
-            // the stored target through today's safety rules (none for under-18s, nor a refused lose)
+            // the stored target through today's safety rules (no refused lose)
             final why = targetHiddenWhy(s, d.target);
             final target = why == null ? d.target : null;
             return ListView(padding: const EdgeInsets.only(bottom: 96), children: [

@@ -31,8 +31,10 @@ class _ProgressScreenState extends State<ProgressScreen> {
   Widget build(BuildContext context) {
     final s = widget.s;
     return SafeArea(
-      child: FutureBuilder<List<String>>(
-        future: s.repo.loggedExercises(),
+      // wave 3 E: read once per history change, not on every chip tap
+      child: CachedFuture<List<String>>(
+        cacheKey: s.historyVersion,
+        load: s.repo.loggedExercises,
         builder: (c, snap) {
           final ids = (snap.data ?? const []).where((id) => s.lib.byId(id) != null).toList();
           if (snap.data == null) return const Center(child: CircularProgressIndicator());
@@ -50,16 +52,20 @@ class _ProgressScreenState extends State<ProgressScreen> {
           }
           final cur = ids.contains(pick) ? pick! : ids.first;
           return ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 24), children: [
-            Row(children: [
-              const Expanded(child: Text('Progress', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700))),
-              if (!s.settings.simple) IconButton(tooltip: 'Goals', icon: Icon(Icons.flag_outlined, color: C.teal), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => GoalsScreen(s: s)))),
-              IconButton(tooltip: 'Records', icon: Icon(Icons.emoji_events_outlined, color: C.gold), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RecordsScreen(s: s)))),
-              TextButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CalculatorsScreen(s: s))), icon: const Icon(Icons.calculate_outlined), label: const Text('Calculators')),
+            // large text: the buttons go under the title instead of running off the right edge
+            Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              const Text('Progress', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+              Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+                if (!s.settings.simple) IconButton(tooltip: 'Goals', icon: Icon(Icons.flag_outlined, color: C.teal), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => GoalsScreen(s: s)))),
+                IconButton(tooltip: 'Records', icon: Icon(Icons.emoji_events_outlined, color: C.gold), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RecordsScreen(s: s)))),
+                TextButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CalculatorsScreen(s: s))), icon: const Icon(Icons.calculate_outlined), label: const Text('Calculators')),
+              ]),
             ]),
             if (!s.settings.simple) DashboardCard(s: s),
             const SizedBox(height: 4),
             SizedBox(
-              height: 44,
+              key: const ValueKey('liftChips'),
+              height: MediaQuery.textScalerOf(context).scale(44).clamp(44, 96).toDouble(), // large text is not cut off (wave 3 E)
               child: ListView(scrollDirection: Axis.horizontal, children: [
                 for (final id in ids)
                   Padding(
@@ -195,7 +201,6 @@ class _BodyCardState extends State<BodyCard> {
                     Text(fmtBody(x.$3!, s.bodyUnit)),
                     IconButton(
                       tooltip: 'Remove this weigh-in',
-                      visualDensity: VisualDensity.compact,
                       icon: Icon(Icons.close, size: 16, color: C.dim),
                       onPressed: () async {
                         await s.repo.deleteBody(x.$1);

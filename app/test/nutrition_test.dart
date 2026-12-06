@@ -425,21 +425,17 @@ void main() {
       expect(man(kg: 59.9, cm: 180).bmi! < 18.5, true);
       expect(targetsFor(man(kg: 59.9, cm: 180), MealGoal.lose).loseRefused, true);
     });
-    test('under 18: no calorie or macro numbers at all', () {
-      for (final age in [13, 15, 17]) {
+    test('every age gets targets, with no age note', () {
+      for (final age in [1, 5, 12, 13, 15, 17, 18, 40]) {
         for (final g in MealGoal.values) {
           final t = targetsFor(man(age: age, adaptive: 2500), g);
-          expect(t.status, TargetStatus.under18);
-          expect([t.kcal, t.proteinG, t.carbsG, t.fatG, t.maintenanceKcal, t.restingKcal], everyElement(isNull));
-          expect(t.notes.single, 'Calorie targets for under-18s should come from a doctor or dietitian. You can still log what you eat.');
-          expect(RegExp(r'\d{3}').hasMatch(t.notes.join()), false);
-          expect(onTrack(targets: t, trainingAge: TrainingAge.beginner).state, OnTrackState.notShown);
+          expect(t.status, TargetStatus.ok, reason: 'age $age $g');
+          expect(t.kcal, isNotNull);
+          expect(t.notes.join(), isNot(contains('18s')));
         }
       }
-      expect(targetsFor(man(age: 12), MealGoal.keep).status, TargetStatus.tooYoung);
-      expect(targetsFor(man(age: 18), MealGoal.keep).status, TargetStatus.ok);
-      // the age rule comes before "something is missing"
-      expect(targetsFor(const NutritionInputs(age: 16), MealGoal.lose).status, TargetStatus.under18);
+      // a missing value is just missing, whatever the age
+      expect(targetsFor(const NutritionInputs(age: 16), MealGoal.lose).status, TargetStatus.needMore);
     });
   });
 

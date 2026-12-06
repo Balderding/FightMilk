@@ -479,20 +479,19 @@ void main() {
       await clear(t);
     });
 
-    testWidgets('under 18: no calorie targets, logging stays', (t) async {
+    testWidgets('age 16: targets like everyone', (t) async {
       phone(t);
       final s = await make(t, p: man.copyWith(age: 16), on: false, target: false);
       await t.pumpWidget(host(const MealSetupScreen()));
       await settle(t);
-      await t.scrollUntilVisible(find.textContaining('under-18s'), 300, scrollable: down()); // below the fold of a lazy list
-      expect(find.textContaining('under-18s'), findsWidgets);
-      expect(find.byKey(const Key('setupTargets')), findsNothing);
+      await t.scrollUntilVisible(find.byKey(const Key('setupTargets')), 300, scrollable: down()); // below the fold of a lazy list
+      expect(find.byKey(const Key('setupTargets')), findsOneWidget);
       await t.scrollUntilVisible(find.byKey(const Key('setupSave')), 300, scrollable: down());
       await t.tap(find.byKey(const Key('setupSave')));
       await settle(t);
       late MealTarget? tg;
       await t.runAsync(() async => tg = await s.repo.meals.targetOn(today));
-      expect(tg, isNull);
+      expect(tg, isNotNull);
       expect(s.settings.mealsOn, isTrue);
       await clear(t);
     });

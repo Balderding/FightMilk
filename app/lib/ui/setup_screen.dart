@@ -76,7 +76,7 @@ class _SetupScreenState extends State<SetupScreen> {
     final h = parseHeight(_height.text);
     final base = Profile.fromJson({...x.toJson()..remove('bodyKg')..remove('age')..remove('height')});
     return base.copyWith(
-        bodyKg: w != null && validBodyKg(fromUnit(w, x.unit)) ? fromUnit(w, x.unit) : null, age: a != null && a >= 12 && a <= 100 ? a : null, heightCm: h, items: x.items);
+        bodyKg: w != null && validBodyKg(fromUnit(w, x.unit)) ? fromUnit(w, x.unit) : null, age: a != null && a >= 1 && a <= 120 ? a : null, heightCm: h, items: x.items);
   }
 
   Widget _bwField() => TextField(

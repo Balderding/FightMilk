@@ -455,7 +455,6 @@ Future<LogAnswer> foodLookUp(AppState s, FoodQuery q, {DateTime? now}) async {
       final look = 'I looked for: your food targets, ${dayWords(q.day, at)}.';
       final t = await repo.targetOn(q.day);
       final why = targetHiddenWhy(s, t);
-      if (why == TargetHidden.young) return LogAnswer('No calorie targets: this app does not set them for under-18s. You can still log what you eat.', look);
       if (why == TargetHidden.loseRefused) return LogAnswer('No target shown: losing weight is not offered for you now. Update your goal in Meal Plan, Goal and targets.', look);
       final goal = _goalText(t?.goal.isNotEmpty == true ? t!.goal : st.mealGoal);
       if (t == null) return LogAnswer('No targets set yet${goal.isEmpty ? '' : ' (goal: $goal)'}. Open Meal Plan to finish the setup.', look);

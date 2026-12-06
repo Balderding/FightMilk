@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../ai/ai.dart';
 import '../ai/meal_photo.dart' show mealModelChoices;
-import '../meals/ui/meal_gauge.dart' show GoalChange, inputsNow, mealTooYoung, pickedGoal, ratePctOf, saveMealGoal;
+import '../meals/ui/meal_gauge.dart' show GoalChange, inputsNow, pickedGoal, ratePctOf, saveMealGoal;
 import '../meals/ui/meal_setup_screen.dart' show MealSetupScreen;
 import '../meals/nutrition.dart' show LifeActivity, MealGoal, NutritionTargets, TargetStatus, clampRate, fmtKcal, lifeActivityHelp, lifeActivityLabel, lifeActivityNote, lifeActivityOf, mealDisclaimer, mealGoalLabel, rateRange, rateWords, targetsFor, trainingAgeOf;
 import '../ai/prompt.dart';
@@ -1326,7 +1326,6 @@ class _UpdateCard extends StatelessWidget {
 }
 
 /// Why the Meal Plan switch is off for the under-13s.
-const mealTooYoungWords = 'The meal part of this app is for ages 13 and up.';
 
 /// The privacy lines for meal photos, as Settings says them.
 const mealPrivacyText = 'Your food diary stays on this phone (and in your own backups, when you include body data). '
@@ -1384,7 +1383,6 @@ class _MealsCardState extends State<MealsCard> {
     final picked = st.mealRate == 0 ? (range.normal * 100).round() : (clampRate(goal, age, st.mealRate / 100) * 100).round();
     // from the allowed range, always with the saved rate among them
     final rates = {for (final r in [range.min, range.normal, if (goal == MealGoal.lose) (range.normal + range.max) / 2, range.max]) (r * 100).round(), picked}.toList()..sort();
-    final tooYoung = mealTooYoung(s);
     final kg = s.bodyKgNow;
     final choices = mealModelChoices(st.ai);
     final model = choices.any((c) => c.id == st.mealPhotoModel) ? st.mealPhotoModel : '';
@@ -1393,10 +1391,7 @@ class _MealsCardState extends State<MealsCard> {
         child: SwitchListTile(
           key: const Key('mealsOnSwitch'),
           value: st.mealsOn,
-          // under 13 the Meal Plan is not offered (it can still be turned off)
-          onChanged: tooYoung && !st.mealsOn
-              ? null
-              : (v) async {
+          onChanged: (v) async {
                   await s.saveSettings(st.copyWith(mealsOn: v, mealsOffered: true));
                   s.foodChanged();
                   if (!v) return;
@@ -1406,7 +1401,7 @@ class _MealsCardState extends State<MealsCard> {
                   if (none && mounted) _openSetup();
                 },
           title: const Text('Meal Plan'),
-          subtitle: Dim(tooYoung && !st.mealsOn ? mealTooYoungWords : 'A food diary with calories and macros, targets for your goal, and photo estimates with your AI. Off: nothing about food is shown.', size: 12),
+          subtitle: Dim('A food diary with calories and macros, targets for your goal, and photo estimates with your AI. Off: nothing about food is shown.', size: 12),
         ),
       ),
       if (!st.mealsOn) const Padding(padding: EdgeInsets.fromLTRB(4, 8, 4, 0), child: Dim(mealDisclaimer, size: 12)),

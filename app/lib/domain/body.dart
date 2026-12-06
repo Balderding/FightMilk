@@ -31,7 +31,7 @@ double? ratePerWeek(List<Pt> l) {
 bool showSevenDay(List<Pt> l, DateTime now) => l.where((p) => now.difference(p.at).inDays < 7).length >= 2;
 
 /// One check for a body weight everywhere (review 4, P2-3): 20-400 kg.
-const bodyKgMin = 20.0, bodyKgMax = 400.0;
+const bodyKgMin = 2.0, bodyKgMax = 400.0;
 bool validBodyKg(double kg) => kg >= bodyKgMin && kg <= bodyKgMax;
 
 /// Body fat % that is taken (review 4, P2-3).

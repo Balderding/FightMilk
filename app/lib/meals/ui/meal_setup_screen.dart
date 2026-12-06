@@ -12,8 +12,7 @@ import 'meal_ui.dart';
 /// data (asked once, saved to the profile), careful mode, and the disclaimer. Saving turns the
 /// Meal Plan on and sets the targets from today (older days keep theirs).
 ///
-/// Safety: under 18 no calorie targets (logging still works); under 13 the meal part is not
-/// offered; "lose" is refused below BMI 18.5 and in careful mode (pregnancy, after a birth),
+/// Every age gets targets; "lose" is refused below BMI 18.5 and in careful mode (pregnancy, after a birth),
 /// which also adds the extra the maths gives by trimester or breastfeeding.
 class MealSetupScreen extends StatefulWidget {
   final AppState? s;
@@ -33,6 +32,8 @@ class _MealSetupScreenState extends State<MealSetupScreen> {
   int? trimester;
   bool breastfeeding = false;
   final months = TextEditingController();
+  // while the age box has focus a lone first digit ("3" of "34") is not judged yet
+  final ageFocus = FocusNode();
   late final List<String> missing; // asked once, from the profile at open
   bool saving = false;
 
@@ -45,6 +46,9 @@ class _MealSetupScreenState extends State<MealSetupScreen> {
       if (p?.heightCm == null) 'height',
       if (p?.age == null) 'age',
     ];
+    ageFocus.addListener(() {
+      if (mounted) setState(() {});
+    });
     _load();
   }
 
@@ -67,6 +71,7 @@ class _MealSetupScreenState extends State<MealSetupScreen> {
     for (final x in [weight, height, age, months]) {
       x.dispose();
     }
+    ageFocus.dispose();
     super.dispose();
   }
 
@@ -77,7 +82,13 @@ class _MealSetupScreenState extends State<MealSetupScreen> {
     return v == null ? null : fromLen(v, s.lenUnit);
   }
 
-  int? get _age => age.text.trim().isEmpty ? base?.age : int.tryParse(age.text.trim());
+  int? get _age {
+    final t = age.text.trim();
+    if (t.isEmpty) return base?.age;
+    // still typing: one digit is most likely the start of a two-digit age
+    if (t.length < 2 && ageFocus.hasFocus) return null;
+    return int.tryParse(t);
+  }
   String? get _sex => s.profile?.sex ?? (sex == null ? base?.sex : (sex!.isEmpty ? null : sex));
 
   NutritionInputs? get inputs {
@@ -105,7 +116,7 @@ class _MealSetupScreenState extends State<MealSetupScreen> {
     if (p != null) {
       final kgTyped = weight.text.trim().isNotEmpty ? _kg : null;
       final cmTyped = height.text.trim().isNotEmpty ? _cm : null;
-      final ageTyped = age.text.trim().isNotEmpty ? _age : null;
+      final ageTyped = age.text.trim().isNotEmpty ? int.tryParse(age.text.trim()) : null;
       final sexTyped = p.sex == null && sex != null && sex!.isNotEmpty ? sex : null;
       if (kgTyped != null || cmTyped != null || ageTyped != null || sexTyped != null) {
         await s.saveProfile(p.copyWith(bodyKg: kgTyped, heightCm: cmTyped, age: ageTyped, sex: sexTyped));
@@ -192,10 +203,11 @@ class _MealSetupScreenState extends State<MealSetupScreen> {
                         TextField(
                           key: const Key('setupAge'),
                           controller: age,
+                          focusNode: ageFocus,
                           enableIMEPersonalizedLearning: kb,
                           keyboardType: TextInputType.number,
                           onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(labelText: 'Age', suffixText: 'years', errorText: age.text.isNotEmpty && _fieldBad('age', i) ? 'This doesn\'t read as an age' : null),
+                          decoration: InputDecoration(labelText: 'Age', suffixText: 'years', errorText: age.text.isNotEmpty && !(age.text.trim().length < 2 && ageFocus.hasFocus) && _fieldBad('age', i) ? 'This doesn\'t read as an age' : null),
                         ),
                       if (s.profile?.sex == null) ...[
                         const SizedBox(height: 8),

@@ -125,18 +125,12 @@ void main() {
   });
 
   group('2. stored targets through today\'s safety rules', () {
-    test('under 18 now: no target anywhere; a lose target refused now is hidden; others stay', () async {
+    test('age 16: the stored target stays; a lose target refused now is hidden; others stay', () async {
       final young = await app(p: prof(age: 16, kg: 70, cm: 175), target: old());
       final stored = await young.repo.meals.targetOn(today);
       expect(stored, isNotNull);
-      expect(targetHiddenWhy(young, stored), TargetHidden.young);
-      expect(effectiveTarget(young, stored), isNull);
-      final book = effectiveBook(young, await young.repo.meals.targetBook());
-      expect(book.on(today), isNull);
-      expect(book.isEmpty, isTrue);
-      final a = await foodLookUp(young, FoodQuery(FoodLook.target, today));
-      expect(a.text, contains('No calorie targets'));
-      expect(a.text, isNot(contains('2,500')));
+      expect(targetHiddenWhy(young, stored), isNull);
+      expect(effectiveTarget(young, stored), isNotNull);
       await young.repo.close();
 
       final thin = await app(p: prof(sex: 'f', kg: 52, cm: 175), target: old(goal: 'lose'));
@@ -240,30 +234,29 @@ void main() {
       await close(t, s);
     });
 
-    testWidgets('2. under 18 now: the Today card shows no target', (t) async {
+    testWidgets('2. age 16: the Today card shows the target', (t) async {
       phone(t);
       final s = await appT(t, p: prof(age: 16, kg: 70, cm: 175), target: old());
       await t.pumpWidget(host(FoodTodayCard(s: s), list: true));
       await settle(t);
       expect(find.text('Food today'), findsOneWidget);
-      expect(find.textContaining('2,500'), findsNothing);
+      expect(find.textContaining('2,500'), findsWidgets);
       expect(find.byKey(const Key('updateGoalNote')), findsNothing);
       await close(t, s);
     });
 
-    testWidgets('3. under 13: no offer card, and the Settings switch is off with the reason', (t) async {
+    testWidgets('3. any age: the offer card comes and the Settings switch works', (t) async {
       phone(t);
-      final s = await appT(t, p: prof(age: 12, kg: 40, cm: 150), meals: false, offered: false, workout: true);
+      final s = await appT(t, p: prof(age: 1, kg: 10, cm: 75), meals: false, offered: false, workout: true);
       await t.pumpWidget(host(FoodTodayCard(s: s), list: true));
       await settle(t);
-      expect(find.byKey(const Key('mealOfferCard')), findsNothing);
+      expect(find.byKey(const Key('mealOfferCard')), findsOneWidget);
       await t.pumpWidget(settings(s));
       await settle(t);
-      expect(t.widget<SwitchListTile>(find.byKey(const Key('mealsOnSwitch'))).onChanged, isNull);
-      expect(find.text(mealTooYoungWords), findsOneWidget);
+      expect(t.widget<SwitchListTile>(find.byKey(const Key('mealsOnSwitch'))).onChanged, isNotNull);
       await close(t, s);
 
-      // 13 and up with workouts: the card still comes
+      // a teenager with workouts: the card comes too
       final teen = await appT(t, p: prof(age: 15, kg: 55, cm: 165), meals: false, offered: false, workout: true);
       await t.pumpWidget(host(FoodTodayCard(s: teen), list: true));
       await settle(t);

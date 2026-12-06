@@ -101,7 +101,7 @@ double? parseHeight(String text) {
     if (inch >= 12) return null;
     cm = (ft * 12 + inch) * 2.54;
   }
-  return cm != null && cm >= 100 && cm <= 250 ? cm : null;
+  return cm != null && cm >= 40 && cm <= 250 ? cm : null;
 }
 
 /// Estimated one-rep max (Epley).

@@ -25,8 +25,7 @@ class FoodTodayCard extends StatelessWidget {
       listenable: a,
       builder: (c, _) {
         if (a.settings.mealsOn) return _FoodCard(s: a);
-        // under 13 the Meal Plan is not offered
-        if (!a.settings.mealsOffered && !mealTooYoung(a)) return _OfferCard(s: a);
+        if (!a.settings.mealsOffered) return _OfferCard(s: a);
         return const SizedBox.shrink();
       },
     );
@@ -51,7 +50,7 @@ class _FoodCard extends StatelessWidget {
       load: () async => _Today(await s.repo.meals.dayTotals(today), await s.repo.meals.targetOn(today)),
       builder: (c, snap) {
         final d = snap.data;
-        // the stored target through today's safety rules (none for under-18s, nor a refused lose)
+        // the stored target through today's safety rules (no refused lose)
         final why = targetHiddenWhy(s, d?.stored);
         final target = why == null ? d?.stored : null;
         return Card(

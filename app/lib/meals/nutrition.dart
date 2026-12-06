@@ -588,8 +588,8 @@ class NutritionInputs {
       );
 
   bool get careful => pregnancy == 'pregnant' || pregnancy == 'postpartum';
-  bool get _kgOk => kg != null && kg!.isFinite && kg! >= 20 && kg! <= 400;
-  bool get _heightOk => heightCm != null && heightCm!.isFinite && heightCm! >= 100 && heightCm! <= 250;
+  bool get _kgOk => kg != null && kg!.isFinite && kg! >= 2 && kg! <= 400;
+  bool get _heightOk => heightCm != null && heightCm!.isFinite && heightCm! >= 40 && heightCm! <= 250;
   bool get _ageOk => age != null && age! > 0 && age! <= 120;
   bool get _fatOk => fatPct != null && fatPct!.isFinite && fatPct! >= 3 && fatPct! <= 60;
 
@@ -740,8 +740,6 @@ double proteinKg(double kg, double heightCm) => bmiOf(kg, heightCm) > 30 ? 25 * 
   return (proteinG: pg, carbsG: cg, fatG: fg);
 }
 
-const _under18Words = 'Calorie targets for under-18s should come from a doctor or dietitian. You can still log what you eat.';
-const _tooYoungWords = 'The meal part of this app is for ages 13 and up.';
 const _rangeWords = 'This app doesn\'t set goals in that range. Your target is set to keep your weight steady.';
 const _carefulWords = 'General guide; your midwife or doctor may advise differently.';
 const _carefulLoseWords = 'Gradual weight change after birth is common; ask your health visitor or doctor before aiming to lose.';
@@ -750,11 +748,8 @@ const _noSexWords = 'No sex is set, so the estimate uses the middle of the two e
 
 /// The day's targets for [i] and a goal. [ratePct] is % of body weight a week (null = the usual
 /// rate for the goal and training age); it is held inside the goal's range.
-/// Safety comes first: under 18 gives no numbers; careful mode and BMI under 18.5 refuse "lose".
+/// Every age gets numbers; careful mode and BMI under 18.5 refuse "lose".
 NutritionTargets targetsFor(NutritionInputs i, MealGoal goal, {double? ratePct}) {
-  // age first: no numbers of any kind for the under-18s, whatever else is filled in
-  if (i.age != null && i.age! > 0 && i.age! < 13) return const NutritionTargets(status: TargetStatus.tooYoung, notes: [_tooYoungWords]);
-  if (i.age != null && i.age! > 0 && i.age! < 18) return const NutritionTargets(status: TargetStatus.under18, notes: [_under18Words]);
   if (i.missing.isNotEmpty) return NutritionTargets(status: TargetStatus.needMore, missing: i.missing, goal: goal);
 
   final kg = i.kg!, cm = i.heightCm!;
@@ -841,7 +836,7 @@ NutritionTargets targetsFor(NutritionInputs i, MealGoal goal, {double? ratePct})
 // ---------- on track ----------
 
 enum OnTrackState {
-  /// Careful mode, under 18 or no targets: nothing is judged; [OnTrack.words] may be empty.
+  /// Careful mode or no targets: nothing is judged; [OnTrack.words] may be empty.
   notShown,
   notEnoughData,
   onTrack,

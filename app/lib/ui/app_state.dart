@@ -1641,7 +1641,7 @@ class AppState extends ChangeNotifier {
       }
       if (lastMax != null && !e.bodyweight && ruleFor(plan?.program, it) == null) {
         final m = methodFor(e.id);
-        final mt = methodTarget(m, null, e, it.sets, it.repLow, it.repHigh, methodReadsBest(m) ? await _bestMax(e.id) : 0, 1, unitFor(e.id));
+        final mt = methodTarget(m, null, e, it.sets, it.repLow, it.repHigh, methodReadsBest(m) ? await repo.bestMax(e.id) : 0, 1, unitFor(e.id));
         if (mt?.kg != null) return Target(mt!.kg, mt.reps ?? it.repLow, false, why: mt.line, perSet: mt.perSet, tm: mt.tm);
       }
       return Target(lastMax == null ? null : (e.bodyweight ? lastMax : roundEx(lastMax, e, unit)), it.repLow, false);
@@ -1661,7 +1661,7 @@ class AppState extends ChangeNotifier {
     if (b != null && e.bodyweight && b.reps != null) reps = math.max(1, (b.reps! * b.f).round());
     final m = methodFor(e.id);
     // the best max is read only by the max methods: no whole-history read for the others (item #6)
-    final mt = ruleFor(plan?.program, it) != null ? null : methodTarget(m, st, e, it.sets, it.repLow, it.repHigh, methodReadsBest(m) ? await _bestMax(e.id) : 0, f, unitFor(e.id));
+    final mt = ruleFor(plan?.program, it) != null ? null : methodTarget(m, st, e, it.sets, it.repLow, it.repHigh, methodReadsBest(m) ? await repo.bestMax(e.id) : 0, f, unitFor(e.id));
     if (mt != null) {
       kg = mt.kg ?? kg;
       reps = mt.reps ?? reps;
@@ -1672,14 +1672,6 @@ class AppState extends ChangeNotifier {
   }
 
   /// The best estimated max of a lift over all its counted sets (0 = none).
-  Future<double> _bestMax(String id) async {
-    var b = 0.0;
-    for (final x in await repo.setsOf(id)) {
-      if (x.counts && x.reps > 0 && e1rm(x.kg, x.reps) > b) b = e1rm(x.kg, x.reps);
-    }
-    return b;
-  }
-
   /// Why today's weight is lighter than the lift's own, as one factor (1 = not lighter) and the
   /// reason: back after a break, a deload week, a rough day, "that hurt", tiredness earlier in
   /// the workout. Programs and plain lifts both use it.
@@ -1858,7 +1850,7 @@ class AppState extends ChangeNotifier {
     final m = methodFor(e.id);
     if (!methodSetsReps(m) || e.bodyweight || !it.evenSets || ruleFor(plan?.program, it) != null) return it;
     final st = await repo.lift(liftKey(it));
-    final mt = methodTarget(m, st, e, it.sets, it.repLow, it.repHigh, await _bestMax(e.id), 1, unitFor(e.id));
+    final mt = methodTarget(m, st, e, it.sets, it.repLow, it.repHigh, await repo.bestMax(e.id), 1, unitFor(e.id));
     final r = mt?.reps;
     if (mt?.tm == null || r == null) return it; // no max yet: today's sets find it
     return it.withSets(m == 'russian80' ? 6 : it.sets, lo: r, hi: r);
@@ -2746,7 +2738,7 @@ class AppState extends ChangeNotifier {
       final sets = [for (final x in done) if (x.key == liftKey(it) && x.counts) x];
       if (e == null || sets.isEmpty || ruleFor(plan?.program, it) != null) continue;
       final prev = await repo.lift(liftKey(it)) ?? LiftState(exerciseId: liftKey(it), workKg: sets.map((x) => x.kg).reduce((a, b) => a > b ? a : b), workReps: e.bodyweight ? it.repLow : null);
-      final nx = nextLiftBy(prev, e, sets, unitFor(e.id), repLow: it.repLow, repHigh: it.repHigh, histBest: await _bestMax(e.id));
+      final nx = nextLiftBy(prev, e, sets, unitFor(e.id), repLow: it.repLow, repHigh: it.repHigh, histBest: await repo.bestMax(e.id));
       final ch = nx.workKg > prev.workKg + 0.01 || (nx.workReps ?? 0) > (prev.workReps ?? 0) ? 1 : (nx.workKg < prev.workKg - 0.01 ? -1 : 0);
       if (nx.why != null) out.add(NextLine('${e.name}: ${nx.why}', ch));
     }

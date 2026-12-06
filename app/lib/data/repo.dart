@@ -200,6 +200,8 @@ class Repo {
   Future<void> discardSession(String id) => db.transaction((t) async {
         await t.delete('set_log', where: 'session_id = ?', whereArgs: [id]);
         await t.delete('session', where: 'id = ?', whereArgs: [id]);
+        // wave 3 E: the workout's own flags, paused time and catch-up rows go with it (no Undo keeps them)
+        await t.delete('kv', where: 'k IN (?, ?, ?)', whereArgs: ['flags:$id', 'pause:$id', 'catchup:$id']);
       });
 
   /// Ends a workout: applies progression to each exercise done and moves the rotation on.
@@ -379,7 +381,6 @@ class Repo {
   /// How many times [setsOf] ran (tests check Progress does not re-read on every rebuild).
   static int setsOfCalls = 0;
 
-  /// All finished sets of one exercise, oldest first.
   /// The best estimated max of a lift over all its counted sets (0 = none).
   Future<double> bestMax(String exerciseId) async {
     var b = 0.0;
@@ -389,6 +390,7 @@ class Repo {
     return b;
   }
 
+  /// All finished sets of one exercise, oldest first.
   Future<List<SetLog>> setsOf(String exerciseId) async {
     setsOfCalls++;
     final r = await db.rawQuery(
@@ -439,7 +441,11 @@ class Repo {
   }
 
   /// Exercise ids that have any finished sets.
+  /// How many times [loggedExercises] ran (tests check Progress reads it once per history change).
+  static int loggedExercisesCalls = 0;
+
   Future<List<String>> loggedExercises() async {
+    loggedExercisesCalls++;
     final r = await db.rawQuery('SELECT s.exercise_id, COUNT(*) n FROM set_log s JOIN session w ON w.id = s.session_id '
         'WHERE w.finished IS NOT NULL GROUP BY s.exercise_id ORDER BY n DESC');
     return [for (final x in r) x['exercise_id'] as String];
