@@ -210,6 +210,46 @@ void main() {
     expect(find.text('Put your body data in this file?'), findsNothing);
   });
 
+  testWidgets('food exports: the diary CSV asks nothing (asking for it is the yes); day totals ask only about the body weight', (tester) async {
+    tester.view.physicalSize = const Size(1080, 4200);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    final s = await tester.runAsync(() async {
+      final dir = Directory.systemTemp.createTempSync('exportfood');
+      final s = await AppState.forTest(await Repo.open('${dir.path}/t.db', factory: databaseFactoryFfiNoIsolate), PackStore(dir.path), lib);
+      await s.saveProfile(full);
+      await s.makeBuiltInPlan();
+      return s;
+    });
+    final st = s!;
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 30)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await tester.pumpWidget(MaterialApp(theme: buildTheme(), home: ExportScreen(s: st, kind: ExportKind.foodCsv)));
+    await settle();
+    await tester.scrollUntilVisible(find.text('Save file'), 300, scrollable: find.byType(Scrollable).first); // the food kinds make the list long
+    await tester.tap(find.text('Save file'));
+    await settle();
+    expect(find.text('Put your body data in this file?'), findsNothing);
+    expect(find.text('Put your body weight in this file?'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await settle();
+    await tester.pumpWidget(MaterialApp(theme: buildTheme(), home: ExportScreen(s: st, kind: ExportKind.foodDaysCsv)));
+    await settle();
+    await tester.scrollUntilVisible(find.text('Save file'), 300, scrollable: find.byType(Scrollable).first); // the food kinds make the list long
+    await tester.tap(find.text('Save file'));
+    await settle();
+    expect(find.text('Put your body weight in this file?'), findsOneWidget);
+    expect(find.text('Put your body data in this file?'), findsNothing);
+    await tester.tap(find.byKey(const Key('bodyNo')));
+    await settle();
+    expect(find.text('Put your body weight in this file?'), findsNothing);
+  });
+
   test('the AI export tool only picks what the screen shows', () async {
     final s = await app();
     final r = parseToolReply('SAY: ok\nDO: export hevy', s);

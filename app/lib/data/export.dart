@@ -11,6 +11,8 @@ import '../domain/library.dart';
 import '../domain/plan.dart';
 import '../domain/stats.dart';
 import '../domain/units.dart';
+import '../meals/meal_export.dart';
+import '../meals/meal_repo.dart';
 import 'backup.dart';
 import 'csv_export.dart';
 import 'pdf.dart';
@@ -21,12 +23,12 @@ import 'repo.dart';
 /// Every way data leaves the app as a file (batch 20, F310-F320). Nothing here sends anything:
 /// the person saves the file or hands it to an app through the share menu.
 ///
-/// The hard rule (review 4): **no progress photo, photo file, photo path or photo list ever goes
-/// into any export, share or backup.** Photos live in their own folder and in the kv row
-/// 'photos'; no code here reads either, and the SQLite copy deletes the row before it is handed
+/// The hard rule (review 4): **no progress photo, meal photo, photo file, photo path or photo list
+/// ever goes into any export, share or backup.** Photos live in their own folder and in the kv rows
+/// 'photos', 'ex_photos' and 'meal_photos' (no meal table has a photo column); no code here reads them, and the SQLite copy deletes the row before it is handed
 /// out. `export_test` scans every format for them.
 ///
-/// Body data (weigh-ins, body fat, tape, height) goes in only when the person said yes
+/// Body data (weigh-ins, body fat, tape, height, and the food diary) goes in only when the person said yes
 /// ([ExportOptions.body]); the screen asks once, in plain words, when a format holds any.
 
 enum ExportKind {
@@ -45,6 +47,8 @@ enum ExportKind {
   xlsx, // F316 one Excel file: workouts, sets, body, records, plans
   pdf, // F317 a report for the dates: totals, lifts, body weight, workouts
   all, // a zip of every CSV plus the format notes
+  foodCsv, // Meal Plan: every food entry
+  foodDaysCsv, // Meal Plan: day totals with that day's targets
 }
 
 const exportLabel = {
@@ -63,20 +67,28 @@ const exportLabel = {
   ExportKind.xlsx: 'Spreadsheet (Excel .xlsx)',
   ExportKind.pdf: 'Report (PDF)',
   ExportKind.all: 'Everything (zip of CSVs)',
+  ExportKind.foodCsv: 'Food: every entry (CSV)',
+  ExportKind.foodDaysCsv: 'Food: day totals and targets (CSV)',
 };
 
-/// Kinds that can hold body data, so the screen asks first.
-const bodyKinds = {ExportKind.bodyCsv, ExportKind.sqlite, ExportKind.backup, ExportKind.xlsx, ExportKind.pdf, ExportKind.all};
+/// Kinds that can hold body data, so the screen asks first. Not "Food: every entry": that file IS
+/// the food diary, and asking for it is the yes (M3 fix: "Leave it out" gave a headers-only file).
+/// For "Food: day totals" the answer only decides the body-weight column.
+const bodyKinds = {ExportKind.bodyCsv, ExportKind.sqlite, ExportKind.backup, ExportKind.xlsx, ExportKind.pdf, ExportKind.all, ExportKind.foodDaysCsv};
+
+/// The Meal Plan's exports. The Export screen lists them only when it is opened on one (the Meal
+/// Plan's own export buttons); the Meal Plan screens decide when that is (Meal Plan on).
+const foodKinds = {ExportKind.foodCsv, ExportKind.foodDaysCsv};
 
 /// Kinds that take a date range (the others are whole files).
 const datedKinds = {
-  ExportKind.strong, ExportKind.hevy, ExportKind.fitnotes, ExportKind.liftosaur, ExportKind.everything, ExportKind.bodyCsv, ExportKind.text, ExportKind.tcx, ExportKind.xlsx, ExportKind.pdf, ExportKind.all, //
+  ExportKind.strong, ExportKind.hevy, ExportKind.fitnotes, ExportKind.liftosaur, ExportKind.everything, ExportKind.bodyCsv, ExportKind.text, ExportKind.tcx, ExportKind.xlsx, ExportKind.pdf, ExportKind.all, ExportKind.foodCsv, ExportKind.foodDaysCsv, //
 };
 
 class ExportOptions {
   final Unit unit;
   final DateTime? from, to; // to is inclusive (the whole day)
-  final bool body; // weigh-ins, body fat, tape, height
+  final bool body; // weigh-ins, body fat, tape, height, the food diary
   const ExportOptions({required this.unit, this.from, this.to, this.body = false});
 
   bool inRange(DateTime d) => (from == null || !d.isBefore(DateTime(from!.year, from!.month, from!.day))) && (to == null || d.isBefore(DateTime(to!.year, to!.month, to!.day + 1)));
@@ -144,6 +156,10 @@ Future<ExportFile> buildExport(ExportKind k, Repo r, Library lib, ExportOptions 
       return ExportFile('fightmilk-sets-all-columns-$day.csv', 'text/csv', _utf8(_csv(await _everythingRows(r, lib, o))));
     case ExportKind.bodyCsv:
       return ExportFile('fightmilk-body-$day.csv', 'text/csv', _utf8(_csv(await _bodyRows(r, o, tape))));
+    case ExportKind.foodCsv:
+      return ExportFile('fightmilk-food-$day.csv', 'text/csv', _utf8(_csv(await foodEntryRows(r, o))));
+    case ExportKind.foodDaysCsv:
+      return ExportFile('fightmilk-food-days-$day.csv', 'text/csv', _utf8(_csv(await foodDayRows(r, o))));
     case ExportKind.plansCsv:
       return ExportFile('fightmilk-plans-$day.csv', 'text/csv', _utf8(_csv(await _plansRows(r, lib))));
     case ExportKind.recordsCsv:
@@ -153,6 +169,8 @@ Future<ExportFile> buildExport(ExportKind k, Repo r, Library lib, ExportOptions 
         'Workouts': await _workoutRows(r, lib, o),
         'Sets': await _everythingRows(r, lib, o),
         if (o.body) 'Body': await _bodyRows(r, o, tape),
+        if (o.body) 'Food': await foodEntryRows(r, o),
+        if (o.body) 'Food days': await foodDayRows(r, o),
         'Records': await _recordsRows(r, lib, u),
         'Plans': await _plansRows(r, lib),
       }));
@@ -168,7 +186,7 @@ Future<ExportFile> buildExport(ExportKind k, Repo r, Library lib, ExportOptions 
       return ExportFile('workout-backup-$day.json', 'application/json', _utf8(await exportBackup(r, body: o.body)));
     case ExportKind.all:
       final a = Archive();
-      for (final x in [ExportKind.strong, ExportKind.everything, ExportKind.plansCsv, ExportKind.recordsCsv, if (o.body) ExportKind.bodyCsv]) {
+      for (final x in [ExportKind.strong, ExportKind.everything, ExportKind.plansCsv, ExportKind.recordsCsv, if (o.body) ...[ExportKind.bodyCsv, ExportKind.foodCsv, ExportKind.foodDaysCsv]]) {
         final f = await buildExport(x, r, lib, o, tape: tape);
         a.addFile(ArchiveFile(f.name, f.bytes.length, f.bytes));
       }
@@ -581,7 +599,8 @@ Future<void> copyDatabase(Database db, String path, {bool vacuumInto = true}) as
   File(db.path).copySync(path);
 }
 
-/// A copy of the database with the photo list removed (and the body data, unless asked for),
+/// A copy of the database with the photo lists removed (and the body data and food diary, unless
+/// asked for),
 /// vacuumed so nothing deleted is left in free pages.
 Future<Uint8List> _sqlite(Repo r, ExportOptions o, DatabaseFactory f) async {
   final tmp = Directory.systemTemp.createTempSync('fmexport');
@@ -596,7 +615,12 @@ Future<Uint8List> _sqlite(Repo r, ExportOptions o, DatabaseFactory f) async {
     for (final row in kv) {
       await db.insert('kv', row);
     }
-    if (!o.body) await db.delete('body');
+    if (!o.body) {
+      await db.delete('body');
+      for (final t in MealRepo.tables) {
+        await db.delete(t); // the food diary is body data too (Meal Plan)
+      }
+    }
     await db.execute('VACUUM');
     await db.close();
     return File(path).readAsBytesSync();
@@ -613,7 +637,9 @@ const formatNotes = '''FightMilk export files
 
 All files are made on the phone and only go where you save or send them.
 Progress photos are never in any export, share or backup.
-Body data (weigh-ins, body fat, tape, height) is only in a file when you said yes.
+Body data (weigh-ins, body fat, tape, height) and the food diary are only in a file when you
+said yes; the two food files are made only when you ask for them, and the body weight in
+"Food days" only when you said yes to it. Meal photos are never in any export or backup either.
 
 Sets: Strong CSV      Strong's columns: Date, Workout Name, Duration, Exercise Name, Set Order
                       (W/D/F for warm-up/drop/failure), Weight, Reps, Distance, Seconds, Notes,
@@ -628,4 +654,9 @@ Body                  date, what (body weight / body fat / tape), part, side, va
 Plans                 plan, in use, day, order, exercise id and name, sets, reps, rest, last-set
                       style, superset group.
 Records               exercise, record, value, unit, date.
+Food                  one row per food entry: date, time, meal, food, amount, portion, grams,
+                      calories (kcal), protein, carbs, fat, fiber (g), source, AI confidence, note.
+Food days             one row per logged day: calories, protein, carbs, fat, fiber, that day's
+                      targets, number of entries, body weight (the last weigh-in of the day,
+                      only when you said yes to body data).
 ''';

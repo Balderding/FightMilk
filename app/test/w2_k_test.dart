@@ -119,7 +119,7 @@ void main() {
     test('the level column: logged, changed, kept by a backup; the database is at version 4', () async {
       final dir = Directory.systemTemp.createTempSync('w2k');
       final r = await Repo.open('${dir.path}/c.db', factory: databaseFactoryFfi);
-      expect((await r.db.rawQuery('PRAGMA user_version')).first['user_version'], 4);
+      expect((await r.db.rawQuery('PRAGMA user_version')).first['user_version'], 5); // 5 since the Meal Plan
       final day = PlanDay(name: 'A', items: [cardioItem(tread)]);
       final ses = await r.startSession(Plan(name: 'T', source: 'mine', days: [day]), 0, day);
       final x = await r.logSet(ses.id, 'treadmill', 0, 30, secs: 1800, meters: 5000, level: 10);

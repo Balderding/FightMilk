@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../ai/log_ask.dart';
+import '../ai/meal_tools.dart' show warmMealTools;
+import '../ai/meet_tools.dart' show warmMeetTools;
 import '../ai/quick.dart';
 import '../ai/tools.dart';
 import '../services/handoff.dart';
 import 'ai_sheet.dart';
 import 'app_state.dart';
 import 'history_screen.dart' show SessionDetail;
+import 'meet_day_screen.dart' show MeetDayScreen;
 import 'theme.dart';
 import 'today_screen.dart';
 import 'widgets.dart';
@@ -28,7 +31,8 @@ class _Turn {
   int? change; // index into s.aiChanges when done (for Undo)
   final String looked; // wave 3 D2: what a log question looked for ("I looked for: ...")
   final List<(String, DateTime)> workouts; // D2: the workouts behind a log answer (tap to open)
-  _Turn(this.q, this.answer, {this.pending = const [], this.problems = const [], this.looked = '', this.workouts = const []});
+  final bool meet; // wave 3 F3: a Meet Day look-up (a button opens Meet Day mode)
+  _Turn(this.q, this.answer, {this.pending = const [], this.problems = const [], this.looked = '', this.workouts = const [], this.meet = false});
 }
 
 /// Ask AI: questions about training, or tell it to set things up ("shoulders, arms and chest
@@ -78,18 +82,21 @@ class _CoachScreenState extends State<CoachScreen> {
     final ai = s.settings;
     // wave 3 D2: a question about your own log is answered on the phone from the database (any
     // AI setting, AI off too); nothing is sent anywhere for it
+    await warmMealTools(s); // Meal Plan: the food list and targets, for food words and tools
+    if (!mounted) return;
     final log = await answerLogQuestion(s, t);
     if (!mounted) return;
     final quick = log == null && (!ai.aiOn || ai.ai.isOnDevice || ai.ai.isHandoff) ? quickCommand(t, s) : null;
     final _Turn turn;
     if (log != null) {
-      turn = _Turn(t, log.text, looked: log.lookedFor, workouts: log.workouts);
+      turn = _Turn(t, log.text, looked: log.lookedFor, workouts: log.workouts, meet: log.meet);
     } else if (quick != null) {
       turn = _Turn(t, quick.say, pending: quick.actions);
     } else if (!ai.aiOn) {
       turn = _Turn(t, "The AI is off, so I only understand simple requests, like: 'set me up a chest and arms workout', "
           "'remind me Monday and Thursday at 6 pm', '2 minutes rest', 'I only have 30 minutes', 'the bench is taken', "
           "and questions about your log, like 'when did I last squat 140?' or 'best bench this year'. "
+          "${ai.mealsOn ? "Food too: 'ate 150 g oatmeal', '300 kcal snack', 'protein yesterday?'. " : ''}"
           'Turn the AI on in Settings for anything else.');
     } else {
       // A chat app can only answer in words; the tools need a reply the app receives itself.
@@ -119,12 +126,14 @@ class _CoachScreenState extends State<CoachScreen> {
     // D2: an ASK line is a look-up in the log, run here on the phone (read only); its answer is
     // shown, not sent back
     final (rest, looks) = await runAskLines(widget.s, a);
+    await warmMeetTools(widget.s); // F3: "meet record" is checked against the saved Meet Day
+    await warmMealTools(widget.s); // Meal Plan: "food log" is checked against the food list
     final r = parseToolReply(rest, widget.s);
     var say = plainText(r.say.isEmpty && r.actions.isNotEmpty ? 'Done.' : r.say);
     if (looks.isNotEmpty) say = [if (say.isNotEmpty) say, for (final l in looks) l.text].join('\n\n');
     // the changes that work are kept (Apply / Auto as usual); the ones the app refused are listed with why
     final ok = widget.s.settings.ai.isOnDevice ? tidyActions(r.actions, asked) : r.actions;
-    return _Turn(asked, say, pending: ok, problems: r.errors, looked: looks.map((l) => l.lookedFor).where((x) => x.isNotEmpty).join(' '), workouts: [for (final l in looks) ...l.workouts]);
+    return _Turn(asked, say, pending: ok, problems: r.errors, looked: looks.map((l) => l.lookedFor).where((x) => x.isNotEmpty).join(' '), workouts: [for (final l in looks) ...l.workouts], meet: looks.any((l) => l.meet));
   }
 
   Future<void> _openWorkout(String id) async {
@@ -217,6 +226,12 @@ class _CoachScreenState extends State<CoachScreen> {
                         for (final (id, at) in t.workouts.take(6))
                           ActionChip(key: Key('logWorkout-$id'), avatar: const Icon(Icons.history, size: 16), label: Text('Open ${fmtShortDay(at)}'), onPressed: () => _openWorkout(id)),
                       ]),
+                    if (t.meet)
+                      ActionChip(
+                          key: const Key('openMeetDay'),
+                          avatar: const Icon(Icons.flag_outlined, size: 16),
+                          label: const Text('Open Meet Day'),
+                          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MeetDayScreen(s: widget.s)))),
                     if (t.problems.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       Text(t.pending.isEmpty && t.did.isEmpty ? 'It tried to change something, but the app said no, so nothing changed:' : 'The app said no to these (the other changes are fine):', style: TextStyle(color: C.gold)),

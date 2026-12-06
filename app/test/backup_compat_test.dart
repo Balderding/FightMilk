@@ -11,20 +11,28 @@ import 'package:workout/domain/exercise.dart';
 import 'package:workout/domain/library.dart';
 import 'package:workout/domain/plan.dart';
 import 'package:workout/domain/units.dart';
+import 'package:workout/meals/entry.dart';
+import 'package:workout/meals/meal_repo.dart';
 import 'package:workout/packs/pack.dart';
 import 'package:workout/ui/app_state.dart';
 
 /// Wave 3 A (MCP's must, 2026-12-04): no backup a user holds is ever lost. Backups written by the
 /// released 0.12.0 (test/fixtures/v0120_*, made by tool/make_v0120_fixture_test.dart on git
 /// a38c7d8, with a free past workout = day -1, which 0.12.0 itself refused to restore) and by
-/// 0.8.0, 0.9.0 and 0.9.4 restore with every row unchanged, by Replace and by Merge.
+/// 0.8.0, 0.9.0 and 0.9.4 restore with every row unchanged, by Replace and by Merge. Since the Meal
+/// Plan (backup schema 5) also 0.13.0's (test/fixtures/v0130_*, made by
+/// tool/make_v0130_fixture_test.dart with the 0.13.0 data code before the Meal Plan changed it):
+/// they have no meal tables, and restore with the meal tables empty.
 void main() {
   sqfliteFfiInit();
   TestWidgetsFlutterBinding.ensureInitialized();
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'), (c) async => null);
   final lib = Library.fromJsonString(File('assets/exercises.json').readAsStringSync());
-  const tables = ['plan', 'lift_state', 'session', 'set_log', 'body', 'ex_note'];
-  const keyOf = {'plan': 'id', 'lift_state': 'exercise_id', 'session': 'id', 'set_log': 'id', 'body': 'id', 'ex_note': 'exercise_id'};
+  const tables = ['plan', 'lift_state', 'session', 'set_log', 'body', 'ex_note', ...MealRepo.tables];
+  const keyOf = {
+    'plan': 'id', 'lift_state': 'exercise_id', 'session': 'id', 'set_log': 'id', 'body': 'id', 'ex_note': 'exercise_id', //
+    'food': 'id', 'food_pref': 'food_id', 'saved_meal': 'id', 'meal_entry': 'id', 'meal_target': 'id',
+  };
 
   Future<Repo> fresh(String tag) async => Repo.open('${Directory.systemTemp.createTempSync(tag).path}/r.db', factory: databaseFactoryFfi);
 
@@ -53,8 +61,8 @@ void main() {
     }
   }
 
-  for (final v in ['080', '090', '094', '0120']) {
-    final ver = v == '0120' ? '0.12.0' : '${v[0]}.${v[1]}.${v[2]}';
+  for (final v in ['080', '090', '094', '0120', '0130']) {
+    final ver = switch (v) { '0120' => '0.12.0', '0130' => '0.13.0', _ => '${v[0]}.${v[1]}.${v[2]}' };
     final text = File('test/fixtures/v${v}_backup.json').readAsStringSync();
     final j = jsonDecode(text) as Map<String, dynamic>;
     group('a $ver backup', () {
@@ -83,11 +91,55 @@ void main() {
         final r2 = await fresh('bt2$v');
         await importBackup(r2, again, replace: true);
         await sameRows(r2, j);
+        expect((jsonDecode(again) as Map)['schema'], backupSchema);
         await r.close();
         await r2.close();
       });
+
+      test('the file has no meal tables: a Merge and a Replace both keep the phone\'s food diary', () async {
+        for (final t in MealRepo.tables) {
+          expect(j.containsKey(t), isFalse, reason: '$ver wrote no $t');
+        }
+        final r = await fresh('bmeal$v');
+        await r.meals.log(MealEntry(day: '2026-12-01', slot: 'lunch', at: DateTime(2026, 12, 1, 12), name: 'Oats', kcal: 300));
+        await importBackup(r, text, replace: false);
+        expect(await r.meals.day('2026-12-01'), hasLength(1), reason: 'a merge keeps the phone\'s diary');
+        await importBackup(r, text, replace: true);
+        expect(await r.meals.day('2026-12-01'), hasLength(1), reason: 'an older file has no food diary: a Replace keeps the phone\'s (0.14.0 review)');
+        await r.close();
+      });
     });
   }
+
+  group('0.13.0 fixture', () {
+    final e = jsonDecode(File('test/fixtures/v0130_expect.json').readAsStringSync()) as Map<String, dynamic>;
+
+    test('the fixture is 0.13.0\'s: database v4, backup schema 4', () {
+      expect(e['made_by'], contains('FightMilk 0.13.0'));
+      expect(e['user_version'], 4);
+      final j = jsonDecode(File('test/fixtures/v0130_backup.json').readAsStringSync()) as Map;
+      expect(j['schema'], 4, reason: '0.13.0 wrote schema 4');
+      expect(j['kv'].any((x) => x['k'] == 'meet'), isTrue);
+    });
+
+    test('the 0.13.0 database opens on v5 with every count unchanged; its backup restores', () async {
+      final dir = Directory.systemTemp.createTempSync('b013');
+      File('test/fixtures/v0130.db').copySync('${dir.path}/w.db');
+      final s = await AppState.forTest(await Repo.open('${dir.path}/w.db', factory: databaseFactoryFfi), PackStore(dir.path), lib);
+      await s.reload();
+      expect(s.loadProblems, isEmpty);
+      expect((await s.repo.db.rawQuery('PRAGMA user_version')).first['user_version'], 5);
+      for (final c in (e['counts'] as Map<String, dynamic>).entries) {
+        expect((await s.repo.db.rawQuery('SELECT COUNT(*) c FROM ${c.key}')).first['c'], c.value, reason: c.key);
+      }
+      expect((await s.repo.history(limit: 100000)).length, e['history']);
+      final r = await fresh('b013r');
+      await importBackup(r, await exportBackup(s.repo), replace: true);
+      expect((await r.session(e['free_session'] as String))?.dayIndex, -1);
+      await s.repo.close();
+      await r.close();
+    });
+  });
 
   group('0.12.0 data with a free past workout (day -1)', () {
     final e = jsonDecode(File('test/fixtures/v0120_expect.json').readAsStringSync()) as Map<String, dynamic>;

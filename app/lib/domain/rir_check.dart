@@ -78,6 +78,18 @@ String? rirAimHint(double? bias, double? aim) {
       : 'Your checks: you have about ${-b} fewer left than you think, so stop when it feels like $feel left.';
 }
 
+/// The Progress → Effort line for one kind of lift ('upper' or 'lower', wave 3 F2): the average
+/// gap of its last 3 checks, in plain words. Null when that kind has no check yet.
+String? rirEffortLine(List<RirCheck> l, String kind) {
+  final mine = l.where((x) => x.kind == kind).toList();
+  if (mine.isEmpty) return null;
+  final b = rirBias(mine, kind)!.round();
+  final part = kind == 'lower' ? 'lower-body' : 'upper-body';
+  if (b.abs() <= 1) return 'Your "reps left" is about right on $part lifts (within a rep).';
+  if (b > 0) return 'You stop about $b reps early on $part lifts.';
+  return 'You have about ${-b} fewer reps left than you think on $part lifts.';
+}
+
 String encodeRirChecks(List<RirCheck> l) => jsonEncode([for (final x in l) x.toJson()]);
 
 /// Bad rows are left out; a broken value reads as none.

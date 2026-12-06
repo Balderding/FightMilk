@@ -1,0 +1,47 @@
+{
+ "made_by": "FightMilk 0.13.0 (git e80a234, data code = 0.13.0 ae83866), its own code",
+ "user_version": 4,
+ "counts": {
+  "plan": 1,
+  "lift_state": 6,
+  "session": 5,
+  "set_log": 24,
+  "body": 2,
+  "ex_note": 1,
+  "kv": 14
+ },
+ "history": 5,
+ "day_index": [
+  0,
+  -1,
+  0,
+  1,
+  0
+ ],
+ "free_session": "b82e86a2-4cb3-432e-9e42-f4764c0ed15f",
+ "paused_session": "fb594845-34c4-4f38-bcad-3a9db4ac0a8b",
+ "lift_state": {
+  "back_squat": "{\"exercise_id\":\"back_squat\",\"work_kg\":107.5,\"misses\":0,\"work_reps\":null,\"updated\":1796529101746,\"why\":\"+2.5 kg: every set hit 5\"}",
+  "back_squat#T2": "{\"exercise_id\":\"back_squat#T2\",\"work_kg\":80.0,\"misses\":0,\"work_reps\":null,\"updated\":1796529101598}",
+  "bench_press": "{\"exercise_id\":\"bench_press\",\"work_kg\":67.5,\"misses\":0,\"work_reps\":null,\"updated\":1796529101854,\"why\":\"+2.5 kg: every set hit 10\"}",
+  "deadlift": "{\"exercise_id\":\"deadlift\",\"work_kg\":157.5,\"misses\":0,\"work_reps\":null,\"updated\":1796529101597}",
+  "lat_pulldown": "{\"exercise_id\":\"lat_pulldown\",\"work_kg\":50.0,\"misses\":0,\"work_reps\":null,\"updated\":1796529101829,\"why\":\"Same weight: get every set to 10 reps to move up (lowest was 9)\"}",
+  "leg_press": "{\"exercise_id\":\"leg_press\",\"work_kg\":100.22,\"misses\":0,\"work_reps\":null,\"updated\":1796529101747,\"why\":\"+9.9 lb: every set hit 12\"}"
+ },
+ "kv": {
+  "auto_changes": "[{\"at\":1796529101777,\"key\":\"bench_press\",\"from\":{\"exercise_id\":\"bench_press\",\"work_kg\":62.5,\"misses\":0,\"work_reps\":null,\"updated\":1796529101440,\"why\":\"+2.5 kg: every set hit 10\"},\"to\":{\"exercise_id\":\"bench_press\",\"work_kg\":67.5,\"misses\":0,\"work_reps\":null,\"updated\":1796529101745,\"why\":\"+2.5 kg: every set hit 10\"},\"why\":\"+2.5 kg: every set hit 10\"},{\"at\":1796529101777,\"key\":\"back_squat\",\"from\":{\"exercise_id\":\"back_squat\",\"work_kg\":102.5,\"misses\":0,\"work_reps\":null,\"updated\":1796529101441,\"why\":\"+2.5 kg: every set hit 5\"},\"to\":{\"exercise_id\":\"back_squat\",\"work_kg\":107.5,\"misses\":0,\"work_reps\":null,\"updated\":1796529101746,\"why\":\"+2.5 kg: every set hit 5\"},\"why\":\"+2.5 kg: every set hit 5\"},{\"at\":1796529101777,\"key\":\"leg_press\",\"from\":{\"exercise_id\":\"leg_press\",\"work_kg\":95.22,\"misses\":0,\"work_reps\":null,\"updated\":1796529101442,\"why\":\"+9.9 lb: every set hit 12\"},\"to\":{\"exercise_id\":\"leg_press\",\"work_kg\":100.22,\"misses\":0,\"work_reps\":null,\"updated\":1796529101747,\"why\":\"+9.9 lb: every set hit 12\"},\"why\":\"+9.9 lb: every set hit 12\"},{\"at\":1796529101627,\"key\":\"deadlift\",\"from\":{\"exercise_id\":\"deadlift\",\"work_kg\":142.5,\"misses\":0,\"work_reps\":null,\"updated\":null},\"to\":{\"exercise_id\":\"deadlift\",\"work_kg\":157.5,\"misses\":0,\"work_reps\":null,\"updated\":1796529101597}},{\"at\":1796529101627,\"key\":\"back_squat#T2\",\"from\":{\"exercise_id\":\"back_squat#T2\",\"work_kg\":72.5,\"misses\":0,\"work_reps\":null,\"updated\":null},\"to\":{\"exercise_id\":\"back_squat#T2\",\"work_kg\":80.0,\"misses\":0,\"work_reps\":null,\"updated\":1796529101598}},{\"at\":1796529101472,\"key\":\"bench_press\",\"from\":{\"exercise_id\":\"bench_press\",\"work_kg\":60.0,\"misses\":0,\"work_reps\":null,\"updated\":null},\"to\":{\"exercise_id\":\"bench_press\",\"work_kg\":62.5,\"misses\":0,\"work_reps\":null,\"updated\":1796529101440,\"why\":\"+2.5 kg: every set hit 10\"},\"why\":\"+2.5 kg: every set hit 10\"},{\"at\":1796529101472,\"key\":\"back_squat\",\"from\":{\"exercise_id\":\"back_squat\",\"work_kg\":100.0,\"misses\":0,\"work_reps\":null,\"updated\":null},\"to\":{\"exercise_id\":\"back_squat\",\"work_kg\":102.5,\"misses\":0,\"work_reps\":null,\"updated\":1796529101441,\"why\":\"+2.5 kg: every set hit 5\"},\"why\":\"+2.5 kg: every set hit 5\"},{\"at\":1796529101472,\"key\":\"leg_press\",\"from\":{\"exercise_id\":\"leg_press\",\"work_kg\":90.72,\"misses\":0,\"work_reps\":null,\"updated\":null},\"to\":{\"exercise_id\":\"leg_press\",\"work_kg\":95.22,\"misses\":0,\"work_reps\":null,\"updated\":1796529101442,\"why\":\"+9.9 lb: every set hit 12\"},\"why\":\"+9.9 lb: every set hit 12\"}]",
+  "badges_seen": "[\"first\",\"t1\",\"bench_press_1\",\"back_squat_1\",\"back_squat_2\",\"pr\",\"deadlift_1\",\"deadlift_2\",\"deadlift_3\",\"back\",\"t10\"]",
+  "ex_prefs": "{\"fav\":[],\"hide\":[],\"names\":{},\"scheme\":{},\"step\":{\"leg_press\":4.5},\"unit\":{\"leg_press\":\"lb\"}}",
+  "flags:047ff665-5b6c-40ba-a4e8-4cd73b064953": "{\"excuse\":true}",
+  "flags:81b27623-6e7b-4fb7-a864-604e9c4f0c1e": "{\"rating\":5}",
+  "flags:fb594845-34c4-4f38-bcad-3a9db4ac0a8b": "{\"deload\":true}",
+  "last_day:c17ead51-0734-4277-ba73-b66d3582fb7e": "0",
+  "meet": "{\"date\":1805515200000}",
+  "meet_day": "{\"start\":{\"back_squat\":600,\"bench_press\":651,\"deadlift\":702},\"lifters\":12,\"place\":1,\"shift\":0,\"max\":{\"back_squat\":140.0,\"bench_press\":95.0,\"deadlift\":180.0},\"attempts\":[{\"l\":\"back_squat\",\"n\":1,\"kg\":125.0},{\"l\":\"back_squat\",\"n\":2,\"kg\":132.5},{\"l\":\"back_squat\",\"n\":3,\"kg\":142.5},{\"l\":\"bench_press\",\"n\":1,\"kg\":85.0},{\"l\":\"bench_press\",\"n\":2,\"kg\":90.0},{\"l\":\"bench_press\",\"n\":3,\"kg\":95.0},{\"l\":\"deadlift\",\"n\":1,\"kg\":162.5},{\"l\":\"deadlift\",\"n\":2,\"kg\":172.5},{\"l\":\"deadlift\",\"n\":3,\"kg\":182.5}]}",
+  "override": "{}",
+  "pause:fb594845-34c4-4f38-bcad-3a9db4ac0a8b": "{\"ms\":1200000,\"since\":null}",
+  "picked": "{}",
+  "profile": "{\"goal\":\"both\",\"days\":3,\"minutes\":60,\"have\":[\"barbell\",\"dumbbell\",\"machine\",\"cable\",\"smith\",\"kettlebell\",\"band\",\"bodyweight\"],\"avoid\":[],\"unit\":\"kg\",\"split\":null}",
+  "settings": "{\"aiOn\":false,\"ai\":{\"kind\":\"claude\",\"model\":\"claude-opus-5-5\",\"baseUrl\":null},\"preview\":true,\"autoPacks\":false,\"keepAwake\":true,\"rest\":150,\"steps\":{},\"chatProject\":false,\"smartRest\":true,\"sound\":\"off\",\"remindDays\":[],\"remindAt\":1050,\"autoUpdate\":false,\"aiAuto\":false,\"hideRecents\":false,\"warmups\":true,\"restOff\":false,\"checkIn\":false,\"effortChips\":false,\"simple\":false,\"deloadEvery\":6,\"formula\":\"brzycki\",\"effortDrives\":true,\"dropPct\":10,\"missesToDrop\":2,\"plateSteps\":true,\"progSpeed\":\"steady\",\"climb\":false,\"tips\":true,\"chartSmooth\":false,\"chartDots\":true,\"badges\":true,\"weighAt\":-1,\"leftHanded\":false,\"dimRest\":true,\"buzz\":true,\"strongBuzz\":true,\"speak\":false,\"kbHidden\":false,\"method\":\"double\",\"methodPct\":75,\"askWeight\":true,\"openWorkout\":true,\"weightLow\":true,\"doneTarget\":true,\"actionRow\":true,\"catchUp\":true,\"beenAWhile\":false,\"bodyUnit\":\"lb\",\"lenUnit\":\"\",\"muscleFeedback\":false,\"blockReview\":true,\"effortRamp\":false,\"setNudge\":true,\"maxDeload\":false,\"theme\":\"light\",\"twoPane\":true,\"workoutNotice\":true,\"fewestPlates\":false,\"rirCheck\":false,\"repsLeftRow\":true}"
+ }
+}

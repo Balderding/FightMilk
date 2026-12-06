@@ -108,7 +108,8 @@ class LogAnswer {
   final String text;
   final String lookedFor;
   final List<(String, DateTime)> workouts; // session id, when
-  const LogAnswer(this.text, this.lookedFor, [this.workouts = const []]);
+  final bool meet; // wave 3 F3: a Meet Day look-up (the answer offers to open Meet Day mode)
+  const LogAnswer(this.text, this.lookedFor, [this.workouts = const [], this.meet = false]);
 }
 
 // ---------------------------------------------------------------- reading the question

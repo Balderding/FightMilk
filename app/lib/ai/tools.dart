@@ -17,8 +17,10 @@ import '../domain/units.dart';
 import '../domain/volume.dart';
 import '../ui/app_state.dart';
 import 'log_query.dart' show logToolHelp;
+import 'meal_tools.dart';
+import 'meet_tools.dart';
 import 'plan_json.dart';
-import '../data/export.dart' show ExportKind, exportLabel;
+import '../data/export.dart' show ExportKind, exportLabel, foodKinds;
 
 /// The app's tools for the AI: everything you can do by tapping, the AI can do by asking.
 /// It works like an MCP server, but inside the app: no network port, nothing to connect to.
@@ -40,7 +42,14 @@ class AppAction {
   final bool alwaysAsk;
   /// False: the AI change list's Undo cannot bring this one back, and says so.
   final bool undoable;
-  const AppAction(this.says, this.run, {this.alwaysAsk = false, this.undoable = true});
+  /// Wave 3 F3: it changes Meet Day ('meet_day'), so that is saved first too and Undo puts it back.
+  final bool meet;
+  /// Meal Plan (M2-ai): the food diary rows this change writes share this batch, so Undo takes
+  /// exactly them out again (never food logged by hand).
+  final String? mealBatch;
+  /// Meal Plan: the target row this change sets; Undo takes it out (the older targets apply again).
+  final String? mealTarget;
+  const AppAction(this.says, this.run, {this.alwaysAsk = false, this.undoable = true, this.meet = false, this.mealBatch, this.mealTarget});
 }
 
 class ToolReply {
@@ -50,8 +59,12 @@ class ToolReply {
   const ToolReply(this.say, this.actions, this.errors);
 }
 
-/// The tool list, as the AI reads it.
-String toolHelp(Library lib) => '''
+/// The export formats the AI may pick: the food ones only while the Meal Plan is on.
+Iterable<ExportKind> aiExportKinds({bool meals = false}) => ExportKind.values.where((k) => meals || !foodKinds.contains(k));
+
+/// The tool list, as the AI reads it. [meals]: the Meal Plan is on, so its food tools are listed
+/// ([hide]: the person hides food numbers).
+String toolHelp(Library lib, {bool meals = false, bool hide = false}) => '''
 You can change the app for the person. Answer in this format, exactly:
 SAY: <your answer in plain words, short>
 DO: <tool> <arguments>
@@ -68,7 +81,7 @@ DO: remove <exercise_id> today|always
 DO: change <exercise_id> sets=<n> reps=<low>-<high> rest=<seconds> today|always   (any of sets/reps/rest)
 DO: style <exercise_id> drop|amrap|failure|restpause|normal today|always   (how the last set is done)
 DO: import undo                    take the last import out again (its workouts and weigh-ins)
-DO: export ${ExportKind.values.map((k) => k.name).join('|')}   open Export on that format (the person saves or shares it; you cannot)
+DO: export ${aiExportKinds(meals: meals).map((k) => k.name).join('|')}   open Export on that format (the person saves or shares it; you cannot)
 DO: body <weight> kg|lb [fat <percent>]   log a weigh-in, optionally with body fat
 DO: tape <part> <size> [cm|in] [left|right]  a tape measurement (neck, shoulders, chest, waist, hips, arm, forearm, thigh, calf, or own words); no unit = the person's (cm for kg users, in for lb users)
 DO: superset <exercise_id> <exercise_id> today|always   do them together, one set of each in turn
@@ -111,6 +124,8 @@ DO: setting simple on|off            (Simple mode hides the extra tools)
 DO: setting formula epley|brzycki    (one-rep max estimate)
 DO: setting drop_pct 5|10|15         (how much the weight drops after misses)
 DO: setting steps barbell|dumbbell|machine|cable <weight>   smallest weight step, in the person's unit
+DO: setting fewest_plates on|off   (warm-up weights bend a little so plates only go on, never off)
+DO: setting rir_check on|off       (every 4 weeks a "how honest is your reps left?" check on a machine, cable or dumbbell lift)
 DO: step <exercise_id> <weight>|usual   this lift's own weight step
 DO: note <exercise_id> <text>|clear     pinned note for that exercise (seat height, grip)
 DO: fill <exercise_id> <weight> <reps>  log the rest of its planned sets in the workout that is going
@@ -170,7 +185,7 @@ DO: goal volume <tonnes> [by YYYY-MM-DD]               tonnes lifted a month
 DO: goal remove <n>               remove the nth goal (1 = first)
 DO: program start <description>   also works with a description, e.g. "program start 531 bbb 4 days"
 
-${logToolHelp()}
+${logToolHelp()}${meetToolHelp()}${meals ? mealToolHelp(hide: hide) : ''}
 "today" changes only today's workout; "always" also changes the plan.
 Use only exercise ids from the exercise list. Never invent ids.
 ''';
@@ -458,8 +473,9 @@ AppAction _action(String cmd, String block, AppState s, Library lib) {
           undoable: false);
     case 'export':
       // batch 20: only picks what the Export screen shows; saving and sending stay the person's
-      final ek = ExportKind.values.where((k) => k.name == a(1)).firstOrNull;
-      if (ek == null) throw _Bad('export is one of ${ExportKind.values.map((k) => k.name).join(', ')}.');
+      final kinds = aiExportKinds(meals: s.settings.mealsOn);
+      final ek = kinds.where((k) => k.name.toLowerCase() == a(1)).firstOrNull; // a() is lower case: bodyCsv, foodDaysCsv
+      if (ek == null) throw _Bad('export is one of ${kinds.map((k) => k.name).join(', ')}.');
       return AppAction('Export ready: ${exportLabel[ek]} (Settings → Data & privacy → Export…)', (s) async => s.exportPreset = ek);
     case 'tape':
       // F301: tape <part words...> <cm> [left|right]
@@ -655,6 +671,20 @@ AppAction _action(String cmd, String block, AppState s, Library lib) {
       return _goal(w, s, lib);
     case 'rest_hint':
       return AppAction('Rest-day suggestion put away for today', (s) => s.hideRestHint());
+    case 'meet':
+      try {
+        final (says, run) = meetRecord([for (final x in w.skip(1)) x.toLowerCase()], s);
+        return AppAction(says, run, meet: true);
+      } on MeetToolError catch (e) {
+        throw _Bad(e.why);
+      }
+    case 'food':
+      try {
+        final m = mealRecord(w.skip(1).toList(), s);
+        return AppAction(m.says, m.run, mealBatch: m.batch, mealTarget: m.target);
+      } on MealToolError catch (e) {
+        throw _Bad(e.why);
+      }
     case 'setting':
       return _setting(a(1), w.length > 2 ? w.sublist(2).join(' ').toLowerCase() : '', s);
     case 'method':
@@ -847,6 +877,12 @@ AppAction _setting(String k, String v, AppState s) {
       final n = parts.length > 1 ? double.tryParse(parts[1].replaceAll(',', '.')) : null;
       if (n == null || n <= 0 || n > 20) throw _Bad('write it as: setting steps barbell 5');
       return AppAction('Smallest ${kind.name} step: ${fmtNum(n)} ${unitLabel(s.unit)}', (s) => s.saveSettings(s.settings.copyWith(steps: {...s.settings.steps, '${kind.name}_${s.unit.name}': n})));
+    case 'fewest_plates':
+      final b = _onOff(v);
+      return AppAction('Fewest plate changes in warm-ups: ${b ? 'on' : 'off'}', (s) => s.saveSettings(s.settings.copyWith(fewestPlates: b)));
+    case 'rir_check':
+      final b = _onOff(v);
+      return AppAction('"How honest is your reps left?" check: ${b ? 'on' : 'off'}', (s) => s.saveSettings(s.settings.copyWith(rirCheck: b)));
     case 'auto_icons':
       final b = _onOff(v);
       return AppAction('Check for icon packs on start: ${b ? 'yes' : 'no'}', (s) => s.saveSettings(s.settings.copyWith(autoPacks: b)), alwaysAsk: b);
@@ -1029,11 +1065,53 @@ AppAction _profile(String k, String a1, String a2, AppState s, {String more = ''
 
 /// The parts of the app the tools can change: settings, profile, plans, today, the rotation and
 /// an open workout's exercise list. Saved before every AI batch so one tap puts it all back.
-Future<Map<String, dynamic>> snapshot(Database db) async => {
-      'kv': [for (final r in await db.query('kv')) if (_undoable(r['k'] as String)) r],
-      'plan': await db.query('plan'),
-      'open': await db.query('session', columns: ['id', 'day'], where: 'finished IS NULL'),
-    };
+/// [meet]: the batch records a Meet Day attempt, so the saved day is kept too (only then: an
+/// older change's Undo must never wipe the attempts recorded since by hand).
+/// [meal]: the food rows and targets the batch will write (by batch and target id), so Undo takes
+/// out exactly those; the food diary itself is never copied.
+Future<Map<String, dynamic>> snapshot(Database db, {bool meet = false, List<AppAction> meal = const []}) async {
+  final batches = [for (final a in meal) if (a.mealBatch != null) a.mealBatch!];
+  final targets = [for (final a in meal) if (a.mealTarget != null) a.mealTarget!];
+  return {
+    'kv': [for (final r in await db.query('kv')) if (_undoable(r['k'] as String)) r],
+    'plan': await db.query('plan'),
+    'open': await db.query('session', columns: ['id', 'day'], where: 'finished IS NULL'),
+    if (meet) 'meet_day': await db.query('kv', where: 'k = ?', whereArgs: ['meet_day']),
+    if (batches.isNotEmpty || targets.isNotEmpty) 'meal': {'batches': batches, 'targets': targets},
+  };
+}
+
+/// Undo of change [i] (newest first) also undoes the newer ones: the food rows and targets each
+/// of them wrote are taken out again (rows of a batch the AI wrote; food logged by hand stays).
+/// Returns true when anything of the Meal Plan was touched.
+Future<bool> restoreMealSnap(Database db, List<AiChange> changes, int i) async {
+  var any = false;
+  for (var k = i; k >= 0; k--) {
+    final m = changes[k].before['meal'];
+    if (m is! Map) continue;
+    any = true;
+    for (final b in (m['batches'] as List? ?? const [])) {
+      await db.delete('meal_entry', where: 'batch = ?', whereArgs: [b]);
+    }
+    for (final t in (m['targets'] as List? ?? const [])) {
+      await db.delete('meal_target', where: 'id = ?', whereArgs: [t]);
+    }
+  }
+  return any;
+}
+
+/// Undo of change [i] (newest first) also undoes the newer ones: Meet Day goes back to how it
+/// was before the oldest of them that recorded an attempt. Nothing is deleted.
+Future<void> restoreMeetSnap(Database db, List<AiChange> changes, int i) async {
+  for (var k = i; k >= 0; k--) {
+    final rows = changes[k].before['meet_day'];
+    if (rows is! List) continue;
+    for (final r in rows.cast<Map<String, dynamic>>()) {
+      await db.insert('kv', r, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+    return;
+  }
+}
 
 bool _undoable(String k) => k == 'settings' || k == 'profile' || k == 'deload_until' || k == 'feeling' || k == 'custom_ex' || k == 'ex_prefs' || k == 'gyms' || k == 'gym_active' || k == 'taken' || k == 'sore' || k == 'ramp' || k == 'pain' || k == 'rest_hint_off' || k == 'block_swaps' || k == 'tip_off' || k == 'dash' || k == 'auto_changes' || k == 'aims' || k == 'override' || k == 'picked' || k.startsWith('last_day:');
 

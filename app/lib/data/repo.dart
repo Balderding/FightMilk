@@ -10,6 +10,7 @@ import '../domain/program.dart';
 import '../domain/methods.dart';
 import '../domain/progression.dart';
 import '../domain/units.dart';
+import '../meals/meal_repo.dart';
 
 /// One workout. [day] is the day as actually worked (today-only swaps and AI tweaks live here,
 /// not in the plan).
@@ -62,11 +63,12 @@ class Repo {
     final f = factory ?? databaseFactory;
     final db = await f.openDatabase(path,
         options: OpenDatabaseOptions(
-          version: 4,
+          version: 5,
           onUpgrade: (db, from, to) async {
             if (from < 2) await _v2(db);
             if (from < 3) await _v3(db);
             if (from < 4) await _v4(db);
+            if (from < 5) await _v5(db);
           },
           onCreate: (db, v) async {
             await db.execute('CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
@@ -81,6 +83,7 @@ class Repo {
             await _v2(db);
             await _v3(db);
             await _v4(db);
+            await _v5(db);
           },
         ));
     return Repo._(db);
@@ -111,6 +114,13 @@ class Repo {
 
   /// Version 4 (wave 2 C17): a cardio machine's level (or a treadmill's speed). Old rows keep null.
   static Future<void> _v4(Database db) => db.execute('ALTER TABLE set_log ADD COLUMN level REAL');
+
+  /// Version 5 (Meal Plan, 2026-12-05): foods, food choices, saved meals, the food diary and
+  /// targets over time. Only new tables (see MealRepo.createTables): no old row changes.
+  static Future<void> _v5(Database db) => MealRepo.createTables(db);
+
+  /// The Meal Plan's reads and writes on this database.
+  MealRepo get meals => MealRepo(db);
 
   Future<void> close() => db.close();
 
@@ -536,7 +546,7 @@ class Repo {
 
   // ---- everything ----
   Future<void> wipe() => db.transaction((t) async {
-        for (final tb in ['kv', 'plan', 'lift_state', 'session', 'set_log', 'body', 'ex_note']) {
+        for (final tb in ['kv', 'plan', 'lift_state', 'session', 'set_log', 'body', 'ex_note', ...MealRepo.tables]) {
           await t.delete(tb);
         }
       });

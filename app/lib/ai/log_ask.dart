@@ -1,5 +1,7 @@
 import '../ui/app_state.dart';
 import 'log_query.dart';
+import 'meal_tools.dart';
+import 'meet_tools.dart';
 
 /// Ask your log (wave 3 D2), wired to the app: the rule reader first; when it cannot read the
 /// question and the on-phone model is installed and chosen, the model picks one read-only tool
@@ -16,6 +18,13 @@ bool phoneModelReady(AppState s) => s.settings.aiOn && s.settings.ai.isOnDevice 
 /// [now] for tests.
 Future<LogAnswer?> answerLogQuestion(AppState s, String question, {DateTime? now}) async {
   final at = now ?? DateTime.now();
+  // Meal Plan: food questions ("protein yesterday?", "average kcal this week") from the diary,
+  // only while the Meal Plan is on (off: the question goes on as before)
+  final food = s.settings.mealsOn ? parseFoodQuestion(question, at) : null;
+  if (food != null) return foodLookUp(s, food, now: at);
+  // wave 3 F3: Meet Day look-ups ("next attempt", "warm-up times for bench") from the saved day
+  final meet = parseMeetQuestion(question);
+  if (meet != null) return meetLookUp(s, meet.$1, meet.$2, now: at);
   final logged = await s.repo.loggedExercises();
   var q = parseLogQuestion(question, s.lib, s.unit, at, logged: logged);
   final phone = phoneModelReady(s);
@@ -46,6 +55,16 @@ Future<(String, List<LogAnswer>)> runAskLines(AppState s, String reply, {DateTim
   for (final l in reply.replaceAll('\r', '').split('\n')) {
     if (!RegExp(r'^\s*ASK:', caseSensitive: false).hasMatch(l)) {
       keep.add(l);
+      continue;
+    }
+    final f = parseFoodAsk(l, at); // Meal Plan
+    if (f != null) {
+      out.add(await foodLookUp(s, f, now: at));
+      continue;
+    }
+    final m = parseMeetAsk(l); // wave 3 F3
+    if (m != null) {
+      out.add(await meetLookUp(s, m.$1, m.$2, now: at));
       continue;
     }
     final q = parseAskLine(l, s.lib, s.unit, at);

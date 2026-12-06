@@ -6,6 +6,7 @@ import '../domain/plan_maker.dart';
 import '../domain/superset.dart';
 import '../domain/units.dart';
 import '../ui/app_state.dart';
+import 'meal_tools.dart';
 import 'tools.dart';
 
 /// Quick commands: everyday requests the app understands by itself, with no AI at all
@@ -15,6 +16,12 @@ import 'tools.dart';
 /// Returns null when the message is not one of them; then the AI (if on) answers it.
 ToolReply? quickCommand(String text, AppState s) {
   final t = ' ${text.toLowerCase().replaceAll(RegExp(r"[^a-z0-9:.' ]"), ' ').replaceAll(RegExp(r'\s+'), ' ').trim()} ';
+  // ---- Meal Plan: "ate 150 g oatmeal", "300 kcal snack", "copy yesterday's lunch to today" ----
+  final meal = mealQuick(text, s);
+  if (meal != null) {
+    final copy = meal.says.startsWith('Copy');
+    return ToolReply(copy ? 'Copied in your food diary.' : 'Added to your food diary.', [AppAction(meal.says, meal.run, mealBatch: meal.batch, mealTarget: meal.target)], const []);
+  }
   if (s.profile == null) return null;
   final acts = <AppAction>[];
   final say = <String>[];

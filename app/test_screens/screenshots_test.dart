@@ -16,6 +16,8 @@ import 'package:workout/domain/plan.dart';
 import 'package:workout/domain/units.dart';
 import 'package:workout/llm/native.dart';
 import 'package:workout/main.dart';
+import 'package:workout/meals/entry.dart';
+import 'package:workout/meals/ui/meal_plan_screen.dart';
 import 'package:workout/packs/pack.dart';
 import 'package:workout/domain/programs.dart';
 import 'package:workout/ui/app_state.dart';
@@ -90,7 +92,9 @@ void main() {
       await s.saveProfile(profile);
       await s.makeBuiltInPlan();
       final plan = s.plan!;
-      final start = DateTime(2026, 10, 19, 18);
+      // the last sample workout is yesterday, so Today and Progress look like someone training now
+      final now = DateTime.now();
+      final start = DateTime(now.year, now.month, now.day, 18).subtract(const Duration(days: 3 * 7 + 3 * 2 + 1));
       for (var w = 0; w < 4; w++) {
         for (var d = 0; d < 4; d++) {
           final day = plan.days[d];
@@ -109,7 +113,8 @@ void main() {
           await s.repo.db.update('set_log', {'at': when.millisecondsSinceEpoch}, where: 'session_id = ?', whereArgs: [ses.id]);
         }
       }
-      await s.saveSettings(s.settings.copyWith(aiOn: true, ai: const AiConfig(kind: AiKind.onDevice, model: 'lfm2.5-1.2b-instruct')));
+      // mealsOffered: the one "turn on Meal Plan?" card is answered, so the workout shots stay as they were
+      await s.saveSettings(s.settings.copyWith(aiOn: true, ai: const AiConfig(kind: AiKind.onDevice, model: 'lfm2.5-1.2b-instruct'), mealsOffered: true));
       await s.reload();
     });
 
@@ -141,6 +146,9 @@ void main() {
     await settle();
     await tester.pump(const Duration(milliseconds: 300));
     await shot('4-workout');
+    // the next tabs from Home: no running workout opening over them, no rest timer
+    s.stopRest();
+    await tester.runAsync(() => s.saveSettings(s.settings.copyWith(openWorkout: false)));
 
     // 5. plan / 6. progress / 7. settings (AI coach on the phone)
     for (final (i, tab, name) in [(1, 'Plan', '5-plan'), (3, 'Progress', '6-progress'), (4, 'Settings', '7-settings')]) {
@@ -149,6 +157,13 @@ void main() {
       await tester.tap(find.text(tab).last);
       await settle();
       if (name == '7-settings') {
+        // the Meal Plan section sits above it now: drag until the AI section is built
+        for (var k = 0; k < 30 && find.text('Ask AI').evaluate().isEmpty; k++) {
+          await tester.drag(find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first, const Offset(0, -300));
+          await settle();
+        }
+        await tester.ensureVisible(find.text('Ask AI').first);
+        await settle();
         await tester.tap(find.text('Ask AI').first); // the AI section of Settings
         await settle();
       }
@@ -158,6 +173,8 @@ void main() {
 
     // 8. exercise library
     await tester.pumpWidget(app(ExercisePicker(s: s, title: 'All exercises', browse: true)));
+    await settle();
+    await tester.tap(find.byType(Switch).first); // the whole library, not only this gym's
     await settle();
     await shot('8-library');
 
@@ -245,6 +262,28 @@ void main() {
     await tester.pumpWidget(app(ExportScreen(s: s)));
     await settle();
     await shot('18-export');
+
+    // 19. the Meal Plan (0.14.0): today's meals against the targets (sample food)
+    await tester.runAsync(() async {
+      await s.saveProfile(s.profile!.copyWith(age: 34, sex: 'm')); // sample: the targets need an age
+      await s.saveSettings(s.settings.copyWith(mealsOn: true, mealsOffered: true, mealGoal: 'lose', mealRate: 50));
+      final today = dayKey(DateTime.now());
+      await s.repo.meals.setTarget(MealTarget(fromDay: addDays(today, -14), kcal: 2350, protein: 165, carbs: 250, fat: 70, goal: 'lose'));
+      final d = DateTime.now();
+      DateTime at(int h) => DateTime(d.year, d.month, d.day, h);
+      await s.repo.meals.logAll([
+        MealEntry(day: today, slot: 'breakfast', at: at(7), name: 'Oatmeal with milk', grams: 300, kcal: 330, p: 13, c: 52, f: 8, source: 'search'),
+        MealEntry(day: today, slot: 'breakfast', at: at(7), name: 'Banana', grams: 118, kcal: 105, p: 1.3, c: 27, f: 0.4, source: 'search'),
+        MealEntry(day: today, slot: 'lunch', at: at(12), name: 'Chicken breast, grilled', grams: 180, kcal: 297, p: 56, c: 0, f: 6.5, source: 'photo', confidence: 0.8),
+        MealEntry(day: today, slot: 'lunch', at: at(12), name: 'White rice, cooked', grams: 200, kcal: 260, p: 5.4, c: 56, f: 0.6, source: 'photo', confidence: 0.7),
+        MealEntry(day: today, slot: 'lunch', at: at(12), name: 'Broccoli, steamed', grams: 90, kcal: 31, p: 2.5, c: 6, f: 0.3, source: 'photo', confidence: 0.9),
+        MealEntry(day: today, slot: 'snack', at: at(16), name: 'Greek yogurt, plain', grams: 170, kcal: 100, p: 17, c: 6, f: 0.7, source: 'recent'),
+      ]);
+      s.foodChanged();
+    });
+    await tester.pumpWidget(app(MealPlanScreen(s: s)));
+    await settle();
+    await shot('19-meal-plan');
 
     await tester.pumpWidget(const SizedBox());
     await settle();

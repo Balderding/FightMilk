@@ -72,6 +72,14 @@ void main() {
     fewestPlates: true,
     rirCheck: true,
     repsLeftRow: false,
+    mealsOn: true,
+    mealsOffered: true,
+    mealHide: true,
+    mealPhotoModel: 'claude-haiku-5-5',
+    mealActivity: 'moderate',
+    mealGoal: 'gain',
+    mealRate: 25,
+    mealStreak: false,
   );
 
   String enc(Object? v) => jsonEncode(v);
@@ -128,6 +136,8 @@ void main() {
       workoutNotice: odd.workoutNotice,
       fewestPlates: odd.fewestPlates, rirCheck: odd.rirCheck,
       repsLeftRow: odd.repsLeftRow,
+      mealsOn: odd.mealsOn, mealsOffered: odd.mealsOffered, mealHide: odd.mealHide, mealPhotoModel: odd.mealPhotoModel,
+      mealActivity: odd.mealActivity, mealGoal: odd.mealGoal, mealRate: odd.mealRate, mealStreak: odd.mealStreak,
     );
     expect(enc(s.toJson()), enc(odd.toJson()));
   });

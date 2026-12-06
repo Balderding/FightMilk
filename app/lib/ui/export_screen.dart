@@ -32,6 +32,7 @@ enum _Range { all, year, days90, days30, pick }
 class _ExportScreenState extends State<ExportScreen> {
   AppState get s => widget.s;
   late ExportKind kind = widget.kind ?? s.exportPreset ?? ExportKind.strong;
+  late final bool food = foodKinds.contains(kind); // the food exports show only when opened on one (Meal Plan)
   late Unit unit = s.unit;
   _Range range = _Range.all;
   DateTimeRange? picked;
@@ -52,7 +53,7 @@ class _ExportScreenState extends State<ExportScreen> {
     // body data only when the person says so, asked once per export in plain words
     var body = false;
     if (bodyKinds.contains(kind)) {
-      final a = await askBodyData(context, forYou: kind == ExportKind.backup);
+      final a = await askBodyData(context, forYou: kind == ExportKind.backup, weightOnly: kind == ExportKind.foodDaysCsv);
       if (a == null) return null;
       body = a;
     }
@@ -101,7 +102,8 @@ class _ExportScreenState extends State<ExportScreen> {
           onChanged: (v) => setState(() => kind = v!),
           child: Column(children: [
             for (final k in ExportKind.values)
-              RadioListTile<ExportKind>(dense: true, contentPadding: EdgeInsets.zero, value: k, title: Text(exportLabel[k]!), subtitle: _hint(k)),
+              if (food || !foodKinds.contains(k))
+                RadioListTile<ExportKind>(dense: true, contentPadding: EdgeInsets.zero, value: k, title: Text(exportLabel[k]!), subtitle: _hint(k)),
           ]),
         ),
         const Q('Weights in'),
@@ -154,7 +156,8 @@ class _ExportScreenState extends State<ExportScreen> {
 /// Asks once whether body data goes in. Null: the person backed out. [forYou]: a backup (for
 /// the person themself), where "Put it in" comes first; for files for others "Leave it out" does.
 /// Both buttons look the same, so neither is "the obvious one" (review 5, P1-3).
-Future<bool?> askBodyData(BuildContext context, {bool forYou = false}) => showModalBottomSheet<bool>(
+/// [weightOnly]: the food day totals, where the answer only decides the body-weight column.
+Future<bool?> askBodyData(BuildContext context, {bool forYou = false, bool weightOnly = false}) => showModalBottomSheet<bool>(
       context: context,
       backgroundColor: C.card,
       builder: (c) {
@@ -164,9 +167,12 @@ Future<bool?> askBodyData(BuildContext context, {bool forYou = false}) => showMo
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text('Put your body data in this file?', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              Text(weightOnly ? 'Put your body weight in this file?' : 'Put your body data in this file?', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
-              const Dim('Body data is your weigh-ins, body fat, tape measurements, height, body-weight goal and pregnancy answer. Anyone you give the file to can read it. Progress photos are never in any file.'),
+              if (weightOnly)
+                const Dim('The file has your food totals and targets for each day. Your body weight on those days can go in too, as one more column. Anyone you give the file to can read it. Meal photos are never in any file.')
+              else
+                const Dim('Body data is your weigh-ins, body fat, tape measurements, height, body-weight goal, pregnancy answer and food diary (Meal Plan). Anyone you give the file to can read it. Progress photos are never in any file.'),
               if (forYou) const Padding(padding: EdgeInsets.only(top: 6), child: Dim('A backup is for you: put it in, or a restore from this file brings no body data back (the phone keeps what it has).', size: 12)),
               const SizedBox(height: 12),
               forYou ? yes : no,

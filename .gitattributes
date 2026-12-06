@@ -7,5 +7,6 @@
 *.otf binary
 *.gguf binary
 *.bin binary
+*.gz binary
 *.jks binary
 *.keystore binary

@@ -10,6 +10,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart' show getDatabasesPath;
 
 import 'data/recovery.dart';
+import 'meals/food.dart' show FoodList;
+import 'meals/ui/meal_plan_screen.dart' show MealRailItem;
+import 'meals/ui/meal_ui.dart' show bindMealApp;
 import 'services/crash_log.dart';
 import 'ui/recovery_screen.dart';
 
@@ -40,6 +43,8 @@ Future<void> main() async {
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(['llama.cpp (on-phone AI engine)'], await rootBundle.loadString('assets/licenses/llama.cpp.txt'));
     yield const LicenseEntryWithLineBreaks(['LFM models (Liquid AI)'], 'The on-phone LFM models are not part of the app. They are made by Liquid AI under the LFM Open License and are downloaded from Hugging Face only when you ask; their licence is shown on the model page there.');
+    // Meal Plan: the bundled food list (assets/foods.json.gz, built by tools/gen_foods.py)
+    yield const LicenseEntryWithLineBreaks(['Food data (USDA FoodData Central)'], '${FoodList.attribution}\n\nThe bundled food list comes from USDA FoodData Central, Food and Nutrient Database for Dietary Studies (FNDDS) 2021-2023, by the U.S. Department of Agriculture, Agricultural Research Service. It is in the public domain (CC0 1.0): https://fdc.nal.usda.gov/. Names are shortened for search; the numbers are from USDA.');
   });
   AppState.clearShared(olderThan: const Duration(hours: 1)); // files shared over an hour ago are no longer needed (review 5, P1-2)
   runApp(const WorkoutApp());
@@ -150,6 +155,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    bindMealApp(widget.s); // the Meal Plan screens open without passing the app around
     _restTick; // start it
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -249,6 +255,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               page: page,
               onTab: (i) => setState(() => tab = i),
               onBeside: (i) => setState(() => beside = i),
+              railTrailing: s.settings.mealsOn ? MealRailItem(s: s) : null,
             );
           }
           final pages = [for (var i = 0; i < 5; i++) page(i)];

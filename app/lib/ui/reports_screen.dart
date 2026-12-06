@@ -13,6 +13,7 @@ import 'a11y.dart';
 import 'app_state.dart';
 import 'cardio_ui.dart' show CardioReportCard;
 import 'history_screen.dart';
+import 'month_grid.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'share_card.dart';
@@ -559,48 +560,27 @@ class _CalendarScreenState extends State<CalendarScreen> {
         final match = filterEx == null ? null : daysMatching(a.sets, filterEx!, kg: filterKg, reps: filterReps);
         final now = DateTime.now();
         final planned = s.profile?.weekdays ?? const <int>[];
-        final first = DateTime(month.year, month.month);
-        final days = DateTime(month.year, month.month + 1, 0).day;
-        final lead = first.weekday - 1;
         final ids = {for (final x in a.sets) x.exerciseId};
         return ListView(padding: const EdgeInsets.all(12), children: [
-          Row(children: [
-            IconButton(tooltip: 'Month before', onPressed: () => setState(() => month = DateTime(month.year, month.month - 1)), icon: const Icon(Icons.chevron_left)),
-            Expanded(child: Text('${_monthNames[month.month - 1]} ${month.year}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
-            IconButton(tooltip: 'Month after', onPressed: () => setState(() => month = DateTime(month.year, month.month + 1)), icon: const Icon(Icons.chevron_right)),
-          ]),
-          GridView.count(
-            crossAxisCount: 7,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            children: [
-              for (final d in const ['M', 'T', 'W', 'T', 'F', 'S', 'S']) Center(child: Dim(d, size: 12)),
-              for (var i = 0; i < lead; i++) const SizedBox.shrink(),
-              for (var d = 1; d <= days; d++)
-                () {
-                  final day = DateTime(month.year, month.month, d);
-                  final trained = vol.containsKey(day);
-                  final hit = match?.contains(day) ?? false;
-                  // a planned day from today on (moved days follow); tap it to move it
-                  final ahead = !day.isBefore(dayOf(now)) && !trained && s.plannedOn(day);
-                  return Semantics(
-                    label: '${spokenDate(day)}${trained ? ', trained' : ''}${hit ? ', matches the filter' : ''}${ahead ? ', planned' : ''}${day == dayOf(now) ? ', today' : ''}',
-                    button: trained || ahead,
-                    child: InkWell(
-                    key: ValueKey('cal-${AppState.dateKey(day)}'),
-                    onTap: trained ? () => _day(context, a, day) : (ahead ? () => _move(context, day) : null),
-                    child: Container(
-                      margin: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: hit ? C.gold : (trained ? C.teal.withValues(alpha: match == null ? 0.85 : 0.35) : null),
-                        border: ahead ? Border.all(color: C.teal, width: 1.5) : (day == dayOf(now) ? Border.all(color: C.dim) : null),
-                      ),
-                      child: Center(child: ExcludeSemantics(child: Text('$d', style: TextStyle(color: trained ? C.onTeal : C.text, fontWeight: trained ? FontWeight.w700 : FontWeight.normal)))),
-                    ),
-                  ));
-                }(),
-            ],
+          MonthHeader(month: month, onMonth: (m) => setState(() => month = m)),
+          MonthGrid(
+            month: month,
+            cell: (day) {
+              final trained = vol.containsKey(day);
+              final hit = match?.contains(day) ?? false;
+              // a planned day from today on (moved days follow); tap it to move it
+              final ahead = !day.isBefore(dayOf(now)) && !trained && s.plannedOn(day);
+              return CalCell(
+                key: ValueKey('cal-${AppState.dateKey(day)}'),
+                label: '${spokenDate(day)}${trained ? ', trained' : ''}${hit ? ', matches the filter' : ''}${ahead ? ', planned' : ''}${day == dayOf(now) ? ', today' : ''}',
+                onTap: trained ? () => _day(context, a, day) : (ahead ? () => _move(context, day) : null),
+                fill: hit ? C.gold : (trained ? C.teal.withValues(alpha: match == null ? 0.85 : 0.35) : null),
+                border: ahead ? C.teal : (day == dayOf(now) ? C.dim : null),
+                borderWidth: ahead ? 1.5 : 1.0,
+                textColor: trained ? C.onTeal : C.text,
+                bold: trained,
+              );
+            },
           ),
           Dim(planned.isEmpty ? 'Filled: you trained (tap for the workout). Pick training days (Settings → Gyms & equipment → Your setup → More choices) to see them ahead here and move them.' : 'Filled: you trained (tap for the workout). Ringed: a planned day ahead (tap to move it to another day).', size: 12),
           const SizedBox(height: 12),

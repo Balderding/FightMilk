@@ -114,11 +114,11 @@ void main() {
   });
 
   group('A9: backups say which database they come from', () {
-    test('a new backup is schema 4; a schema 3 file restores; a schema 5 file asks for an update', () async {
+    test('a new backup is schema 5 (Meal Plan); schema 3 and 4 files restore; a schema 6 file asks for an update', () async {
       final s = await app();
       await workout(s, DateTime(2026, 11, 2, 18), [(80, 10)]);
       final j = jsonDecode(await exportBackup(s.repo)) as Map<String, dynamic>;
-      expect(j['schema'], 4);
+      expect(j['schema'], 5);
       Future<String> as(int schema) async {
         final k = Map<String, dynamic>.from(j)..['schema'] = schema;
         k.remove('sha256');
@@ -127,7 +127,8 @@ void main() {
       }
 
       await importBackup((await empty()).repo, await as(3), replace: true);
-      await expectLater(importBackup((await empty()).repo, await as(5), replace: true), throwsA(predicate((e) => e is BackupError && e.message.contains('newer FightMilk'))));
+      await importBackup((await empty()).repo, await as(4), replace: true);
+      await expectLater(importBackup((await empty()).repo, await as(6), replace: true), throwsA(predicate((e) => e is BackupError && e.message.contains('newer FightMilk'))));
     });
   });
 
@@ -640,7 +641,7 @@ void main() {
     await old.close();
 
     final r = await Repo.open(path, factory: databaseFactoryFfi);
-    expect((await r.db.rawQuery('PRAGMA user_version')).first['user_version'], 4);
+    expect((await r.db.rawQuery('PRAGMA user_version')).first['user_version'], 5); // up to 4, then the Meal Plan's 5
     final sets = await r.setsFor('w1');
     expect(sets.first.slot, 'bench_press#B');
     expect(sets.last.level, isNull, reason: 'old rows have no level');

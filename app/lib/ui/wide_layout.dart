@@ -32,7 +32,8 @@ class WideHome extends StatelessWidget {
   final Widget Function(int) page;
   final ValueChanged<int> onTab;
   final ValueChanged<int> onBeside;
-  const WideHome({super.key, required this.tab, required this.beside, required this.twoPanes, required this.page, required this.onTab, required this.onBeside});
+  final Widget? railTrailing; // below the tabs: the Meal Plan while it is on
+  const WideHome({super.key, required this.tab, required this.beside, required this.twoPanes, required this.page, required this.onTab, required this.onBeside, this.railTrailing});
 
   @override
   Widget build(BuildContext context) {
@@ -48,6 +49,7 @@ class WideHome extends StatelessWidget {
             selectedIndex: tab,
             onDestinationSelected: onTab,
             labelType: NavigationRailLabelType.all,
+            trailing: railTrailing,
             destinations: [for (final (i, si, l) in homeTabs) NavigationRailDestination(icon: Icon(i), selectedIcon: Icon(si), label: Text(l))],
           ),
         ),

@@ -22,6 +22,7 @@ import 'app_state.dart';
 import 'log_screen.dart';
 import 'meet_day_screen.dart' show MeetDayCard;
 import 'meet_screen.dart' show MeetScreen, savedMeet;
+import '../meals/ui/food_today_card.dart' show FoodTodayCard;
 import 'muscle_review_screen.dart' show BlockReviewScreen;
 import 'pickers.dart';
 import 'reports_screen.dart';
@@ -316,6 +317,8 @@ class TodayScreen extends StatelessWidget {
                 Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: () => addTodayItem(context, s), icon: const Icon(Icons.add), label: const Text('Add exercise'))),
               ]),
             ),
+            // Meal Plan: "Food today" while it is on, else the one "turn it on?" card for an install with workouts
+            if (s.session == null) FoodTodayCard(s: s),
             if (s.session == null) Padding(padding: const EdgeInsets.only(top: 8), child: TipCard(s: s)),
           ]),
         ),

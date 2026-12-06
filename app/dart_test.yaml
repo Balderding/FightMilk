@@ -1,4 +1,4 @@
 # Tags the tests use. "perf": test/perf_history_test.dart, the speed check with five years of
-# history. Run alone with --tags perf; leave out with --exclude-tags perf.
+# history, and test/meal_perf_test.dart, with 10 years of food. Run alone with --tags perf; leave out with --exclude-tags perf.
 tags:
   perf:

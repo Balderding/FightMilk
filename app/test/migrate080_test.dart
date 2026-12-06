@@ -37,7 +37,7 @@ void main() {
 
   test('0.8.0\'s database opens as v3, and every value reads back as 0.8.0 wrote it', () async {
     final s = await open080();
-    expect((await s.repo.db.rawQuery('PRAGMA user_version')).first['user_version'], 4); // 4: the cardio level column (wave 2 C17)
+    expect((await s.repo.db.rawQuery('PRAGMA user_version')).first['user_version'], 5); // 4: the cardio level column (wave 2 C17); 5: the Meal Plan tables
     // profile
     final p = s.profile!;
     expect(p.goal, Goal.strength);

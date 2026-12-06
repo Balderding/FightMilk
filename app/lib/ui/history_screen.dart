@@ -18,6 +18,7 @@ import 'past_workout_ui.dart';
 import 'type_number.dart';
 import '../domain/plan.dart' show PlanItem;
 import '../domain/program.dart' show setsPlain;
+import '../meals/ui/history/food_history.dart' show FoodHistoryView, HistoryKindSwitch;
 
 String fmtDate(DateTime d) {
   const m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -107,8 +108,27 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   static const _months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
+  bool _food = false; // Meal Plan: the Food side of History
+  bool _foodSeen = false; // the Food side was opened (built from then on)
+
   @override
   Widget build(BuildContext context) {
+    final s = widget.s;
+    if (!s.settings.mealsOn) return _workouts(context);
+    // Meal Plan on: a Workouts | Food switch on top; the workout list below is as it always was
+    return SafeArea(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(padding: const EdgeInsets.fromLTRB(14, 10, 14, 0), child: HistoryKindSwitch(food: _food, onChanged: (v) => setState(() {
+                  _food = v;
+                  if (v) _foodSeen = true;
+                }))),
+        // both sides stay built once seen: switching back does not read the workouts again
+        Expanded(child: IndexedStack(index: _food ? 1 : 0, sizing: StackFit.expand, children: [_workouts(context), if (_foodSeen) FoodHistoryView(s: s) else const SizedBox.shrink()])),
+      ]),
+    );
+  }
+
+  Widget _workouts(BuildContext context) {
     final s = widget.s;
     return SafeArea(
       // read once per history change (wave 3 B, UX 19): a search letter filters what is loaded

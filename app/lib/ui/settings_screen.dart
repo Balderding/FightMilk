@@ -5,6 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../ai/ai.dart';
+import '../ai/meal_photo.dart' show mealModelChoices;
+import '../meals/ui/meal_gauge.dart' show GoalChange, inputsNow, mealTooYoung, pickedGoal, ratePctOf, saveMealGoal;
+import '../meals/ui/meal_setup_screen.dart' show MealSetupScreen;
+import '../meals/nutrition.dart' show LifeActivity, MealGoal, NutritionTargets, TargetStatus, clampRate, fmtKcal, lifeActivityHelp, lifeActivityLabel, lifeActivityNote, lifeActivityOf, mealDisclaimer, mealGoalLabel, rateRange, rateWords, targetsFor, trainingAgeOf;
 import '../ai/prompt.dart';
 import '../data/backup.dart';
 import '../services/crash_log.dart';
@@ -35,7 +39,7 @@ import '../data/webdav.dart';
 const privacyText = 'No accounts. No tracking. No ads. Nothing about you is collected or sold.\n\n'
     'Your workouts are stored only on this phone (Android cloud backup is switched off for this app).\n\n'
     'The app goes online only when you tap something that needs it, or when you start it with an update or icon-pack check switched on:\n'
-    '1. When you ask the AI something: the text shown to you before sending goes to the AI service you picked, with your own key.\n'
+    '1. When you ask the AI something: the text shown to you before sending goes to the AI service you picked, with your own key. A meal photo goes there only when you tap Analyze, with no location or camera details.\n'
     '2. When you check for new icons or a new app version: the app asks GitHub. Like visiting any web page, GitHub sees your phone\'s internet address.\n'
     '3. When you download the on-phone AI model: the app fetches it from Hugging Face, once.\n'
     '4. When you send a backup to your own server: only to the address you typed, over https.\n\n'
@@ -77,6 +81,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _Section(Icons.trending_up, 'Progression', 'How weights go up, deloads, check-in', ['progression speed', 'how the weight goes up', 'russian', '80%', 'percent of max', 'waves', 'pyramid', 'top set', 'back-off', 'linear', 'double progression', 'by feel', 'total reps', 'drop the weight after', 'missed sessions', 'effort taps change the jump', 'deload week', 'how i feel', 'check-in', 'one-rep max formula', 'epley', 'brzycki', 'climb', 'volume climbs', 'method', 'progress', 'keep my weights', 'manual', 'never change my weights', 'catch up', 'first workouts', 'how did it feel', 'easy good hard', 'muscle feedback', 'pump', 'soreness', 'sore', 'joints', 'feedback after a workout', 'block review', 'end of block', 'rotate exercises', 'rpe', 'rir', 'reps left in the tank', 'effort target', 'harder each week', 'next set', 'next set heavier', 'adjust the next set', 'estimated max falls', 'deload one lift', 'top set at rpe 8', 'honest', 'honesty check', 'rir check', 'calibrate', 'calibration', 'to failure', 'how many reps left'], _progression),
       _Section(Icons.palette_outlined, 'Display', 'Theme, tablets, tip of the day, charts, badges', ['tablet', 'two panes', 'wide screen', 'foldable', 'side by side', 'theme', 'light theme', 'dark theme', 'high contrast', 'contrast', 'colours', 'colors', 'sunlight', 'low vision', 'tip of the day', 'tips', 'chart', 'smooth lines', 'dots', 'badges', 'levels', 'display'], _display),
       _Section(Icons.store_mall_directory_outlined, 'Gyms & equipment', s.activeGym == null ? 'Set up your gym' : 'At ${s.activeGym!.name}', ['your gyms', 'machines', 'bar and plates', 'planet fitness', 'your setup', 'goal', 'days', 'units', 'kg', 'lb', 'sore joints', 'split'], _gyms),
+      // Meal Plan (0.14.0): off by default; the section is always there so it can be found
+      _Section(Icons.restaurant_outlined, 'Meal Plan', st.mealsOn ? (st.mealHide ? 'On, numbers hidden' : 'On') : 'Off: food diary, calories, macros',
+          ['meal plan', 'meals', 'food', 'food diary', 'diary', 'calories', 'kcal', 'protein', 'carbs', 'fat', 'macros', 'diet', 'nutrition', 'eat', 'lose weight', 'gain weight', 'keep my weight', 'cut', 'bulk', 'hide numbers', 'meal photo', 'photo', 'model for photos', 'streak', 'activity', 'life outside the gym'],
+          (c) => [MealsCard(s: s)]),
       _Section(Icons.auto_awesome, 'Ask AI', st.aiOn ? 'On: ${aiKindLabel[st.ai.kind]}' : 'Off', ['ai', 'api key', 'on-phone model', 'lfm', 'claude', 'openai', 'gemini', 'own server', 'ask me first', 'auto'], (c) => [_AiCard(s: s)]),
       // F340: the status line is the section's subtitle, so it is seen without opening anything
       _Section(Icons.backup_outlined, 'Backup', s.backupStatus.line(DateTime.now(), hasWorkouts: s.finishedOnPlan > 0 || s.historyVersion > 0), ['backup', 'automatic backup', 'folder', 'password', 'restore', 'keep'], _backup),
@@ -865,7 +873,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             TextButton.icon(
               icon: const Icon(Icons.gavel_outlined, size: 18),
               label: const Text('Licences'),
-              onPressed: () => showLicensePage(context: context, applicationName: appName, applicationVersion: appVersion, applicationLegalese: 'Code: GPL-3.0. Icons, texts and sounds: CC BY-SA 4.0. Made by balderding.'),
+              onPressed: () => showLicensePage(context: context, applicationName: appName, applicationVersion: appVersion, applicationLegalese: 'Code: GPL-3.0. Icons, texts and sounds: CC BY-SA 4.0. Food data: USDA FoodData Central, FNDDS 2021-2023, public domain. Made by balderding.'),
             ),
           ]),
         ),
@@ -1315,4 +1323,201 @@ class _UpdateCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Why the Meal Plan switch is off for the under-13s.
+const mealTooYoungWords = 'The meal part of this app is for ages 13 and up.';
+
+/// The privacy lines for meal photos, as Settings says them.
+const mealPrivacyText = 'Your food diary stays on this phone (and in your own backups, when you include body data). '
+    'A meal photo goes to your AI service only when you tap Analyze: shrunk, turned upright, with no location or camera details. '
+    'Anthropic and OpenAI API: not used for training, kept up to 30 days for abuse checks. '
+    'Gemini with a free key: may be used for training and seen by people; a paid key is not.';
+
+/// Settings → Meal Plan (0.14.0, M2-ai): the switch, hide numbers, the model for meal photos,
+/// life outside the gym, the goal and its rate, the quiet streak, and the privacy notes.
+/// Nothing here goes online; a photo is sent only from the photo screen's Analyze button.
+class MealsCard extends StatefulWidget {
+  final AppState s;
+  const MealsCard({super.key, required this.s});
+  @override
+  State<MealsCard> createState() => _MealsCardState();
+}
+
+class _MealsCardState extends State<MealsCard> {
+  AppState get s => widget.s;
+  Future<NutritionTargets>? _t;
+  String _key = '';
+
+  /// The targets for the settings as they are now, worked out exactly as the Meal Plan screen
+  /// does (the estimate from the logs, careful answers from today's target); read again when a
+  /// setting, the profile, the food diary or the workouts move.
+  Future<NutritionTargets> _targets() {
+    final st = s.settings;
+    final p = s.profile;
+    final k = '${st.mealGoal}|${st.mealRate}|${st.mealActivity}|${s.bodyKgNow}|${p?.age}|${p?.heightCm}|${p?.sex}|${p?.pregnancy}|${p?.experience}|${s.foodVersion}|${s.historyVersion}';
+    if (_t == null || k != _key) {
+      _key = k;
+      final g = pickedGoal(s);
+      _t = inputsNow(s).then((x) => targetsFor(x.$1, g, ratePct: ratePctOf(st.mealRate)));
+    }
+    return _t!;
+  }
+
+  /// Saves a goal / rate / activity tap; says so when a safety rule changed the goal or the
+  /// target stays as it was.
+  Future<void> _save(Future<GoalChange> change) async {
+    final ch = await change;
+    if (mounted && ch.tellPerson) toast(context, ch.words(hide: s.settings.mealHide));
+  }
+
+  void _openSetup() => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => MealSetupScreen(s: s)));
+
+  String _pct(int r) => '${(r / 100).toStringAsFixed(2).replaceAll(RegExp(r'0$'), '')} %';
+
+  @override
+  Widget build(BuildContext context) {
+    final st = s.settings;
+    final goal = MealGoal.values.firstWhere((x) => x.name == st.mealGoal, orElse: () => MealGoal.keep);
+    final age = trainingAgeOf(s.profile?.experience);
+    final range = rateRange(goal, age);
+    final picked = st.mealRate == 0 ? (range.normal * 100).round() : (clampRate(goal, age, st.mealRate / 100) * 100).round();
+    // from the allowed range, always with the saved rate among them
+    final rates = {for (final r in [range.min, range.normal, if (goal == MealGoal.lose) (range.normal + range.max) / 2, range.max]) (r * 100).round(), picked}.toList()..sort();
+    final tooYoung = mealTooYoung(s);
+    final kg = s.bodyKgNow;
+    final choices = mealModelChoices(st.ai);
+    final model = choices.any((c) => c.id == st.mealPhotoModel) ? st.mealPhotoModel : '';
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Card(
+        child: SwitchListTile(
+          key: const Key('mealsOnSwitch'),
+          value: st.mealsOn,
+          // under 13 the Meal Plan is not offered (it can still be turned off)
+          onChanged: tooYoung && !st.mealsOn
+              ? null
+              : (v) async {
+                  await s.saveSettings(st.copyWith(mealsOn: v, mealsOffered: true));
+                  s.foodChanged();
+                  if (!v) return;
+                  // the first time (no target yet): straight on to the goal and targets, as the
+                  // "turn it on?" card does
+                  final none = (await s.repo.meals.targetBook()).isEmpty;
+                  if (none && mounted) _openSetup();
+                },
+          title: const Text('Meal Plan'),
+          subtitle: Dim(tooYoung && !st.mealsOn ? mealTooYoungWords : 'A food diary with calories and macros, targets for your goal, and photo estimates with your AI. Off: nothing about food is shown.', size: 12),
+        ),
+      ),
+      if (!st.mealsOn) const Padding(padding: EdgeInsets.fromLTRB(4, 8, 4, 0), child: Dim(mealDisclaimer, size: 12)),
+      if (st.mealsOn) ...[
+        SwitchListTile(
+          key: const Key('mealHideSwitch'),
+          contentPadding: EdgeInsets.zero,
+          value: st.mealHide,
+          onChanged: (v) => s.saveSettings(st.copyWith(mealHide: v)),
+          title: const Text('Hide numbers'),
+          subtitle: const Dim('Log what you eat without seeing calories or macros. Foods and portions still show.', size: 12),
+        ),
+        ListTile(
+          key: const Key('mealSetupRow'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Goal and targets'),
+          subtitle: const Dim('Body data, careful mode, your goal and how fast, with the targets that follow.', size: 12),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _openSetup,
+        ),
+        const Q('Life outside the gym'),
+        _Choices<LifeActivity>(
+          key: const Key('mealActivityPills'),
+          values: LifeActivity.values,
+          label: (a) => lifeActivityLabel[a]!,
+          selected: {lifeActivityOf(st.mealActivity)},
+          onTap: (a) => _save(saveMealGoal(s, activity: a.name)),
+        ),
+        Dim('${lifeActivityHelp[lifeActivityOf(st.mealActivity)] ?? ''} $lifeActivityNote'.trim(), size: 12),
+        const Q('Goal'),
+        _Choices<MealGoal>(
+          key: const Key('mealGoalPills'),
+          values: MealGoal.values,
+          label: (g) => mealGoalLabel[g]!,
+          selected: {goal},
+          onTap: (g) => _save(saveMealGoal(s, goal: g)),
+        ),
+        if (goal != MealGoal.keep) ...[
+          const Q('How fast (of your body weight a week)'),
+          _Choices<int>(
+            key: const Key('mealRatePills'),
+            values: rates,
+            label: (r) => kg == null || st.mealHide ? _pct(r) : '${_pct(r)} (${rateWords(r / 100, kg, s.bodyUnit)})',
+            selected: {picked},
+            onTap: (r) => _save(saveMealGoal(s, rate: r)),
+          ),
+        ],
+        FutureBuilder<NutritionTargets>(
+          future: _targets(),
+          builder: (c, snap) {
+            final t = snap.data;
+            if (t == null) return const SizedBox.shrink();
+            final lines = <String>[
+              if (t.ok && !st.mealHide) 'Daily target: ${fmtKcal(t.kcal!)} kcal, protein ${t.proteinG} g, carbs ${t.carbsG} g, fat ${t.fatG} g.',
+              if (t.status == TargetStatus.needMore) 'For targets the app needs your ${t.missing.join(', ')}: add ${t.missing.length == 1 ? 'it' : 'them'} in the Meal Plan setup.',
+              // hidden numbers: the notes that carry a number stay out too
+              for (final n in t.notes) if (!st.mealHide || !RegExp(r'\d').hasMatch(n)) n,
+            ];
+            if (lines.isEmpty) return const SizedBox.shrink();
+            return Padding(padding: const EdgeInsets.only(top: 8), child: Dim(lines.join('\n'), size: 12));
+          },
+        ),
+        const Q('Model for meal photos'),
+        if (!st.aiOn) const Dim('Photo estimates need Ask AI switched on (Settings → Ask AI). Search, saved foods and typing work without it.', size: 12),
+        if (choices.isEmpty)
+          const Dim('Meal photos need an AI that can see pictures: Claude, OpenAI, Gemini or your own server with a vision model. The on-phone model and the Claude app cannot; search or type your food instead.', size: 12)
+        else ...[
+          _Choices<String>(
+            key: const Key('mealModelPills'),
+            values: [for (final c in choices) c.id],
+            label: (id) => choices.firstWhere((c) => c.id == id).label,
+            selected: {model},
+            onTap: (id) => s.saveSettings(st.copyWith(mealPhotoModel: id)),
+          ),
+          Dim('${choices.firstWhere((c) => c.id == model).cost}. Photos are looked at with low effort: enough for food, and cheaper. You pay your AI service with your own key.', size: 12),
+        ],
+        SwitchListTile(
+          key: const Key('mealStreakSwitch'),
+          contentPadding: EdgeInsets.zero,
+          value: st.mealStreak,
+          onChanged: (v) => s.saveSettings(st.copyWith(mealStreak: v)),
+          title: const Text('Quiet streak line'),
+          subtitle: const Dim('A small line in food History with the days you logged. No reminders, no pressure.', size: 12),
+        ),
+        const Q('Privacy'),
+        const Dim(mealPrivacyText, size: 12),
+        const SizedBox(height: 8),
+        const Dim(mealDisclaimer, size: 12),
+      ],
+    ]);
+  }
+}
+
+/// One pick from a few long choices, as rows that wrap at any text size (chips do not wrap).
+class _Choices<T> extends StatelessWidget {
+  final List<T> values;
+  final String Function(T) label;
+  final Set<T> selected;
+  final void Function(T) onTap;
+  const _Choices({super.key, required this.values, required this.label, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        for (final v in values)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            selected: selected.contains(v),
+            leading: Icon(selected.contains(v) ? Icons.radio_button_checked : Icons.radio_button_unchecked, color: selected.contains(v) ? C.teal : C.dim),
+            title: Text(label(v)),
+            onTap: () => onTap(v),
+          ),
+      ]);
 }

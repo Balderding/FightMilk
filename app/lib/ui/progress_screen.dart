@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import '../domain/exercise.dart';
 import '../domain/units.dart';
 import '../domain/volume.dart';
+import '../meals/ui/history/food_charts.dart' show FoodChartsCard;
 import 'app_state.dart';
 import 'body_screen.dart';
 import 'calculators_screen.dart';
 import 'coaching_screen.dart';
+import 'effort_card.dart';
 import 'history_screen.dart';
 import 'lift_chart.dart';
 import 'reports_screen.dart';
@@ -42,6 +44,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
               const SizedBox(height: 12),
               Center(child: OutlinedButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MusclesScreen(s: s))), icon: const Icon(Icons.accessibility_new), label: const Text('Muscles and recovery'))),
               const SizedBox(height: 18),
+              if (s.settings.mealsOn) FoodChartsCard(s: s), // Meal Plan: food and body-weight charts
               BodyCard(s: s),
             ]);
           }
@@ -74,7 +77,9 @@ class _ProgressScreenState extends State<ProgressScreen> {
             _Lift(key: ValueKey('lift$cur'), s: s, e: s.lib.byId(cur)!),
             StallCard(key: ValueKey('stall$cur'), s: s, e: s.lib.byId(cur)!),
             _Week(s: s),
+            EffortCard(s: s), // wave 3 F2: only after a "reps left" check
             if (!s.settings.simple) WeeklyReviewCard(s: s, shown: cur),
+            if (s.settings.mealsOn) FoodChartsCard(s: s), // Meal Plan: food and body-weight charts
             BodyCard(s: s),
           ]);
         },

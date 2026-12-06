@@ -18,9 +18,13 @@ Future<List<RirCheck>> loadRirChecks(AppState s) async {
   }
 }
 
+/// Goes up with every saved check, so Progress → Effort reads them again (wave 3 F2).
+int rirCheckVersion = 0;
+
 Future<void> addRirCheck(AppState s, RirCheck c) async {
   final l = await loadRirChecks(s);
   await s.repo.kvSet('rir_check', encodeRirChecks([...l, c]));
+  rirCheckVersion++;
 }
 
 /// May a check run on [e] today? Safe lift, no deload, no sore joint it uses, not pregnant or

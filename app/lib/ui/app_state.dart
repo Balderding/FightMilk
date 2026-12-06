@@ -120,6 +120,15 @@ class Settings {
   final bool fewestPlates; // wave 3 D3: warm-up weights bend a little so plates are only added on the way up (off by default)
   final bool rirCheck; // wave 3 D4: "how honest is your RIR?" check every 4 weeks on a safe machine, cable or dumbbell lift (off by default)
   final bool repsLeftRow; // wave 3 C (UX 2): after a set with a reps-left target, one tap for the reps left in the bottom bar (on by default)
+  // Meal Plan (0.14.0). Off by default (nutrition safety); an existing install is offered it once.
+  final bool mealsOn; // the Meal Plan section (Food today card, food History, food charts)
+  final bool mealsOffered; // the one "New: Meal Plan, turn on?" card was answered (yes or no)
+  final bool mealHide; // hide numbers: food is logged, kcal and macro numbers are not shown
+  final String mealPhotoModel; // model for meal photos ('' = the feature default, see mealModelChoices)
+  final String mealActivity; // LifeActivity name: life outside the gym
+  final String mealGoal; // MealGoal name: lose / keep / gain
+  final int mealRate; // goal rate in hundredths of a % of body weight a week (50 = 0.5 %); 0 = the default for the goal
+  final bool mealStreak; // the quiet streak line (on by default, can be hidden)
 
   const Settings({
     this.aiOn = false,
@@ -183,9 +192,17 @@ class Settings {
     this.fewestPlates = false,
     this.rirCheck = false,
     this.repsLeftRow = true,
+    this.mealsOn = false,
+    this.mealsOffered = false,
+    this.mealHide = false,
+    this.mealPhotoModel = '',
+    this.mealActivity = 'sedentary',
+    this.mealGoal = 'keep',
+    this.mealRate = 0,
+    this.mealStreak = true,
   });
 
-  Settings copyWith({bool? aiOn, AiConfig? ai, bool? preview, bool? autoPacks, bool? keepAwake, int? rest, bool planRest = false, Map<String, double>? steps, bool? chatProject, bool? smartRest, String? sound, List<int>? remindDays, int? remindAt, bool? autoUpdate, bool? aiAuto, bool? hideRecents, bool? warmups, bool? restOff, bool? checkin, bool? effortChips, bool? simple, int? deloadEvery, String? formula, bool? effortDrives, int? dropPct, int? missesToDrop, bool? plateSteps, String? progSpeed, bool? climb, bool? tips, bool? chartSmooth, bool? chartDots, bool? badges, int? weighAt, bool? leftHanded, bool? dimRest, bool? buzz, bool? strongBuzz, bool? speak, bool? kbHidden, String? method, int? methodPct, bool? askWeight, bool? openWorkout, bool? weightLow, bool? doneTarget, bool? actionRow, bool? catchUp, bool? beenAWhile, String? bodyUnit, String? lenUnit, bool? muscleFeedback, bool? blockReview, bool? effortRamp, bool? setNudge, bool? maxDeload, String? theme, bool? twoPane, bool? workoutNotice, bool? fewestPlates, bool? rirCheck, bool? repsLeftRow}) => Settings(
+  Settings copyWith({bool? aiOn, AiConfig? ai, bool? preview, bool? autoPacks, bool? keepAwake, int? rest, bool planRest = false, Map<String, double>? steps, bool? chatProject, bool? smartRest, String? sound, List<int>? remindDays, int? remindAt, bool? autoUpdate, bool? aiAuto, bool? hideRecents, bool? warmups, bool? restOff, bool? checkin, bool? effortChips, bool? simple, int? deloadEvery, String? formula, bool? effortDrives, int? dropPct, int? missesToDrop, bool? plateSteps, String? progSpeed, bool? climb, bool? tips, bool? chartSmooth, bool? chartDots, bool? badges, int? weighAt, bool? leftHanded, bool? dimRest, bool? buzz, bool? strongBuzz, bool? speak, bool? kbHidden, String? method, int? methodPct, bool? askWeight, bool? openWorkout, bool? weightLow, bool? doneTarget, bool? actionRow, bool? catchUp, bool? beenAWhile, String? bodyUnit, String? lenUnit, bool? muscleFeedback, bool? blockReview, bool? effortRamp, bool? setNudge, bool? maxDeload, String? theme, bool? twoPane, bool? workoutNotice, bool? fewestPlates, bool? rirCheck, bool? repsLeftRow, bool? mealsOn, bool? mealsOffered, bool? mealHide, String? mealPhotoModel, String? mealActivity, String? mealGoal, int? mealRate, bool? mealStreak}) => Settings(
         aiOn: aiOn ?? this.aiOn,
         ai: ai ?? this.ai,
         preview: preview ?? this.preview,
@@ -247,9 +264,17 @@ class Settings {
         fewestPlates: fewestPlates ?? this.fewestPlates,
         rirCheck: rirCheck ?? this.rirCheck,
         repsLeftRow: repsLeftRow ?? this.repsLeftRow,
+        mealsOn: mealsOn ?? this.mealsOn,
+        mealsOffered: mealsOffered ?? this.mealsOffered,
+        mealHide: mealHide ?? this.mealHide,
+        mealPhotoModel: mealPhotoModel ?? this.mealPhotoModel,
+        mealActivity: mealActivity ?? this.mealActivity,
+        mealGoal: mealGoal ?? this.mealGoal,
+        mealRate: mealRate ?? this.mealRate,
+        mealStreak: mealStreak ?? this.mealStreak,
       );
 
-  Map<String, dynamic> toJson() => {'aiOn': aiOn, 'ai': ai.toJson(), 'preview': preview, 'autoPacks': autoPacks, 'keepAwake': keepAwake, 'rest': rest, 'steps': steps, 'chatProject': chatProject, 'smartRest': smartRest, 'sound': sound, 'remindDays': remindDays, 'remindAt': remindAt, 'autoUpdate': autoUpdate, 'aiAuto': aiAuto, 'hideRecents': hideRecents, 'warmups': warmups, 'restOff': restOff, 'checkIn': checkin, 'effortChips': effortChips, 'simple': simple, 'deloadEvery': deloadEvery, 'formula': formula, 'effortDrives': effortDrives, 'dropPct': dropPct, 'missesToDrop': missesToDrop, 'plateSteps': plateSteps, 'progSpeed': progSpeed, 'climb': climb, 'tips': tips, 'chartSmooth': chartSmooth, 'chartDots': chartDots, 'badges': badges, 'weighAt': weighAt, 'leftHanded': leftHanded, 'dimRest': dimRest, 'buzz': buzz, 'strongBuzz': strongBuzz, 'speak': speak, 'kbHidden': kbHidden, 'method': method, 'methodPct': methodPct, 'askWeight': askWeight, 'openWorkout': openWorkout, 'weightLow': weightLow, 'doneTarget': doneTarget, 'actionRow': actionRow, 'catchUp': catchUp, 'beenAWhile': beenAWhile, 'bodyUnit': bodyUnit, 'lenUnit': lenUnit, 'muscleFeedback': muscleFeedback, 'blockReview': blockReview, 'effortRamp': effortRamp, 'setNudge': setNudge, 'maxDeload': maxDeload, 'theme': theme, 'twoPane': twoPane, 'workoutNotice': workoutNotice, 'fewestPlates': fewestPlates, 'rirCheck': rirCheck, 'repsLeftRow': repsLeftRow};
+  Map<String, dynamic> toJson() => {'aiOn': aiOn, 'ai': ai.toJson(), 'preview': preview, 'autoPacks': autoPacks, 'keepAwake': keepAwake, 'rest': rest, 'steps': steps, 'chatProject': chatProject, 'smartRest': smartRest, 'sound': sound, 'remindDays': remindDays, 'remindAt': remindAt, 'autoUpdate': autoUpdate, 'aiAuto': aiAuto, 'hideRecents': hideRecents, 'warmups': warmups, 'restOff': restOff, 'checkIn': checkin, 'effortChips': effortChips, 'simple': simple, 'deloadEvery': deloadEvery, 'formula': formula, 'effortDrives': effortDrives, 'dropPct': dropPct, 'missesToDrop': missesToDrop, 'plateSteps': plateSteps, 'progSpeed': progSpeed, 'climb': climb, 'tips': tips, 'chartSmooth': chartSmooth, 'chartDots': chartDots, 'badges': badges, 'weighAt': weighAt, 'leftHanded': leftHanded, 'dimRest': dimRest, 'buzz': buzz, 'strongBuzz': strongBuzz, 'speak': speak, 'kbHidden': kbHidden, 'method': method, 'methodPct': methodPct, 'askWeight': askWeight, 'openWorkout': openWorkout, 'weightLow': weightLow, 'doneTarget': doneTarget, 'actionRow': actionRow, 'catchUp': catchUp, 'beenAWhile': beenAWhile, 'bodyUnit': bodyUnit, 'lenUnit': lenUnit, 'muscleFeedback': muscleFeedback, 'blockReview': blockReview, 'effortRamp': effortRamp, 'setNudge': setNudge, 'maxDeload': maxDeload, 'theme': theme, 'twoPane': twoPane, 'workoutNotice': workoutNotice, 'fewestPlates': fewestPlates, 'rirCheck': rirCheck, 'repsLeftRow': repsLeftRow, 'mealsOn': mealsOn, 'mealsOffered': mealsOffered, 'mealHide': mealHide, 'mealPhotoModel': mealPhotoModel, 'mealActivity': mealActivity, 'mealGoal': mealGoal, 'mealRate': mealRate, 'mealStreak': mealStreak};
 
   /// Reads saved settings. A field that is missing, of the wrong type or not a known choice takes
   /// its default on its own (the other settings are kept); its name is added to [bad].
@@ -386,6 +411,14 @@ class Settings {
       fewestPlates: get('fewestPlates', d.fewestPlates),
       rirCheck: get('rirCheck', d.rirCheck),
       repsLeftRow: get('repsLeftRow', d.repsLeftRow),
+      mealsOn: get('mealsOn', d.mealsOn),
+      mealsOffered: get('mealsOffered', d.mealsOffered),
+      mealHide: get('mealHide', d.mealHide),
+      mealPhotoModel: get('mealPhotoModel', d.mealPhotoModel),
+      mealActivity: pick('mealActivity', d.mealActivity, const ['sedentary', 'light', 'moderate']),
+      mealGoal: pick('mealGoal', d.mealGoal, const ['lose', 'keep', 'gain']),
+      mealRate: range('mealRate', d.mealRate, 0, 100),
+      mealStreak: get('mealStreak', d.mealStreak),
     );
   }
 }
@@ -990,6 +1023,16 @@ class AppState extends ChangeNotifier {
   /// Goes up whenever the history may have changed; cached Progress look-ups reload on it (P2-8).
   int historyVersion = 0;
 
+  /// Goes up whenever the food diary, foods or food targets may have changed (Meal Plan). Kept
+  /// apart from [historyVersion], so logging a banana never re-reads years of workouts.
+  int foodVersion = 0;
+
+  /// Call after any Meal Plan write: food screens cached on [foodVersion] read again.
+  void foodChanged() {
+    foodVersion++;
+    notifyListeners();
+  }
+
   /// Saved values that could not be read at the last load (each kept its empty default).
   List<String> loadProblems = [];
 
@@ -1008,6 +1051,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> reload() async {
     historyVersion++;
+    foodVersion++; // a restore or reset may have changed the diary too
     await rebuildLib();
     loadProblems = [];
     final st = await repo.kvGet('settings');
@@ -2252,13 +2296,13 @@ class AppState extends ChangeNotifier {
     final phone = settings.ai.isOnDevice;
     final sys = [
       phone ? 'You are a strength coach inside a workout app. Answer briefly in plain words.' : coachPrompt(),
-      phone ? toolHelpShort() : toolHelp(lib),
+      phone ? toolHelpShort() : toolHelp(lib, meals: settings.mealsOn, hide: settings.mealHide),
       'Exercise ids you may use, by muscle:',
       compactExerciseList(lib, profile!),
       '',
     ].join('\n');
     return AiRequest(_where, sys, buildRequest(profile!, today, recent, lib, b.toString()), AiTask.tools,
-        grammar: phone ? toolGrammar(lib, profile!, plan?.days.length ?? 0, mustAct: looksLikeChange(question)) : null);
+        grammar: phone ? toolGrammar(lib, profile!, plan?.days.length ?? 0, mustAct: looksLikeChange(question), meals: settings.mealsOn) : null);
   }
 
   // ---------- volume, recovery, pain and sore joints (batch 15) ----------
@@ -3536,7 +3580,7 @@ class AppState extends ChangeNotifier {
   /// Runs checked tool actions. Everything they touch is saved first, so it can be put back.
   Future<List<String>> runActions(String asked, List<AppAction> acts) async {
     if (acts.isEmpty) return const [];
-    final before = await snapshot(repo.db);
+    final before = await snapshot(repo.db, meet: acts.any((a) => a.meet), meal: acts);
     final did = <String>[];
     for (final a in acts) {
       await a.run(this);
@@ -3554,6 +3598,8 @@ class AppState extends ChangeNotifier {
     await _loadChanges();
     if (i < 0 || i >= aiChanges.length || aiChanges[i].undone) return;
     await restoreSnapshot(repo.db, aiChanges[i].before);
+    await restoreMeetSnap(repo.db, aiChanges, i); // wave 3 F3
+    await restoreMealSnap(repo.db, aiChanges, i); // Meal Plan (reload below bumps foodVersion)
     aiChanges = [
       for (var k = 0; k < aiChanges.length; k++)
         k <= i ? AiChange(aiChanges[k].at, aiChanges[k].asked, aiChanges[k].did, aiChanges[k].before, undone: true, partial: aiChanges[k].partial) : aiChanges[k]

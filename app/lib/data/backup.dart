@@ -10,17 +10,23 @@ import 'package:sqflite/sqflite.dart';
 import '../domain/plan.dart';
 import '../domain/progression.dart';
 import '../domain/reports.dart';
+import '../meals/entry.dart';
+import '../meals/meal_repo.dart';
 import 'import_store.dart';
 import 'repo.dart';
 
 /// Backups (batch 22, F338, F341, F344, F345). A backup is one JSON file:
-/// `{"format": 2, "app": "workout", "schema": 4, "exported": ..., "kv": [...], <tables>,
+/// `{"format": 2, "app": "workout", "schema": 5, "exported": ..., "kv": [...], <tables>,
 /// "sha256": <hash of everything else>}`. Format 1 (before batch 22, no hash) still restores.
 /// It may be wrapped in a password envelope (AES-256-GCM, a key from PBKDF2-SHA256).
 /// Never in it: API keys (they live in Android's encrypted storage, not the database) and
-/// progress photos (they live in their own folder; the photo list is not an exportable row).
+/// progress photos and meal photos (they live in their own folder; the photo lists are device-only
+/// rows, and no meal table has a photo column).
 const backupFormat = 2;
-const backupSchema = 4; // the database version the rows come from (4 since wave 3: set_log.level; 3 and older still restore)
+// the database version the rows come from: 5 since the Meal Plan (food, food_pref, saved_meal,
+// meal_entry, meal_target); 4 (wave 3: set_log.level) and older still restore. FightMilk 0.13.0
+// refuses a schema-5 file with its "from a newer FightMilk" message, and changes nothing.
+const backupSchema = 5;
 const backupMaxBytes = 64 * 1024 * 1024; // larger files are refused before they are read (F345)
 
 class BackupError implements Exception {
@@ -37,8 +43,13 @@ class BackupNeedsPassword extends BackupError {
 
 const _tables = ['plan', 'lift_state', 'session', 'set_log'];
 
-/// Added in app 0.8 (database v2); older backups simply don't have them.
-const _optional = ['body', 'ex_note'];
+/// Added in app 0.8 (database v2) and with the Meal Plan (database v5); older backups simply don't
+/// have them.
+const _optional = ['body', 'ex_note', ...MealRepo.tables];
+
+/// The Meal Plan's tables. Food intake is health data: like weigh-ins, they are only in a file
+/// when the person said yes to body data, and a file without body data keeps the phone's.
+bool _bodyTable(String t) => t == 'body' || MealRepo.tables.contains(t);
 
 /// Only these settings travel in a backup. API keys live in secure storage and never do.
 /// Goals, seen badges, 4-week swaps and the "that hurt" ramp travel with the backup too (review 3,
@@ -66,7 +77,7 @@ List<Map<String, Object?>> exportKvRows(List<Map<String, Object?>> rows, {requir
 /// This phone's own rows: never in a backup, and kept when a backup replaces everything (review 7,
 /// P2-1), so setting up a phone from a backup does not quietly turn its automatic backup off or
 /// forget its server. Progress photos stay too (they are never in the file).
-const deviceOnlyKeys = {'photos', 'ex_photos', 'auto_backup', 'webdav', 'backup_status'}; // ex_photos: C18
+const deviceOnlyKeys = {'photos', 'ex_photos', 'meal_photos', 'auto_backup', 'webdav', 'backup_status'}; // ex_photos: C18; meal_photos: Meal Plan (kept meal photos, entry id -> file)
 
 /// Settings rows that are body data only.
 const bodyOnlyKeys = {'tape'};
@@ -109,19 +120,20 @@ Future<String> exportBackup(Repo r, {bool body = true}) async {
   final out = <String, dynamic>{'format': backupFormat, 'app': 'workout', 'schema': backupSchema, 'exported': DateTime.now().toIso8601String(), if (!body) 'hasBody': false};
   out['kv'] = exportKvRows(await r.db.query('kv'), body: body);
   for (final t in [..._tables, ..._optional]) {
-    out[t] = !body && t == 'body' ? const [] : await r.db.query(t);
+    out[t] = !body && _bodyTable(t) ? const [] : await r.db.query(t);
   }
   // a hash of all of it: a damaged or cut-short file is caught before anything changes (F341).
   // With years of sets, the hash and the text are made on a worker isolate (wave 3 B): the daily
   // automatic backup runs as the app opens, and two encodes of several MB froze the first touch.
-  final rows = (out['set_log'] as List).length;
+  // years of food are more rows than the sets (Meal Plan): both count
+  final rows = (out['set_log'] as List).length + (out['meal_entry'] as List).length;
   return rows > backupIsolateRows ? _sealedOff(out) : _sealed(out);
 }
 
 /// [_sealed] on a worker isolate; a function of its own, so the closure holds [out] and nothing else.
 Future<String> _sealedOff(Map<String, dynamic> out) => Isolate.run(() => _sealed(out));
 
-/// Above this many sets, [exportBackup] works on a worker isolate. Small backups (and tests in a
+/// Above this many sets and food entries, [exportBackup] works on a worker isolate. Small backups (and tests in a
 /// fake clock) stay on this one.
 const backupIsolateRows = 2000;
 
@@ -261,7 +273,8 @@ Future<Object> _readChecked(String text) async {
 }
 
 /// The columns each table's rows must have, and their kinds (s text, i whole number, n number,
-/// ? may be null).
+/// d a 'YYYY-MM-DD' day from 1990 to tomorrow, D the same up to a year ahead (a meal planned or a
+/// target set for a later day), ? may be null).
 const _columns = {
   'plan': {'id': 's', 'json': 's', 'active': 'i', 'created': 'i'},
   'lift_state': {'exercise_id': 's', 'json': 's'},
@@ -269,8 +282,16 @@ const _columns = {
   'set_log': {'id': 's', 'session_id': 's', 'exercise_id': 's', 'kg': 'n', 'reps': 'i', 'ord': 'i', 'at': 'i'},
   'body': {'id': 's', 'at': 'i', 'kg': 'n?', 'fat': 'n?'},
   'ex_note': {'exercise_id': 's', 'note': 's'},
+  'food': {'id': 's', 'src': 's', 'name': 's', 'kcal': 'n', 'protein': 'n', 'carbs': 'n', 'fat': 'n', 'created': 'i', 'updated': 'i'},
+  'food_pref': {'food_id': 's'},
+  'saved_meal': {'id': 's', 'name': 's', 'items': 's', 'created': 'i'},
+  'meal_entry': {'id': 's', 'day': 'D', 'slot': 's', 'ord': 'i', 'at': 'i', 'name': 's', 'kcal': 'n'},
+  'meal_target': {'id': 's', 'from_day': 'D', 'kcal': 'n', 'set_at': 'i'},
   'kv': {'k': 's', 'v': 's'},
 };
+
+/// The key column of each table (the rest use 'id').
+const _keys = {'lift_state': 'exercise_id', 'ex_note': 'exercise_id', 'food_pref': 'food_id', 'kv': 'k'};
 
 /// The other columns a row may carry (newer fields, all with a default): '?' may be null,
 /// '-' may be left out but never null (the column is NOT NULL).
@@ -278,6 +299,11 @@ const _more = {
   'session': {'note': 's-'},
   'set_log': {'type': 's-', 'effort': 'i?', 'rpe': 'n?', 'note': 's-', 'rest': 'i?', 'side': 's-', 'secs': 'i?', 'meters': 'n?', 'level': 'n?', 'slot': 's?'},
   'body': {'json': 's-'},
+  'food': {'brand': 's-', 'fiber': 'n?', 'portions': 's-', 'hidden': 'i-', 'json': 's-'},
+  'food_pref': {'fav': 'i-', 'portion': 's-', 'grams': 'n?'},
+  'saved_meal': {'json': 's-'},
+  'meal_entry': {'food_id': 's?', 'grams': 'n?', 'portion': 's-', 'qty': 'n?', 'protein': 'n-', 'carbs': 'n-', 'fat': 'n-', 'fiber': 'n?', 'src': 's-', 'ai_conf': 'n?', 'batch': 's?', 'note': 's-', 'json': 's-'},
+  'meal_target': {'only_day': 'i-', 'protein': 'n?', 'carbs': 'n?', 'fat': 'n?', 'goal': 's-', 'json': 's-'},
 };
 
 /// Numbers that must make sense (review 7, P2-5): (low, high), inclusive.
@@ -287,6 +313,12 @@ const _ranges = {
   // -1 = a workout not in the plan (History -> Add a past workout -> Another workout, or a plan
   // edit that dropped a running workout's day); 0.12.0 wrote such backups but refused them (wave 3 A1)
   'session': {'day_index': (-1, 1000)},
+  // Meal Plan: the same limits as MealRepo's own checks, so every file the app writes restores
+  'meal_entry': {'ord': (0, 1000000), 'kcal': (0, mealMaxKcal), 'protein': (0, mealMaxGrams), 'carbs': (0, mealMaxGrams), 'fat': (0, mealMaxGrams), 'fiber': (0, mealMaxGrams), 'grams': (0, mealMaxAmount), 'qty': (0, mealMaxQty), 'ai_conf': (0, 1)},
+  // per 100 g: more than 100 g of a macro in 100 g of food is not possible
+  'food': {'kcal': (0, 900), 'protein': (0, 100), 'carbs': (0, 100), 'fat': (0, 100), 'fiber': (0, 100), 'hidden': (0, 1)},
+  'food_pref': {'fav': (0, 1), 'grams': (0, mealMaxAmount)},
+  'meal_target': {'kcal': (targetMinKcal, targetMaxKcal), 'protein': (0, targetMaxGrams), 'carbs': (0, targetMaxGrams), 'fat': (0, targetMaxGrams), 'only_day': (0, 1)},
 };
 
 /// Times in ms that must be between 1990 and a day from now.
@@ -294,6 +326,10 @@ const _times = {
   'session': ['started', 'finished'],
   'set_log': ['at'],
   'body': ['at'],
+  'food': ['created', 'updated'],
+  'saved_meal': ['created'],
+  'meal_entry': ['at'],
+  'meal_target': ['set_at'],
 };
 
 /// A JSON value that this app's own reader must take, else null.
@@ -313,13 +349,15 @@ Map<String, dynamic> _map(Object? x) => (x as Map).cast<String, dynamic>();
 /// P2-5), so a file that passes here cannot break the app afterwards.
 String? _checkRows(Map<String, dynamic> j) {
   final lo = DateTime(1990).millisecondsSinceEpoch, hi = DateTime.now().add(const Duration(days: 1)).millisecondsSinceEpoch;
+  final now = DateTime.now();
+  final dayLo = '1990-01-01', dayHi = dayKey(DateTime(now.year, now.month, now.day + 1)), dayAhead = dayKey(DateTime(now.year + 1, now.month, now.day + 1));
   for (final e in _columns.entries) {
     final rows = j[e.key];
     if (rows == null && _optional.contains(e.key)) continue;
     if (rows is! List) return 'no "${e.key}" part';
     final more = _more[e.key] ?? const {};
     final ids = <Object?>{};
-    final key = e.key == 'kv' ? 'k' : (e.value.containsKey('id') ? 'id' : 'exercise_id');
+    final key = _keys[e.key] ?? 'id';
     for (var i = 0; i < rows.length; i++) {
       final row = rows[i];
       final at = '${e.key} row ${i + 1}';
@@ -334,8 +372,13 @@ String? _checkRows(Map<String, dynamic> j) {
           if (kind.endsWith('?') || (kind.endsWith('-') && !row.containsKey(c.key))) continue;
           return '$at has no ${c.key}';
         }
-        final ok = switch (kind.replaceAll(RegExp(r'[?-]'), '')) { 's' => v is String, 'i' => v is int, _ => v is num };
+        final base = kind.replaceAll(RegExp(r'[?-]'), '');
+        final ok = switch (base) { 's' => v is String, 'i' => v is int, 'd' || 'D' => v is String, _ => v is num };
         if (!ok) return '$at: ${c.key} is the wrong kind';
+        if (base == 'd' || base == 'D') {
+          final s = v as String;
+          if (parseDay(s) == null || s.compareTo(dayLo) < 0 || s.compareTo(base == 'd' ? dayHi : dayAhead) > 0) return '$at: ${c.key} is not a real day';
+        }
         final r = _ranges[e.key]?[c.key];
         if (r != null && ((v as num) < r.$1 || v > r.$2 || v.isNaN)) return '$at: ${c.key} $v is not possible';
         if ((_times[e.key] ?? const []).contains(c.key) && ((v as int) < lo || v > hi)) return '$at: ${c.key} is not a real date';
@@ -352,6 +395,17 @@ String? _checkRows(Map<String, dynamic> j) {
         case 'session':
           if (!_parses(row['day'] as String, (x) => PlanDay.fromJson(_map(x)))) return damaged;
         case 'body':
+          if (row['json'] is String && !_parses(row['json'] as String, (x) => _map(x))) return damaged;
+        case 'food':
+          if (row['portions'] is String && !_parses(row['portions'] as String, (_) => readPortions(row['portions'] as String))) return damaged;
+          if (row['json'] is String && !_parses(row['json'] as String, (x) => _map(x))) return damaged;
+        case 'saved_meal':
+          if (!_parses(row['items'] as String, (_) => readSavedItems(row['items'] as String))) return damaged;
+          if (row['json'] is String && !_parses(row['json'] as String, (x) => _map(x))) return damaged;
+        case 'meal_entry':
+          if (!mealSlots.contains(row['slot'])) return '$at has a meal this app does not know ("${row['slot']}")'; // src: an unknown one reads as 'manual'
+          if (row['json'] is String && !_parses(row['json'] as String, (x) => _map(x))) return damaged;
+        case 'meal_target':
           if (row['json'] is String && !_parses(row['json'] as String, (x) => _map(x))) return damaged;
         case 'kv':
           final v = row['v'] as String;
@@ -430,7 +484,11 @@ Future<void> _apply(Repo r, Map<String, dynamic> j, bool replace) async {
     }
     if (replace) {
       for (final t in [..._tables, ..._optional]) {
-        if (keepBody && t == 'body') continue;
+        if (keepBody && _bodyTable(t)) continue; // weigh-ins and the food diary stay
+        // a file from before the Meal Plan (schema <= 4, FightMilk 0.13.0 and older) has no meal
+        // tables: replacing from it keeps the phone's food diary (M3 fix). A file that has the
+        // table, even an empty one, still replaces it.
+        if (MealRepo.tables.contains(t) && j[t] == null) continue;
         await tx.delete(t);
       }
       // this phone's own rows stay: the photo list (review 4, P1-1), the automatic backup, the
@@ -448,6 +506,7 @@ Future<void> _apply(Repo r, Map<String, dynamic> j, bool replace) async {
     // a merge never brings a workout or weigh-in in twice: the same one under another id (a
     // backup from another phone, or of an import) is matched by its time, like the importer does
     final skipBody = <String>{};
+    final skipMeal = <String>{}; // food entries and target changes the phone already has (Meal Plan)
     var mine = <String, int>{}, myBody = <String, int>{};
     final undone = (s: <String>{}, b: <String>{});
     if (!replace) {
@@ -468,6 +527,7 @@ Future<void> _apply(Repo r, Map<String, dynamic> j, bool replace) async {
         final id = row['id'] as String, at = row['at'] as int;
         if (!myBody.containsKey(id) && myBody.values.any((m) => (m - at).abs() <= 600000)) skipBody.add(id);
       }
+      skipMeal.addAll(await _mealDuplicates(tx, j));
     }
     for (final row in (j['kv'] as List).cast<Map<String, dynamic>>()) {
       if (!replace && (row['k'] == 'imports' || row['k'] == 'imports_undone')) continue; // merged below
@@ -490,6 +550,7 @@ Future<void> _apply(Repo r, Map<String, dynamic> j, bool replace) async {
       if (j[t] is! List) continue;
       for (final row in (j[t] as List).cast<Map<String, dynamic>>()) {
         if (t == 'body' && skipBody.contains(row['id'])) continue;
+        if ((t == 'meal_entry' || t == 'meal_target') && skipMeal.contains(row['id'])) continue;
         batch.insert(t, row, conflictAlgorithm: mode);
       }
     }
@@ -533,4 +594,41 @@ Future<void> _apply(Repo r, Map<String, dynamic> j, bool replace) async {
       }
     }
   });
+}
+
+/// A merge never brings a food entry in twice (Meal Plan): an entry of the file under another id
+/// (a backup of the same diary from another phone) is skipped when the phone has one on the same
+/// day and meal with the same name, the same calories (to half a kcal) and a time within 2 minutes,
+/// like the workout and weigh-in match. A target change for a day (and kind) the phone already has
+/// a change for is skipped too: the phone's wins. The ids of the file rows to skip.
+Future<Set<String>> _mealDuplicates(DatabaseExecutor tx, Map<String, dynamic> j) async {
+  final skip = <String>{};
+  final entries = ((j['meal_entry'] ?? const []) as List).cast<Map<String, dynamic>>();
+  if (entries.isNotEmpty) {
+    final days = {for (final e in entries) e['day'] as String};
+    final ids = <String>{};
+    final mine = <String, List<(double, int)>>{};
+    final lo = days.reduce((a, b) => a.compareTo(b) < 0 ? a : b), hi = days.reduce((a, b) => a.compareTo(b) > 0 ? a : b);
+    for (final x in await tx.query('meal_entry', columns: ['id', 'day', 'slot', 'name', 'kcal', 'at'], where: 'day BETWEEN ? AND ?', whereArgs: [lo, hi])) {
+      ids.add(x['id'] as String);
+      mine.putIfAbsent('${x['day']}|${x['slot']}|${x['name']}', () => []).add(((x['kcal'] as num).toDouble(), x['at'] as int));
+    }
+    for (final e in entries) {
+      if (ids.contains(e['id'])) continue; // the same row: ignored on insert anyway
+      final l = mine['${e['day']}|${e['slot']}|${e['name']}'];
+      if (l == null) continue;
+      final k = (e['kcal'] as num).toDouble(), at = e['at'] as int;
+      if (l.any((m) => (m.$1 - k).abs() <= 0.5 && (m.$2 - at).abs() <= 120000)) skip.add(e['id'] as String);
+    }
+  }
+  final targets = ((j['meal_target'] ?? const []) as List).cast<Map<String, dynamic>>();
+  if (targets.isNotEmpty) {
+    final rows = await tx.query('meal_target', columns: ['id', 'from_day', 'only_day']);
+    final ids = {for (final x in rows) x['id']};
+    final have = {for (final x in rows) '${x['from_day']}|${x['only_day']}'};
+    for (final t in targets) {
+      if (!ids.contains(t['id']) && have.contains('${t['from_day']}|${t['only_day'] ?? 0}')) skip.add(t['id'] as String);
+    }
+  }
+  return skip;
 }

@@ -1,0 +1,610 @@
+import 'package:flutter/material.dart';
+
+import '../../ui/app_state.dart';
+import '../../ui/theme.dart';
+import '../../ui/widgets.dart';
+import '../entry.dart';
+import '../food.dart';
+import 'meal_photo_screen.dart';
+import 'meal_ui.dart';
+
+/// Opens the add screen for [day] (today when null) and [slot] (by the clock when null).
+/// [tab]: 0 search, 1 recent and saved, 2 copy, 3 type it in.
+Future<void> openAddFood(BuildContext context, AppState s, {String? day, String? slot, int tab = 0}) =>
+    Navigator.push(context, MaterialPageRoute(builder: (_) => MealAddScreen(s: s, day: day, slot: slot, tab: tab)));
+
+/// Add food, five ways, each one tap from here: photo (camera or gallery), search the food list,
+/// recent and saved, copy a past meal or day, type it in. All but the photo work offline.
+class MealAddScreen extends StatefulWidget {
+  final AppState? s;
+  final String? day;
+  final String? slot;
+  final int tab;
+  const MealAddScreen({super.key, this.s, this.day, this.slot, this.tab = 0});
+  @override
+  State<MealAddScreen> createState() => _MealAddScreenState();
+}
+
+class _MealAddScreenState extends State<MealAddScreen> {
+  late final AppState s = appFor(widget.s);
+  late final String day = widget.day ?? todayKey();
+  late String slot = widget.slot ?? slotNow();
+  late final Future<FoodList> foods = foodListFor(s);
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+        length: 4,
+        initialIndex: widget.tab.clamp(0, 3),
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text('Add food · ${dayWords(day)}'),
+            bottom: const TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
+              Tab(text: 'Search'),
+              Tab(text: 'Recent & saved'),
+              Tab(text: 'Copy'),
+              Tab(text: 'Type it in'),
+            ]),
+          ),
+          body: SafeArea(
+            child: Column(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  for (final sl in mealSlots)
+                    ChoiceChip(
+                      key: Key('slot_$sl'),
+                      avatar: Icon(slotIcon[sl], size: 18),
+                      label: Text(slotLabel[sl]!),
+                      selected: slot == sl,
+                      onSelected: (_) => setState(() => slot = sl),
+                    ),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+                child: Wrap(spacing: 8, runSpacing: 6, children: [
+                  FilledButton.tonalIcon(
+                    key: const Key('addTakePhoto'),
+                    icon: const Icon(Icons.photo_camera_outlined),
+                    label: const Text('Take a photo'),
+                    onPressed: () => openMealPhoto(context, s, day: day, slot: slot, camera: true),
+                  ),
+                  FilledButton.tonalIcon(
+                    key: const Key('addPickPhoto'),
+                    icon: const Icon(Icons.photo_library_outlined),
+                    label: const Text('Photo from gallery'),
+                    onPressed: () => openMealPhoto(context, s, day: day, slot: slot, camera: false),
+                  ),
+                ]),
+              ),
+              Expanded(
+                child: TabBarView(children: [
+                  _SearchTab(s: s, day: day, slot: () => slot, foods: foods),
+                  _RecentTab(s: s, day: day, slot: () => slot, foods: foods),
+                  _CopyTab(s: s, day: day, slot: () => slot),
+                  _TypeTab(s: s, day: day, slot: () => slot),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Search
+
+class _SearchTab extends StatefulWidget {
+  final AppState s;
+  final String day;
+  final String Function() slot;
+  final Future<FoodList> foods;
+  const _SearchTab({required this.s, required this.day, required this.slot, required this.foods});
+  @override
+  State<_SearchTab> createState() => _SearchTabState();
+}
+
+class _SearchTabState extends State<_SearchTab> with AutomaticKeepAliveClientMixin {
+  final q = TextEditingController();
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void dispose() {
+    q.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final hide = widget.s.settings.mealHide;
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+        child: TextField(
+          key: const Key('foodSearch'),
+          controller: q,
+          enableIMEPersonalizedLearning: !keyboardHidden,
+          textInputAction: TextInputAction.search,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.search),
+            hintText: 'Search foods: "chicken breast", "oats"',
+            suffixIcon: q.text.isEmpty ? null : IconButton(tooltip: 'Clear', icon: const Icon(Icons.clear), onPressed: () => setState(q.clear)),
+          ),
+        ),
+      ),
+      Expanded(
+        child: FutureBuilder<FoodList>(
+          future: widget.foods,
+          builder: (c, snap) {
+            if (snap.hasError) return LoadFailed(error: snap.error, stack: snap.stackTrace, what: 'the food list');
+            final list = snap.data;
+            if (list == null) return const Center(child: CircularProgressIndicator());
+            final hits = list.search(q.text, limit: 40);
+            if (hits.isEmpty) {
+              return Padding(padding: const EdgeInsets.all(16), child: Dim('Nothing found for "${q.text}". Try fewer words, or type it in (the last tab).', size: 14));
+            }
+            return ListView.builder(
+              itemCount: hits.length + 1,
+              itemBuilder: (c, i) {
+                if (i == hits.length) return Padding(padding: const EdgeInsets.all(12), child: Dim(FoodList.attribution, size: 12));
+                final f = hits[i];
+                final pp = f.defaultPortion;
+                return ListTile(
+                  title: Text(f.name),
+                  subtitle: Dim(hide ? portionLabel(pp) : '${portionLabel(pp)} · ${kcalText(f.kcalFor(pp.grams))}', size: 13),
+                  onTap: () => portionSheet(context, widget.s, f, day: widget.day, slot: widget.slot()),
+                  trailing: IconButton(
+                    tooltip: 'Add ${f.name}, ${portionLabel(pp)}',
+                    icon: Icon(Icons.add_circle_outline, color: C.teal),
+                    onPressed: () => quickAddFood(context, widget.s, f, day: widget.day, slot: widget.slot()),
+                  ),
+                );
+              },
+            );
+          },
+        ),
+      ),
+    ]);
+  }
+}
+
+/// One tap: [f] in the portion used last for it (else its usual portion).
+Future<void> quickAddFood(BuildContext context, AppState s, Food f, {required String day, required String slot, String source = 'search'}) async {
+  final r = s.repo.meals;
+  final id = entryFoodId(f);
+  final pref = await r.pref(id);
+  var portion = f.defaultPortion;
+  double qty = 1;
+  if (pref != null && pref.grams != null && pref.grams! > 0) {
+    final same = f.portions.where((x) => x.label == pref.portion).firstOrNull;
+    if (same != null) {
+      portion = same;
+      qty = pref.grams! / same.grams;
+    } else {
+      portion = Portion('', pref.grams!);
+    }
+  }
+  final grams = portion.grams * qty;
+  if (!context.mounted) return;
+  await logWithUndo(context, s, [entryOf(f, day: day, slot: slot, grams: grams, portion: portion.label == 'typical portion' ? 'usual portion' : portion.label, qty: portion.label.isEmpty ? null : qty, source: source)]);
+}
+
+/// Pick the amount of [f], see its numbers, save it as a favourite, add it.
+Future<void> portionSheet(BuildContext context, AppState s, Food f, {required String day, required String slot, String source = 'search'}) async {
+  final pref = await s.repo.meals.pref(entryFoodId(f));
+  if (!context.mounted) return;
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: C.card,
+    builder: (c) => Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(c).bottom),
+      child: _PortionSheet(s: s, f: f, day: day, slot: slot, source: source, fav: pref?.fav ?? false, outer: context),
+    ),
+  );
+}
+
+class _PortionSheet extends StatefulWidget {
+  final AppState s;
+  final Food f;
+  final String day, slot, source;
+  final bool fav;
+  final BuildContext outer;
+  const _PortionSheet({required this.s, required this.f, required this.day, required this.slot, required this.source, required this.fav, required this.outer});
+  @override
+  State<_PortionSheet> createState() => _PortionSheetState();
+}
+
+class _PortionSheetState extends State<_PortionSheet> {
+  late final List<Portion> options = [...widget.f.portions, const Portion('grams', 1)];
+  late Portion portion = options.first;
+  late final qty = TextEditingController(text: portion.label == 'grams' ? '100' : '1');
+  late bool fav = widget.fav;
+
+  @override
+  void dispose() {
+    qty.dispose();
+    super.dispose();
+  }
+
+  double get grams => (readNum(qty.text) ?? 0) * portion.grams;
+
+  @override
+  Widget build(BuildContext context) {
+    final f = widget.f;
+    final g = grams;
+    final hide = widget.s.settings.mealHide;
+    final isGrams = portion.label == 'grams';
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Expanded(child: Text(f.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+            IconButton(
+              key: const Key('favFood'),
+              tooltip: fav ? 'Saved: tap to unsave' : 'Save this food',
+              icon: Icon(fav ? Icons.star : Icons.star_border, color: C.gold),
+              onPressed: () async {
+                setState(() => fav = !fav);
+                await widget.s.repo.meals.setFav(entryFoodId(f), fav);
+                widget.s.foodChanged();
+              },
+            ),
+          ]),
+          Dim(f.source == 'fndds' ? 'From the food list' : 'One of my foods', size: 13),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<int>(
+            key: const Key('portionPick'),
+            isExpanded: true,
+            initialValue: options.indexOf(portion),
+            decoration: const InputDecoration(labelText: 'Portion'),
+            items: [for (var i = 0; i < options.length; i++) DropdownMenuItem(value: i, child: Text(options[i].label == 'grams' ? 'grams' : portionLabel(options[i]), overflow: TextOverflow.ellipsis))],
+            onChanged: (i) => setState(() {
+              final was = portion.label == 'grams';
+              portion = options[i!];
+              if (portion.label == 'grams' && !was) qty.text = '100';
+              if (portion.label != 'grams' && was) qty.text = '1';
+            }),
+          ),
+          TextField(
+            key: const Key('portionQty'),
+            controller: qty,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            enableIMEPersonalizedLearning: !keyboardHidden,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(labelText: isGrams ? 'How many grams' : 'How many', suffixText: isGrams ? 'g' : null),
+          ),
+          const SizedBox(height: 8),
+          if (!hide && g > 0)
+            Semantics(
+              liveRegion: true,
+              child: Text('${gramsText(g)}: ${kcalText(f.kcalFor(g))} · protein ${gramsText(f.proteinFor(g))} · carbs ${gramsText(f.carbsFor(g))} · fat ${gramsText(f.fatFor(g))}'),
+            ),
+          if (hide && g > 0) Text(gramsText(g)),
+          const SizedBox(height: 12),
+          FilledButton(
+            key: const Key('portionAdd'),
+            onPressed: g <= 0 || g > mealMaxAmount
+                ? null
+                : () async {
+                    Navigator.pop(context);
+                    final e = entryOf(f,
+                        day: widget.day,
+                        slot: widget.slot,
+                        grams: g,
+                        portion: isGrams ? '' : (portion.label == 'typical portion' ? 'usual portion' : portion.label),
+                        qty: isGrams ? null : readNum(qty.text),
+                        source: widget.source);
+                    try {
+                      await logWithUndo(widget.outer, widget.s, [e]);
+                      await widget.s.repo.meals.rememberPortion(entryFoodId(f), isGrams ? '' : portion.label, g);
+                    } on ArgumentError catch (err) {
+                      if (widget.outer.mounted) toast(widget.outer, 'Not added: ${err.message}');
+                    }
+                  },
+            child: Text('Add to ${slotLabel[widget.slot]!.toLowerCase()}'),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Recent and saved
+
+class _RecentData {
+  final List<SavedMeal> meals;
+  final List<Food> favs;
+  final List<RecentFood> recent;
+  const _RecentData(this.meals, this.favs, this.recent);
+}
+
+class _RecentTab extends StatelessWidget {
+  final AppState s;
+  final String day;
+  final String Function() slot;
+  final Future<FoodList> foods;
+  const _RecentTab({required this.s, required this.day, required this.slot, required this.foods});
+
+  Future<_RecentData> _load() async {
+    final r = s.repo.meals;
+    final list = await foods;
+    final favs = [for (final p in await r.favs()) foodOfEntry(list, p.foodId)].whereType<Food>().toList()..sort((a, b) => a.name.compareTo(b.name));
+    return _RecentData(await r.savedMeals(), favs, await r.recentFoods());
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: s,
+        builder: (c, _) => CachedFuture<_RecentData>(
+          cacheKey: s.foodVersion,
+          load: _load,
+          builder: (c, snap) {
+            if (snap.hasError) return LoadFailed(error: snap.error, stack: snap.stackTrace, what: 'your recent foods');
+            final d = snap.data;
+            if (d == null) return const Center(child: CircularProgressIndicator());
+            final hide = s.settings.mealHide;
+            if (d.meals.isEmpty && d.favs.isEmpty && d.recent.isEmpty) {
+              return const Padding(padding: EdgeInsets.all(16), child: Dim('Foods you add show up here, so the next time is one tap. Save a whole meal from a day\'s meal menu (⋮).', size: 14));
+            }
+            return ListView(children: [
+              if (d.meals.isNotEmpty) const _Head('Usual meals'),
+              for (final m in d.meals)
+                ListTile(
+                  leading: const Icon(Icons.bookmark_outline),
+                  title: Text(m.name),
+                  subtitle: Dim(hide ? '${m.items.length} items' : '${m.items.length} items · ${kcalText(m.kcal)}', size: 13),
+                  onTap: () async {
+                    await s.repo.meals.logSaved(m, day, slot()).then((got) async {
+                      s.foodChanged();
+                      if (c.mounted && got.isNotEmpty) {
+                        undoSnack(c, 'Added ${m.name}', () async {
+                          await s.repo.meals.deleteBatch(got.first.batch!);
+                          s.foodChanged();
+                        });
+                      }
+                    });
+                  },
+                  trailing: IconButton(
+                    tooltip: 'Remove the saved meal ${m.name}',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () async {
+                      final gone = await s.repo.meals.deleteSavedMeal(m.id);
+                      s.foodChanged();
+                      if (c.mounted && gone != null) {
+                        undoSnack(c, 'Removed the saved meal ${m.name}', () async {
+                          await s.repo.meals.restoreSavedMeal(gone);
+                          s.foodChanged();
+                        });
+                      }
+                    },
+                  ),
+                ),
+              if (d.favs.isNotEmpty) const _Head('Saved foods'),
+              for (final f in d.favs)
+                ListTile(
+                  leading: Icon(Icons.star, color: C.gold),
+                  title: Text(f.name),
+                  onTap: () => portionSheet(c, s, f, day: day, slot: slot(), source: 'saved'),
+                  trailing: IconButton(
+                    tooltip: 'Add ${f.name}',
+                    icon: Icon(Icons.add_circle_outline, color: C.teal),
+                    onPressed: () => quickAddFood(c, s, f, day: day, slot: slot(), source: 'saved'),
+                  ),
+                ),
+              if (d.recent.isNotEmpty) const _Head('Recent'),
+              for (final x in d.recent)
+                ListTile(
+                  leading: const Icon(Icons.history),
+                  title: Text(x.name),
+                  subtitle: Dim([
+                    if (x.portion.isNotEmpty) x.qty == null || (x.qty! - 1).abs() < 1e-6 ? x.portion : '${x.qty!.toStringAsFixed(x.qty! % 1 == 0 ? 0 : 1)} x ${x.portion}' else if (x.grams != null) gramsText(x.grams!),
+                    if (!hide) kcalText(x.kcal),
+                  ].join(' · '), size: 13),
+                  onTap: () => logWithUndo(c, s, [x.entry(day, slot())]),
+                  trailing: IconButton(
+                    tooltip: 'Add ${x.name} again',
+                    icon: Icon(Icons.add_circle_outline, color: C.teal),
+                    onPressed: () => logWithUndo(c, s, [x.entry(day, slot())]),
+                  ),
+                ),
+            ]);
+          },
+        ),
+      );
+}
+
+class _Head extends StatelessWidget {
+  final String text;
+  const _Head(this.text);
+  @override
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 4), child: Text(text, style: TextStyle(fontWeight: FontWeight.w700, color: C.dim)));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Copy a past meal or day
+
+class _CopyTab extends StatelessWidget {
+  final AppState s;
+  final String day;
+  final String Function() slot;
+  const _CopyTab({required this.s, required this.day, required this.slot});
+
+  Future<List<DayTotals>> _load() async {
+    final to = addDays(day, 1), from = addDays(day, -45);
+    final t = await s.repo.meals.totals(from, to);
+    return [for (final d in t.values) if (d.day != day) d].reversed.toList();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: s,
+        builder: (c, _) => CachedFuture<List<DayTotals>>(
+          cacheKey: s.foodVersion,
+          load: _load,
+          builder: (c, snap) {
+            if (snap.hasError) return LoadFailed(error: snap.error, stack: snap.stackTrace, what: 'your past days');
+            final l = snap.data;
+            if (l == null) return const Center(child: CircularProgressIndicator());
+            if (l.isEmpty) return const Padding(padding: EdgeInsets.all(16), child: Dim('Days you log show up here to copy.', size: 14));
+            final hide = s.settings.mealHide;
+            return ListView(children: [
+              const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 4), child: Dim('Tap a day to copy one meal or the whole day.', size: 13)),
+              for (final d in l)
+                ListTile(
+                  title: Text(dayWords(d.day)),
+                  subtitle: Dim(hide ? '${d.entries} items' : '${d.entries} items · ${kcalText(d.kcal)}', size: 13),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _pick(c, d.day),
+                ),
+            ]);
+          },
+        ),
+      );
+
+  Future<void> _pick(BuildContext context, String from) async {
+    final entries = await s.repo.meals.day(from);
+    if (!context.mounted) return;
+    final bySlot = <String, int>{};
+    for (final e in entries) {
+      bySlot[e.slot] = (bySlot[e.slot] ?? 0) + 1;
+    }
+    final to = slot();
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: C.card,
+      builder: (c) => SafeArea(
+        child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(12), children: [
+          Padding(padding: const EdgeInsets.all(4), child: Text('Copy from ${dayWords(from)} to ${dayWords(day).toLowerCase() == 'today' ? 'today' : dayWords(day)}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+          ListTile(leading: const Icon(Icons.copy_all), title: const Text('The whole day'), subtitle: Dim('${entries.length} items, each into its own meal', size: 13), onTap: () => Navigator.pop(c, '*')),
+          for (final sl in mealSlots)
+            if (bySlot[sl] != null)
+              ListTile(
+                leading: Icon(slotIcon[sl]),
+                title: Text(slotLabel[sl]!),
+                subtitle: Dim('${bySlot[sl]} items, into ${slotLabel[to]!.toLowerCase()}', size: 13),
+                onTap: () => Navigator.pop(c, sl),
+              ),
+        ]),
+      ),
+    );
+    if (pick == null || !context.mounted) return;
+    await copyWithUndo(context, s, from, day, slot: pick == '*' ? null : pick, toSlot: pick == '*' ? null : to);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Type it in
+
+class _TypeTab extends StatefulWidget {
+  final AppState s;
+  final String day;
+  final String Function() slot;
+  const _TypeTab({required this.s, required this.day, required this.slot});
+  @override
+  State<_TypeTab> createState() => _TypeTabState();
+}
+
+class _TypeTabState extends State<_TypeTab> with AutomaticKeepAliveClientMixin {
+  final name = TextEditingController(), kcal = TextEditingController(), p = TextEditingController(), c = TextEditingController(), f = TextEditingController(), grams = TextEditingController();
+  bool keep = false;
+  bool numbers = false; // with hidden numbers the number fields wait behind a tap
+  String? problem;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void dispose() {
+    for (final x in [name, kcal, p, c, f, grams]) {
+      x.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _add() async {
+    final s = widget.s;
+    final n = name.text.trim();
+    final g = grams.text.trim().isEmpty ? null : readNum(grams.text);
+    final pp = readNum(p.text.isEmpty ? '0' : p.text), cc = readNum(c.text.isEmpty ? '0' : c.text), ff = readNum(f.text.isEmpty ? '0' : f.text);
+    // no calories typed: worked out from the macros (4 / 4 / 9)
+    final k = kcal.text.trim().isEmpty ? (pp == null || cc == null || ff == null ? null : 4 * pp + 4 * cc + 9 * ff) : readNum(kcal.text);
+    String? bad;
+    if (n.isEmpty && (k == null || k == 0)) bad = 'Type a name, or the calories for a quick add.';
+    if (grams.text.trim().isNotEmpty && (g == null || g <= 0 || g > mealMaxAmount)) bad = 'The amount should be 1 to 20,000 g.';
+    if (k == null || k > mealMaxKcal || [pp, cc, ff].any((v) => v == null || v > mealMaxGrams)) bad ??= 'Check the numbers: calories up to 20,000, each macro up to 2,000 g.';
+    if (keep && (g == null || g <= 0)) bad ??= 'To keep it in My foods, type the grams it was.';
+    if (bad != null) {
+      setState(() => problem = bad);
+      return;
+    }
+    setState(() => problem = null);
+    final r = s.repo.meals;
+    String? foodId;
+    if (keep && g != null && n.isNotEmpty) {
+      final per = 100 / g;
+      final kc = k! * per, pr = pp! * per, ca = cc! * per, fa = ff! * per;
+      if (kc > 900 || pr > 100 || ca > 100 || fa > 100) {
+        setState(() => problem = 'Those numbers are more than 100 g can hold: check the grams.');
+        return;
+      }
+      final food = await r.saveFood(MyFood(id: r.newFoodId(), name: n, kcal100: kc, p100: pr, c100: ca, f100: fa));
+      foodId = food.id;
+    }
+    final e = MealEntry(day: widget.day, slot: widget.slot(), at: DateTime.now(), foodId: foodId, name: n.isEmpty ? 'Quick add' : n, grams: g, kcal: k!, p: pp!, c: cc!, f: ff!, source: n.isEmpty ? 'quick' : 'manual');
+    if (!mounted) return;
+    try {
+      await logWithUndo(context, s, [e]);
+    } on ArgumentError catch (err) {
+      if (mounted) setState(() => problem = 'Not added: ${err.message}');
+      return;
+    }
+    for (final x in [name, kcal, p, c, f, grams]) {
+      x.clear();
+    }
+    setState(() => keep = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final hide = widget.s.settings.mealHide;
+    final kb = !keyboardHidden;
+    Widget field(TextEditingController x, String label, {String suffix = 'g', Key? key}) => TextField(
+          key: key,
+          controller: x,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          enableIMEPersonalizedLearning: kb,
+          decoration: InputDecoration(labelText: label, suffixText: suffix),
+        );
+    final showNumbers = !hide || numbers;
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
+      TextField(key: const Key('typeName'), controller: name, enableIMEPersonalizedLearning: kb, decoration: const InputDecoration(labelText: 'What was it?', hintText: 'e.g. Mum\'s lasagne')),
+      field(grams, 'Amount (optional)', key: const Key('typeGrams')),
+      if (!showNumbers)
+        Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => setState(() => numbers = true), child: const Text('Add numbers (optional)'))),
+      if (showNumbers) ...[
+        field(kcal, 'Calories', suffix: 'kcal', key: const Key('typeKcal')),
+        Wrap(spacing: 12, children: [
+          for (final (x, l, k) in [(p, 'Protein', 'typeP'), (c, 'Carbs', 'typeC'), (f, 'Fat', 'typeF')]) SizedBox(width: 110, child: field(x, l, key: Key(k))),
+        ]),
+        const Dim('Leave calories empty to work them out from protein, carbs and fat. Calories alone is a quick add.', size: 12),
+      ],
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        value: keep,
+        onChanged: (v) => setState(() => keep = v),
+        title: const Text('Keep it in My foods'),
+        subtitle: const Dim('Then search finds it next time (needs the amount).', size: 12),
+      ),
+      if (problem != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Problem([problem!])),
+      FilledButton(key: const Key('typeAdd'), onPressed: _add, child: Text('Add to ${slotLabel[widget.slot()]!.toLowerCase()}')),
+    ]);
+  }
+}

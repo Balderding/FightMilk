@@ -59,10 +59,22 @@ class _MeetDayScreenState extends State<MeetDayScreen> {
     super.initState();
     _load();
     WakelockPlus.enable().ignore();
+    s.addListener(_fromApp);
+  }
+
+  /// Wave 3 F3: the AI recorded an attempt, or an AI change was undone: read the day again.
+  /// Not while this screen is saving its own change.
+  int _saving = 0;
+  Future<void> _fromApp() async {
+    if (!_loaded || _saving > 0) return;
+    final d = await loadMeetDay(s);
+    if (!mounted || d == null || _saving > 0 || _d == null) return;
+    if (jsonEncode(d.toJson()) != jsonEncode(_d!.toJson())) setState(() => _d = d);
   }
 
   @override
   void dispose() {
+    s.removeListener(_fromApp);
     _tick?.cancel();
     WakelockPlus.disable().ignore();
     super.dispose();
@@ -89,7 +101,12 @@ class _MeetDayScreenState extends State<MeetDayScreen> {
 
   Future<void> _set(MeetDay d) async {
     setState(() => _d = d);
-    await saveMeetDay(s, d);
+    _saving++;
+    try {
+      await saveMeetDay(s, d);
+    } finally {
+      _saving--;
+    }
   }
 
   String _kg(double kg) => s.unit == Unit.lb ? '${fmtNum(kg)} kg (${fmtWeight(kg, Unit.lb)} lb)' : '${fmtNum(kg)} kg';

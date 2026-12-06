@@ -6,6 +6,7 @@ FightMilk is a free weight-lifting log for Android. It has no account, no ads, n
 
 - Your workouts, plans, weigh-ins, notes, goals and settings are stored only on your phone, in the app's private storage. Android's cloud backup is switched off for this app.
 - Progress photos are kept inside the app only. They are never in a backup, an export, a share, an AI request or a log.
+- Meal Plan (off until you turn it on): your food diary and targets are stored on your phone like your workouts, and go in a backup or export only as described in the app.
 - API keys and server passwords are kept in Android's secure storage. They are never in a backup.
 - The app keeps a short local log of its last few errors (the kind of error and where in the app it happened, never your data). It stays on the phone; you can read it in Settings → About → Debug info and copy it yourself.
 
@@ -14,6 +15,7 @@ FightMilk is a free weight-lifting log for Android. It has no account, no ads, n
 Only when you tap something that needs it, or when you switch one of these on yourself:
 
 1. **Ask AI** (off until you set it up): the text shown to you before sending goes to the AI service you picked, with your own key. The on-phone model sends nothing.
+   **Meal photos** go the same way, and only when you tap Analyze after seeing what is sent: the photo is shrunk and its location and other hidden data are removed first. The app does not keep a copy off the phone. Anthropic's and OpenAI's APIs do not train on it and keep it up to 30 days for abuse checks; a free Gemini key may let Google use it for training and let people see it.
 2. **App updates and icon packs**: the app asks GitHub for the newest release. Like visiting any web page, GitHub sees your phone's internet address. You can let the app check by itself on start (off by default).
 3. **The on-phone AI model**: downloaded from Hugging Face once, when you ask.
 4. **Send a backup to your own server**: only when you tap Send, only to the WebDAV or Nextcloud address you typed, and only over https.
