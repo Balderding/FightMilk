@@ -5,9 +5,11 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../entry.dart';
 import '../nutrition.dart';
+import 'history/food_charts.dart';
 import 'meal_add_screen.dart';
 import 'meal_day_screen.dart';
 import 'meal_gauge.dart';
+import 'meal_photo_screen.dart';
 import 'meal_setup_screen.dart';
 import 'meal_ui.dart';
 
@@ -25,6 +27,12 @@ class MealPlanScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Meal Plan'),
         actions: [
+          IconButton(
+            key: const Key('planCharts'),
+            tooltip: 'Food charts',
+            icon: const Icon(Icons.bar_chart),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => FoodChartsScreen(s: a))),
+          ),
           IconButton(
             tooltip: 'Another day',
             icon: const Icon(Icons.calendar_month),
@@ -48,7 +56,7 @@ class MealPlanScreen extends StatelessWidget {
         icon: const Icon(Icons.add),
         label: const Text('Add food'),
       ),
-      body: SafeArea(child: MealDayView(s: a, day: today, header: [GaugeCard(s: a)])),
+      body: SafeArea(child: MealDayView(s: a, day: today, header: [GaugeCard(s: a), SayItCard(s: a)])),
     );
   }
 }
@@ -156,4 +164,118 @@ class MealRailItem extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// The Meals tab in the bottom bar: the Meal Plan home while it is on; while it is off, one card
+/// that says what it is and turns it on (then the goal setup opens, as from the offer card).
+class MealsTab extends StatelessWidget {
+  final AppState? s;
+  const MealsTab({super.key, this.s});
+
+  @override
+  Widget build(BuildContext context) {
+    final a = appFor(s);
+    if (a.settings.mealsOn) return MealPlanScreen(s: a);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Meals')),
+      body: SafeArea(
+        child: ListView(padding: const EdgeInsets.all(16), children: [
+          Card(
+            key: const Key('mealsTabOff'),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  Icon(Icons.restaurant_outlined, color: C.gold),
+                  const SizedBox(width: 10),
+                  const Expanded(child: Text('Meal Plan is off', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+                ]),
+                const SizedBox(height: 4),
+                const Dim('Log what you eat by photo, by saying it in your own words, by search or by typing; see calories and protein against a target for gaining, keeping or losing weight. Your food diary stays on your phone.', size: 13),
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: FilledButton(
+                    key: const Key('mealsTabTurnOn'),
+                    onPressed: () async {
+                      final nav = Navigator.of(context);
+                      await a.saveSettings(a.settings.copyWith(mealsOn: true, mealsOffered: true));
+                      await nav.push(MaterialPageRoute(builder: (_) => MealSetupScreen(s: a)));
+                    },
+                    child: const Text('Turn it on'),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// "What did I eat?" on the Meal Plan home: say the meal in your own words; the next screen shows
+/// exactly what is sent and the AI works out calories, protein, carbs and fat for each item.
+class SayItCard extends StatefulWidget {
+  final AppState s;
+  const SayItCard({super.key, required this.s});
+  @override
+  State<SayItCard> createState() => _SayItCardState();
+}
+
+class _SayItCardState extends State<SayItCard> {
+  final said = TextEditingController();
+
+  @override
+  void dispose() {
+    said.dispose();
+    super.dispose();
+  }
+
+  Future<void> _go() async {
+    final text = said.text.trim();
+    await openMealWords(context, widget.s, day: todayKey(), slot: slotNow(), said: text);
+    if (mounted) said.clear();
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+        key: const Key('sayItCard'),
+        margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            TextField(
+              key: const Key('sayItText'),
+              controller: said,
+              enableIMEPersonalizedLearning: !keyboardHidden,
+              minLines: 1,
+              maxLines: 4,
+              textCapitalization: TextCapitalization.sentences,
+              textInputAction: TextInputAction.send,
+              onSubmitted: (_) => _go(),
+              decoration: const InputDecoration(
+                labelText: 'What did I eat?',
+                hintText: 'e.g. two eggs, toast with butter, a latte',
+                prefixIcon: Icon(Icons.chat_outlined),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 6, alignment: WrapAlignment.end, children: [
+              OutlinedButton.icon(
+                key: const Key('sayItPhoto'),
+                icon: const Icon(Icons.photo_camera_outlined),
+                label: const Text('Photo'),
+                onPressed: () => openMealPhoto(context, widget.s, day: todayKey(), slot: slotNow(), camera: true),
+              ),
+              FilledButton.icon(
+                key: const Key('sayItGo'),
+                icon: const Icon(Icons.auto_awesome),
+                label: const Text('Work it out'),
+                onPressed: _go,
+              ),
+            ]),
+          ]),
+        ),
+      );
 }

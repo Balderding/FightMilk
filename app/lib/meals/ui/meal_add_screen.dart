@@ -13,8 +13,9 @@ import 'meal_ui.dart';
 Future<void> openAddFood(BuildContext context, AppState s, {String? day, String? slot, int tab = 0}) =>
     Navigator.push(context, MaterialPageRoute(builder: (_) => MealAddScreen(s: s, day: day, slot: slot, tab: tab)));
 
-/// Add food, five ways, each one tap from here: photo (camera or gallery), search the food list,
-/// recent and saved, copy a past meal or day, type it in. All but the photo work offline.
+/// Add food, six ways, each one tap from here: photo (camera or gallery), say it in words (AI),
+/// search the food list, recent and saved, copy a past meal or day, type it in. All but the photo
+/// and the words work offline.
 class MealAddScreen extends StatefulWidget {
   final AppState? s;
   final String? day;
@@ -66,14 +67,20 @@ class _MealAddScreenState extends State<MealAddScreen> {
                   FilledButton.tonalIcon(
                     key: const Key('addTakePhoto'),
                     icon: const Icon(Icons.photo_camera_outlined),
-                    label: const Text('Take a photo'),
+                    label: const Text('Photo'),
                     onPressed: () => openMealPhoto(context, s, day: day, slot: slot, camera: true),
                   ),
                   FilledButton.tonalIcon(
                     key: const Key('addPickPhoto'),
                     icon: const Icon(Icons.photo_library_outlined),
-                    label: const Text('Photo from gallery'),
+                    label: const Text('Gallery'),
                     onPressed: () => openMealPhoto(context, s, day: day, slot: slot, camera: false),
+                  ),
+                  FilledButton.tonalIcon(
+                    key: const Key('addSayIt'),
+                    icon: const Icon(Icons.chat_outlined),
+                    label: const Text('Say it'),
+                    onPressed: () => openMealWords(context, s, day: day, slot: slot),
                   ),
                 ]),
               ),

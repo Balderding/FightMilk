@@ -11,7 +11,7 @@ import 'package:sqflite/sqflite.dart' show getDatabasesPath;
 
 import 'data/recovery.dart';
 import 'meals/food.dart' show FoodList;
-import 'meals/ui/meal_plan_screen.dart' show MealRailItem;
+import 'meals/ui/meal_plan_screen.dart' show MealRailItem, MealsTab;
 import 'meals/ui/meal_ui.dart' show bindMealApp;
 import 'services/crash_log.dart';
 import 'ui/recovery_screen.dart';
@@ -32,6 +32,12 @@ import 'ui/wide_layout.dart';
 import 'ui/widgets.dart' show toast;
 import 'ui/import_screen.dart';
 import 'domain/import.dart' show looksLikeCsv, readImport;
+
+/// The Meals tab's page id (see page() in the home): ids 0-4 are the older tabs.
+const mealsTabId = 5;
+
+/// The bottom bar, left to right, as page ids: Meals sits before Settings.
+const barOrder = [0, 1, 2, 3, mealsTabId, 4];
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -245,12 +251,16 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         builder: (c, _) {
           final s = widget.s;
           if (s.profile == null || s.plan == null) return SetupScreen(s: s, firstRun: true);
-          Widget page(int i) => switch (i) { 0 => TodayScreen(s: s), 1 => PlanScreen(s: s), 2 => HistoryScreen(s: s), 3 => ProgressScreen(s: s), _ => SettingsScreen(s: s) };
+          // page ids: 0 Today, 1 Plan, 2 History, 3 Progress, 4 Settings, 5 Meals (ids stay fixed for
+          // shortcuts; the bottom bar shows Meals before Settings)
+          Widget page(int i) => switch (i) { 0 => TodayScreen(s: s), 1 => PlanScreen(s: s), 2 => HistoryScreen(s: s), 3 => ProgressScreen(s: s), 5 => MealsTab(s: s), _ => SettingsScreen(s: s) };
           // C19: tablets and unfolded phones get a rail and, wide enough, a second page
           if (MediaQuery.sizeOf(c).width >= railWidth) {
+            // the rail has the five tabs; Meals sits below them (MealRailItem) and opens as a page
+            final wideTab = tab == mealsTabId ? 0 : tab;
             return WideHome(
-              tab: tab,
-              beside: besideFor(tab, beside),
+              tab: wideTab,
+              beside: besideFor(wideTab, beside),
               twoPanes: s.settings.twoPane,
               page: page,
               onTab: (i) => setState(() => tab = i),
@@ -258,17 +268,17 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               railTrailing: s.settings.mealsOn ? MealRailItem(s: s) : null,
             );
           }
-          final pages = [for (var i = 0; i < 5; i++) page(i)];
           return Scaffold(
-            body: pages[tab],
+            body: page(tab),
             bottomNavigationBar: NavigationBar(
-              selectedIndex: tab,
-              onDestinationSelected: (i) => setState(() => tab = i),
+              selectedIndex: barOrder.indexOf(tab).clamp(0, barOrder.length - 1),
+              onDestinationSelected: (i) => setState(() => tab = barOrder[i]),
               destinations: const [
                 NavigationDestination(icon: Icon(Icons.today_outlined), selectedIcon: Icon(Icons.today), label: 'Today'),
                 NavigationDestination(icon: Icon(Icons.view_list_outlined), selectedIcon: Icon(Icons.view_list), label: 'Plan'),
                 NavigationDestination(icon: Icon(Icons.history), label: 'History'),
                 NavigationDestination(icon: Icon(Icons.show_chart), label: 'Progress'),
+                NavigationDestination(key: Key('navMeals'), icon: Icon(Icons.restaurant_outlined), selectedIcon: Icon(Icons.restaurant), label: 'Meals'),
                 NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Settings'),
               ],
             ),

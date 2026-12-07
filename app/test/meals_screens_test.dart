@@ -438,6 +438,158 @@ void main() {
     });
   });
 
+  group('words (What did I eat?)', () {
+    final claude = const AiConfig(kind: AiKind.claude, model: 'claude-opus-5-5');
+    MealPhotoResult answer() => MealPhotoResult(status: MealPhotoStatus.ok, items: const [
+          MealPhotoItem(name: 'fried egg', grams: 100, kcal100: 196, p100: 13.6, c100: 0.8, f100: 15, kcal: 196, p: 13.6, c: .8, f: 15, confidence: .8, measure: '2 eggs'),
+          MealPhotoItem(name: 'butter', grams: 10, kcal100: 717, p100: .9, c100: .1, f100: 81, kcal: 71.7, p: .1, c: 0, f: 8.1, confidence: .3),
+        ], questions: const [
+          MealQuestion('How much butter?', ['A little', 'A lot'], 'butter', 60),
+        ]);
+
+    testWidgets('type it, see exactly what is sent, Analyze sends the words only, Save logs as AI', (t) async {
+      phone(t);
+      final s = await make(t, ai: claude);
+      var sent = 0;
+      String? wordsSent, noteSent;
+      analyseMealText = (c, w, {note, required key, required client, slot, modelChoice = ''}) async {
+        sent++;
+        wordsSent = w;
+        noteSent = note;
+        return answer();
+      };
+      await t.pumpWidget(host(MealPhotoScreen(day: today, slot: 'breakfast', words: true)));
+      await settle(t);
+      expect(find.text('What did I eat?'), findsOneWidget);
+      expect(find.text('This is exactly what will be sent'), findsOneWidget);
+      expect(find.textContaining('not used for training'), findsOneWidget);
+      // nothing to send yet: Analyze is off
+      await t.scrollUntilVisible(find.byKey(const Key('photoAnalyze')), 300, scrollable: down());
+      expect(t.widget<ButtonStyleButton>(find.byKey(const Key('photoAnalyze'))).onPressed, isNull);
+      await t.scrollUntilVisible(find.byKey(const Key('wordsText')), -300, scrollable: down());
+      await t.enterText(find.byKey(const Key('wordsText')), 'two fried eggs');
+      await t.pump();
+      expect(find.textContaining('What the person ate: "two fried eggs"'), findsOneWidget);
+      expect(sent, 0);
+      await t.scrollUntilVisible(find.byKey(const Key('photoAnalyze')), 300, scrollable: down());
+      await t.tap(find.byKey(const Key('photoAnalyze')));
+      await settle(t);
+      expect(sent, 1);
+      expect(wordsSent, 'two fried eggs');
+      expect(noteSent, isNull);
+      expect(find.text('Check the items'), findsOneWidget);
+      expect(find.textContaining('Portions from words are rough'), findsOneWidget);
+      // the unsure butter starts unticked
+      expect(t.widget<Checkbox>(find.byKey(const Key('photoItemOn1'))).value, isFalse);
+      // answering a question and asking again goes back through the preview (no silent send)
+      await t.tap(find.text('A little'));
+      await t.pump();
+      await t.tap(find.byKey(const Key('photoAskAgain')));
+      await settle(t);
+      expect(sent, 1);
+      expect(find.text('This is exactly what will be sent'), findsOneWidget);
+      await t.scrollUntilVisible(find.byKey(const Key('photoBackToItems')), 300, scrollable: down());
+      await t.tap(find.byKey(const Key('photoBackToItems')));
+      await settle(t);
+      await t.scrollUntilVisible(find.byKey(const Key('photoSave')), 300, scrollable: down());
+      await t.tap(find.byKey(const Key('photoSave')));
+      await t.tap(find.byKey(const Key('photoSave')), warnIfMissed: false); // a double tap logs once
+      await settle(t);
+      final l = await logged(t, s, today);
+      expect(l.length, 1);
+      expect(l.single.source, 'ai');
+      expect(l.single.slot, 'breakfast');
+      expect(l.single.name, 'fried egg');
+      expect(l.single.note, contains('How much butter? A little'));
+      await clear(t);
+    });
+
+    testWidgets('a failed answer ends on the problem stage; Try again goes back to the preview', (t) async {
+      phone(t);
+      await make(t, ai: claude);
+      var sent = 0;
+      analyseMealText = (c, w, {note, required key, required client, slot, modelChoice = ''}) async {
+        sent++;
+        return MealPhotoResult.failed('The AI answer could not be read. Try again.');
+      };
+      await t.pumpWidget(host(MealPhotoScreen(day: today, slot: 'lunch', words: true, said: 'soup')));
+      await settle(t);
+      await t.scrollUntilVisible(find.byKey(const Key('photoAnalyze')), 300, scrollable: down());
+      await t.tap(find.byKey(const Key('photoAnalyze')));
+      await settle(t);
+      expect(find.textContaining('could not be read'), findsOneWidget);
+      await t.tap(find.byKey(const Key('photoTryAgain')));
+      await settle(t);
+      expect(sent, 1);
+      expect(find.text('This is exactly what will be sent'), findsOneWidget);
+      await clear(t);
+    });
+
+    testWidgets('a thrown error is a problem, never an endless spinner', (t) async {
+      phone(t);
+      await make(t, ai: claude);
+      analyseMealText = (c, w, {note, required key, required client, slot, modelChoice = ''}) async => throw const FormatException('bad url');
+      await t.pumpWidget(host(MealPhotoScreen(day: today, slot: 'lunch', words: true, said: 'soup')));
+      await settle(t);
+      await t.scrollUntilVisible(find.byKey(const Key('photoAnalyze')), 300, scrollable: down());
+      await t.tap(find.byKey(const Key('photoAnalyze')));
+      await settle(t);
+      expect(find.textContaining('Your meal could not be sent'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      await clear(t);
+    });
+
+    testWidgets('blockers: AI off, on-phone model', (t) async {
+      phone(t);
+      final off = await make(t);
+      expect(await wordsBlocker(off), contains('needs Ask AI'));
+      await clear(t);
+      final dev = await make(t, ai: const AiConfig(kind: AiKind.onDevice, model: 'lfm2.5-1.2b-instruct'));
+      expect(await wordsBlocker(dev), cantReadWordsText);
+      await t.pumpWidget(host(MealPhotoScreen(day: today, slot: 'lunch', words: true, blocked: cantReadWordsText)));
+      await settle(t);
+      expect(find.byKey(const Key('photoTypeInstead')), findsOneWidget);
+      await clear(t);
+    });
+
+    testWidgets('Add food has "Say what I ate"; the Meal Plan home has the What did I eat? card', (t) async {
+      phone(t);
+      await make(t, ai: claude);
+      await t.pumpWidget(host(const MealAddScreen()));
+      await settle(t);
+      expect(find.byKey(const Key('addSayIt')), findsOneWidget);
+      await clear(t);
+      await t.pumpWidget(host(const MealPlanScreen()));
+      await settle(t);
+      expect(find.byKey(const Key('sayItCard')), findsOneWidget);
+      await t.enterText(find.byKey(const Key('sayItText')), 'a banana');
+      await t.tap(find.byKey(const Key('sayItGo')));
+      await settle(t);
+      // the words screen opens with what was typed (here blocked: the test phone has no key)
+      final w = t.widget<MealPhotoScreen>(find.byType(MealPhotoScreen));
+      expect(w.words, isTrue);
+      expect(w.said, 'a banana');
+      await clear(t);
+    });
+
+    testWidgets('Meals tab: off shows the turn-on card; on shows the Meal Plan home', (t) async {
+      phone(t);
+      final s = await make(t, on: false, target: false);
+      await t.pumpWidget(host(const MealsTab()));
+      await settle(t);
+      expect(find.byKey(const Key('mealsTabOff')), findsOneWidget);
+      await t.tap(find.byKey(const Key('mealsTabTurnOn')));
+      await settle(t);
+      expect(s.settings.mealsOn, isTrue);
+      await clear(t);
+      await t.pumpWidget(host(const MealsTab()));
+      await settle(t);
+      expect(find.byKey(const Key('mealsTabOff')), findsNothing);
+      expect(find.text('Meal Plan'), findsOneWidget);
+      await clear(t);
+    });
+  });
+
   group('setup', () {
     testWidgets('targets from the profile; saving turns the Meal Plan on and sets them from today', (t) async {
       phone(t);

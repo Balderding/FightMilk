@@ -140,6 +140,44 @@ String mealUserText({String? note, String? slot}) {
 String mealSystemFor(AiConfig c) => c.kind == AiKind.local ? '$mealSystemPrompt$mealShapeHint' : mealSystemPrompt;
 
 // ---------------------------------------------------------------------------------------------
+// "What did I eat?": the meal in the person's own words, no photo. Same JSON shape, so the
+// reply is read and checked by the same code as a photo's.
+
+/// The longest description sent (characters).
+const mealWordsMax = 1000;
+
+/// The same for every person (prompt caching): the words version of [mealSystemPrompt].
+const mealWordsSystemPrompt = '''You estimate what is in a meal the person describes in their own words, for a fitness app. The person will check and correct your answer, so honest uncertainty is more useful than confident guesses.
+
+For each separate food or drink they mention:
+- Name it plainly, including how it was cooked when they say or it is usual (fried, boiled, grilled, raw).
+- Estimate the edible weight in grams. Use the amounts they give (2 eggs, a large bowl, 330 ml can, a slice); with no amount, assume one ordinary portion and say so in household_measure.
+- Give typical values per 100 g for that food as prepared (standard food-table values, e.g. USDA-style), then the amounts for the portion = per_100g x portion_g / 100.
+- confidence: 0.9+ only if both the food and the amount are clear; 0.5 when the amount is a rough guess; under 0.3 when you are guessing what the food is.
+- Count what is very likely there but not said (cooking oil, butter on toast, milk and sugar in coffee, dressing) as its own item with low confidence, or ask about it.
+
+Ask at most 3 questions, only ones whose answer changes the total by a meaningful amount (portion size, cooking oil, sauce, drink contents). Give 2-4 short answer options for each.
+
+There is no picture: set image_quality usable true, issues empty, note empty. If the words describe no food or drink, set is_food false and return no items.
+totals = the sum of the items. Use metric units.''';
+
+/// The text sent for a described meal: the person's words (cleaned, cut to [mealWordsMax]),
+/// the meal slot and the answers to the AI's questions.
+String mealWordsText(String words, {String? note, String? slot}) {
+  final b = StringBuffer('Meal described in words.');
+  if (slot != null && slot.trim().isNotEmpty) b.write(' Meal: ${slot.trim()}.');
+  final w = words.replaceAll(RegExp(r'\s+'), ' ').replaceAll('"', "'").trim();
+  b.write(' What the person ate: "${w.length > mealWordsMax ? w.substring(0, mealWordsMax) : w}".');
+  final n = (note ?? '').replaceAll(RegExp(r'\s+'), ' ').replaceAll('"', "'").trim();
+  if (n.isNotEmpty) b.write(' More from the person: "${n.length > 300 ? n.substring(0, 300) : n}".');
+  b.write(' Units: metric.');
+  return b.toString();
+}
+
+/// The system prompt for a described meal (own servers also get the shape in words).
+String mealWordsSystemFor(AiConfig c) => c.kind == AiKind.local ? '$mealWordsSystemPrompt$mealShapeHint' : mealWordsSystemPrompt;
+
+// ---------------------------------------------------------------------------------------------
 // The result
 
 enum MealPhotoStatus {
@@ -670,6 +708,24 @@ double? mealPhotoCostUsd(AiKind kind, String model, {String effort = mealPhotoEf
   return ((image + 900) * pr.$1 + out * pr.$2) / 1e6;
 }
 
+/// Rough cost of one described meal (~800 prompt tokens, JSON + low thinking out). Null when unknown.
+double? mealWordsCostUsd(AiKind kind, String model) {
+  final pr = _prices[model];
+  if (pr == null) return null;
+  final out = switch (kind) { AiKind.claude => 1200, AiKind.openai => 1600, AiKind.gemini => model.startsWith('gemini-2') ? 600 : 1400, _ => 0 };
+  return (800 * pr.$1 + out * pr.$2) / 1e6;
+}
+
+/// "about 2.5 US cents per meal"
+String mealWordsCostText(AiKind kind, String model) {
+  if (kind == AiKind.local) return 'free: your own server';
+  final usd = mealWordsCostUsd(kind, model);
+  if (usd == null) return 'cost depends on the model';
+  final cents = usd * 100;
+  if (cents < 0.1) return 'under 0.1 US cents per meal';
+  return 'about ${cents < 10 ? cents.toStringAsFixed(1) : cents.round()} US cents per meal';
+}
+
 /// "about 3.4 US cents per photo"
 String mealPhotoCostText(AiKind kind, String model, {String effort = mealPhotoEffort}) {
   if (kind == AiKind.local) return 'free: your own server';
@@ -714,6 +770,8 @@ AiConfig mealPhotoConfig(AiConfig main, String choice) {
 const serverCantSeeText =
     "Your server's model can't see pictures. Load a vision model (for example one with an mmproj file in llama.cpp) or type the meal instead.";
 const cantSeeText = "This AI can't see photos: type the meal instead.";
+const cantReadWordsText =
+    'The on-phone model and "Claude app (no key)" can\'t work out a meal. Pick Claude, OpenAI, Gemini or your own server in Settings, Ask AI, or type the meal in.';
 
 final Map<String, bool> _vision = {};
 
@@ -821,6 +879,53 @@ Future<MealPhotoResult> analyseMeal(
           mealUserText(note: note, slot: slot),
           schema: mealSchema,
           images: [AiImage(clean)],
+          effort: mealPhotoEffort,
+          maxTokens: maxTokens,
+          schemaName: 'meal',
+        );
+      } on AiTooLong catch (e) {
+        if (attempt == 1) return MealPhotoResult.failed(e.message);
+        maxTokens *= 2;
+        continue;
+      }
+      return MealPhotoResult.parse(text);
+    }
+    return MealPhotoResult.failed('The AI answer could not be read. Try again.');
+  } on MealPhotoError catch (e) {
+    return MealPhotoResult.failed(e.message);
+  } on AiError catch (e) {
+    return MealPhotoResult.failed(e.message);
+  }
+}
+
+/// Sends the person's own words about a meal (no photo) to their AI and reads the answer.
+/// Only call this from the person's own Analyze tap (after the send preview). Works with any
+/// service that answers text (also an own server without vision); not the on-phone model or
+/// the chat-app hand-off. Never throws: problems come back as a result.
+Future<MealPhotoResult> analyseMealWords(
+  AiConfig c,
+  String words, {
+  String? note,
+  required String key,
+  required http.Client client,
+  String? slot,
+  String modelChoice = '',
+}) async {
+  if (c.isOnDevice || c.isHandoff) return MealPhotoResult.cantSee(cantReadWordsText);
+  if (words.trim().isEmpty) return MealPhotoResult.failed('Say what you ate first.');
+  final cfg = mealPhotoConfig(c, modelChoice);
+  try {
+    final p = providerFor(cfg, key, client);
+    var maxTokens = 8000;
+    // as for photos: an unreadable answer is not sent again on its own; only a cut-off answer
+    // is asked once more with double the room
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final String text;
+      try {
+        text = await p.complete(
+          mealWordsSystemFor(cfg),
+          mealWordsText(words, note: note, slot: slot),
+          schema: mealSchema,
           effort: mealPhotoEffort,
           maxTokens: maxTokens,
           schemaName: 'meal',
