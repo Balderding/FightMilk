@@ -176,6 +176,7 @@ class _Slot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kcal = entries.fold(0.0, (a, e) => a + e.kcal);
+    final protein = entries.fold(0.0, (a, e) => a + e.p);
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -187,6 +188,8 @@ class _Slot extends StatelessWidget {
             child: Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
               Text(slotLabel[slot]!, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
               if (!hide && entries.isNotEmpty) Text(kcalText(kcal), style: TextStyle(color: C.dim)),
+              // protein per meal (spread over the day's meals helps more than one big one)
+              if (!hide && entries.isNotEmpty) Text('${gramsText(protein)} protein', key: Key('slotProtein_$slot'), style: TextStyle(color: C.dim)),
             ]),
           ),
           IconButton(

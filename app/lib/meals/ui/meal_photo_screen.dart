@@ -1,6 +1,8 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:http/http.dart' as http;
 
 import '../../ai/ai.dart';
@@ -115,6 +117,7 @@ class _Row {
   final MealPhotoItem? ai;
   final TextEditingController name;
   final TextEditingController grams;
+  final TextEditingController kcalBox = TextEditingController(); // a row added by hand that is not in the food list
   Food? match; // the food list's food for this name
   bool useList;
   bool on;
@@ -125,15 +128,20 @@ class _Row {
 
   double get g => readNum(grams.text) ?? 0;
   bool get fromList => useList && match != null;
-  double get kcal => fromList ? match!.kcalFor(g) : (ai == null ? 0 : ai!.kcal100 * g / 100);
+  /// Added by hand and not in the food list: its calories have to be typed (never a silent 0).
+  bool get typed => ai == null && !fromList;
+  bool get needsKcal => typed && readNum(kcalBox.text) == null;
+  double get kcal => fromList ? match!.kcalFor(g) : (ai == null ? (readNum(kcalBox.text) ?? 0) : ai!.kcal100 * g / 100);
   double get p => fromList ? match!.proteinFor(g) : (ai == null ? 0 : ai!.p100 * g / 100);
   double get c => fromList ? match!.carbsFor(g) : (ai == null ? 0 : ai!.c100 * g / 100);
   double get f => fromList ? match!.fatFor(g) : (ai == null ? 0 : ai!.f100 * g / 100);
+  double? get fiber => fromList ? match!.fiberFor(g) : (ai?.fiber100 == null ? null : ai!.fiber100! * g / 100);
   double get spread => ai?.spread ?? 0.3;
 
   void dispose() {
     name.dispose();
     grams.dispose();
+    kcalBox.dispose();
   }
 }
 
@@ -159,6 +167,10 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
   final gone = <_Row>[]; // removed rows: their fields are let go with the screen
   final answers = <int, String>{}; // question index -> answer
   FoodList? foods;
+  late String slot = widget.slot; // where Save puts it: starts as the screen was opened
+  late String day = widget.day;
+  bool keepMeal = false; // "Save as a usual meal too"
+  final mealName = TextEditingController();
 
   @override
   void initState() {
@@ -170,6 +182,7 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
   void dispose() {
     note.dispose();
     said.dispose();
+    mealName.dispose();
     for (final r in [...rows, ...gone]) {
       r.dispose();
     }
@@ -205,6 +218,23 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
       problem = text;
       stage = _Stage.problem;
     });
+    _announce(text);
+  }
+
+  /// TalkBack reads [msg] out (nothing happens without a screen reader).
+  void _announce(String msg) {
+    if (!mounted) return;
+    SemanticsService.sendAnnouncement(View.of(context), msg, Directionality.of(context)).ignore();
+  }
+
+  /// A first name for "Save as a usual meal too": the words said, or the first items' names.
+  String _mealNameGuess() {
+    final w = widget.words
+        ? said.text.replaceAll(RegExp(r'\s+'), ' ').trim()
+        : [for (final x in rows.take(3)) x.name.text.trim()].where((n) => n.isNotEmpty).join(', ');
+    if (w.isEmpty) return '';
+    final n = w[0].toUpperCase() + w.substring(1);
+    return n.length > 60 ? n.substring(0, 60).trim() : n;
   }
 
   /// The only send: from the Analyze tap on the preview. Anything that goes wrong (also a
@@ -219,8 +249,8 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
       if (!mounted) return;
       final noteSent = _noteSent.isEmpty ? null : _noteSent;
       final r = widget.words
-          ? await analyseMealText(ai, said.text, note: noteSent, key: key, client: s.client, slot: widget.slot, modelChoice: s.settings.mealPhotoModel)
-          : await analyseMealPhoto(ai, jpeg!, note: noteSent, key: key, client: s.client, slot: widget.slot, modelChoice: s.settings.mealPhotoModel);
+          ? await analyseMealText(ai, said.text, note: noteSent, key: key, client: s.client, slot: slot, modelChoice: s.settings.mealPhotoModel)
+          : await analyseMealPhoto(ai, jpeg!, note: noteSent, key: key, client: s.client, slot: slot, modelChoice: s.settings.mealPhotoModel);
       if (!mounted) return;
       if (!r.ok || r.items.isEmpty) {
         _problem(r.message.isNotEmpty
@@ -241,8 +271,11 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
           ..addAll([
             for (final it in r.items) _Row(ai: it, name: it.name, grams: it.grams, match: list == null ? null : matchFood(list, it.name, kcal100: it.kcal100), on: !it.lowConfidence),
           ]);
+        if (mealName.text.trim().isEmpty) mealName.text = _mealNameGuess();
         stage = _Stage.review;
       });
+      final n = rows.length;
+      _announce('Found $n ${n == 1 ? 'item' : 'items'}. Check ${n == 1 ? 'it' : 'them'}, then save.');
     } catch (_) {
       _problem('${widget.words ? 'Your meal' : 'The photo'} could not be sent. Check Ask AI in Settings (service, model, key or server address), then try again.');
     }
@@ -257,14 +290,24 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
       toast(context, 'Tick at least one item with an amount.');
       return;
     }
+    final unknown = on.where((r) => r.needsKcal).toList();
+    if (unknown.isNotEmpty) {
+      toast(context, '${unknown.first.name.text.trim()} is not in the food list: type its calories, or untick it.');
+      return;
+    }
+    final keepName = mealName.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (keepMeal && keepName.isEmpty) {
+      toast(context, 'Give the usual meal a name, or turn "Save as a usual meal too" off.');
+      return;
+    }
     setState(() => saving = true);
     final now = DateTime.now();
     final n = _noteSent;
     final l = [
       for (final r in on)
         MealEntry(
-          day: widget.day,
-          slot: widget.slot,
+          day: day,
+          slot: slot,
           at: now,
           foodId: r.fromList ? entryFoodId(r.match!) : null,
           name: r.name.text.trim(),
@@ -273,13 +316,42 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
           p: r.p,
           c: r.c,
           f: r.f,
+          fiber: r.fiber,
           source: widget.words ? 'ai' : 'photo',
           confidence: r.ai?.confidence.clamp(0.0, 1.0).toDouble(),
           note: n.length > 500 ? n.substring(0, 500) : n,
         ),
     ];
+    final what = 'Added ${l.length} ${l.length == 1 ? 'item' : 'items'} from ${widget.words ? 'what you ate' : 'the photo'}';
     try {
-      await logWithUndo(context, s, l, what: 'Added ${l.length} ${l.length == 1 ? 'item' : 'items'} from ${widget.words ? 'what you ate' : 'the photo'}');
+      if (!keepMeal) {
+        await logWithUndo(context, s, l, what: what);
+      } else {
+        // logged and kept as a usual meal: one Undo takes back both
+        final repo = s.repo.meals;
+        final got = l.length == 1 ? [await repo.log(l.single)] : await repo.logAll(l, batch: repo.newBatch());
+        final name = keepName.length > 60 ? keepName.substring(0, 60).trim() : keepName;
+        SavedMeal? kept;
+        try {
+          kept = await repo.saveMeal(name, [for (final e in got) SavedItem.ofEntry(e)]);
+        } catch (_) {}
+        s.foodChanged();
+        if (mounted) {
+          final k = kept;
+          if (k == null) toast(context, 'Logged, but the usual meal could not be saved. Save it later from the day\'s meal menu.');
+          undoSnack(context, k == null ? what : '$what and saved "$name" as a usual meal', () async {
+            if (got.length > 1 && got.first.batch != null) {
+              await repo.deleteBatch(got.first.batch!);
+            } else {
+              for (final e in got) {
+                await repo.delete(e.id!);
+              }
+            }
+            if (k != null) await repo.deleteSavedMeal(k.id);
+            s.foodChanged();
+          });
+        }
+      }
     } catch (e) {
       if (!mounted) return;
       toast(context, e is ArgumentError ? 'Not saved: ${e.message}' : 'Not saved. Try again.');
@@ -292,14 +364,17 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(stage == _Stage.review ? 'Check the items' : (widget.words ? 'What did I eat?' : 'Meal photo'))),
-        body: SafeArea(child: _body()),
+        // each stage gets its own scroll position: the preview opens at its top, not where the review was
+        body: SafeArea(child: KeyedSubtree(key: ValueKey(stage), child: _body())),
       );
 
   Widget _typeInstead() => OutlinedButton.icon(
         key: const Key('photoTypeInstead'),
         icon: const Icon(Icons.edit_note),
         label: const Text('Type it in instead'),
-        onPressed: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => MealAddScreen(s: s, day: widget.day, slot: widget.slot, tab: 3))),
+        // what was said comes along, so nothing is typed twice
+        onPressed: () => Navigator.pushReplacement(context,
+            MaterialPageRoute(builder: (_) => MealAddScreen(s: s, day: day, slot: slot, tab: 3, typed: widget.words ? said.text.replaceAll(RegExp(r'\s+'), ' ').trim() : ''))),
       );
 
   Widget _body() {
@@ -352,12 +427,12 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
         enableIMEPersonalizedLearning: !keyboardHidden,
         maxLength: 200,
         onChanged: (_) => setState(() {}),
-        decoration: const InputDecoration(labelText: 'Anything the photo can\'t show (optional)', hintText: 'e.g. fried in butter, a large bowl'),
+        decoration: const InputDecoration(labelText: 'Grams or what\'s in it (optional)', hintText: 'e.g. 200 g rice, fried in butter'),
       ),
       Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(color: C.card2, borderRadius: BorderRadius.circular(8)),
-        child: Text(mealUserText(note: _noteSent.isEmpty ? null : _noteSent, slot: widget.slot), style: const TextStyle(fontFamily: 'monospace')),
+        child: Text(mealUserText(note: _noteSent.isEmpty ? null : _noteSent, slot: slot), style: const TextStyle(fontFamily: 'monospace')),
       ),
       InkWell(
         onTap: () => setState(() => showSystem = !showSystem),
@@ -428,7 +503,7 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
         key: const Key('wordsSent'),
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(color: C.card2, borderRadius: BorderRadius.circular(8)),
-        child: Text(ready ? mealWordsText(said.text, note: _noteSent.isEmpty ? null : _noteSent, slot: widget.slot) : 'Nothing yet: say what you ate above.',
+        child: Text(ready ? mealWordsText(said.text, note: _noteSent.isEmpty ? null : _noteSent, slot: slot) : 'Nothing yet: say what you ate above.',
             style: const TextStyle(fontFamily: 'monospace')),
       ),
       InkWell(
@@ -483,7 +558,7 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (!hide) Text('About $range', key: const Key('photoRange'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            if (!hide) Semantics(liveRegion: true, child: Text('About $range', key: const Key('photoRange'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
             if (!hide) Dim('Protein ${gramsText(pr)} · carbs ${gramsText(ca)} · fat ${gramsText(fa)} (best guess ${kcalText(kc)})', size: 13),
             Dim('${widget.words ? 'Portions from words' : 'Photo portions'} are rough: check the amounts. Low-confidence items start unticked.', size: 13),
             if (!widget.words && (!r.usable || r.imageNote.isNotEmpty)) Padding(padding: const EdgeInsets.only(top: 6), child: Dim(r.imageNote.isNotEmpty ? r.imageNote : 'The photo was hard to read.', size: 13)),
@@ -513,8 +588,80 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
         ),
       ),
       const SizedBox(height: 8),
-      FilledButton(key: const Key('photoSave'), onPressed: saving ? null : _save, child: Text('Save to ${slotLabel[widget.slot]!.toLowerCase()}')),
+      ..._where(),
+      SwitchListTile(
+        key: const Key('photoKeepMeal'),
+        contentPadding: EdgeInsets.zero,
+        value: keepMeal,
+        onChanged: (v) => setState(() {
+          keepMeal = v;
+          if (v && mealName.text.trim().isEmpty) mealName.text = _mealNameGuess();
+        }),
+        title: const Text('Save as a usual meal too'),
+        subtitle: const Dim('Then it is one tap next time, under Recent & saved.', size: 12),
+      ),
+      if (keepMeal)
+        TextField(
+          key: const Key('photoMealName'),
+          controller: mealName,
+          enableIMEPersonalizedLearning: !keyboardHidden,
+          maxLength: 60,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(labelText: 'Name of the usual meal'),
+        ),
+      const SizedBox(height: 8),
+      FilledButton(
+        key: const Key('photoSave'),
+        onPressed: saving ? null : _save,
+        child: Text('Save to ${slotLabel[slot]!.toLowerCase()}${day == todayKey() ? '' : ', ${day == addDays(todayKey(), -1) ? 'yesterday' : dayWords(day)}'}'),
+      ),
     ]);
+  }
+
+  /// Which meal and which day Save puts it in: starts as the screen was opened.
+  List<Widget> _where() {
+    final t = todayKey();
+    final days = [t, addDays(t, -1), if (widget.day != t && widget.day != addDays(t, -1)) widget.day];
+    return [
+      const Text('Which meal and day', style: TextStyle(fontWeight: FontWeight.w600)),
+      const SizedBox(height: 4),
+      Wrap(spacing: 8, runSpacing: 4, children: [
+        for (final sl in mealSlots)
+          ChoiceChip(
+            key: Key('photoSlot_$sl'),
+            avatar: Icon(slotIcon[sl], size: 18),
+            label: Text(slotLabel[sl]!),
+            selected: slot == sl,
+            onSelected: (_) => setState(() => slot = sl),
+          ),
+      ]),
+      const SizedBox(height: 4),
+      Wrap(spacing: 8, runSpacing: 4, children: [
+        for (final d in days)
+          ChoiceChip(
+            key: Key('photoDay_$d'),
+            avatar: const Icon(Icons.event, size: 18),
+            label: Text(dayWords(d)),
+            selected: day == d,
+            onSelected: (_) => setState(() => day = d),
+          ),
+      ]),
+    ];
+  }
+
+  /// Takes a row off the list, with Undo (its fields live on until the screen closes).
+  void _remove(int i) {
+    final x = rows[i];
+    final from = result; // a new answer in between replaces the rows: no Undo into it
+    setState(() => gone.add(rows.removeAt(i)));
+    final n = x.name.text.trim();
+    undoSnack(context, 'Removed ${n.isEmpty ? 'the item' : n}', () async {
+      if (!mounted || !identical(result, from) || !gone.contains(x) || stage != _Stage.review) return;
+      setState(() {
+        gone.remove(x);
+        rows.insert(math.min(i, rows.length), x);
+      });
+    });
   }
 
   Widget _question(int i, MealQuestion q) => Padding(
@@ -568,6 +715,21 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(labelText: 'Amount', suffixText: 'g', helperText: x.ai?.measure.isNotEmpty == true ? 'The AI saw: ${x.ai!.measure}' : null),
                 ),
+                // not in the food list: its calories are typed, never counted as 0 on the quiet
+                if (x.typed && x.name.text.trim().isNotEmpty)
+                  TextField(
+                    key: Key('photoItemKcal$i'),
+                    controller: x.kcalBox,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    enableIMEPersonalizedLearning: !keyboardHidden,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'Calories for this amount',
+                      suffixText: 'kcal',
+                      helperText: 'Not in the food list: type its calories to save it.',
+                      helperMaxLines: 2,
+                    ),
+                  ),
               ]),
             ),
           ]),
@@ -586,7 +748,7 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
               IconButton(
                 tooltip: 'Remove ${x.name.text}',
                 icon: const Icon(Icons.close),
-                onPressed: () => setState(() => gone.add(rows.removeAt(i))),
+                onPressed: () => _remove(i),
               ),
             ]),
           ),

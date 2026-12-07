@@ -28,6 +28,12 @@ void main() {
       expect(mealWordsSystemFor(claude), isNot(contains('JSON only')));
     });
 
+    test('M4: the words prompt takes stated amounts at full size, names brands, and own servers see fiber_g', () {
+      expect(mealWordsSystemPrompt, contains('Large servings are often underestimated'));
+      expect(mealWordsSystemPrompt, contains('If a brand or restaurant chain is named'));
+      expect(mealWordsSystemFor(local), contains('"fiber_g":0'));
+    });
+
     test('cost words per meal', () {
       expect(mealWordsCostText(AiKind.local, 'x'), contains('free'));
       expect(mealWordsCostText(AiKind.claude, 'claude-opus-5-5'), contains('per meal'));

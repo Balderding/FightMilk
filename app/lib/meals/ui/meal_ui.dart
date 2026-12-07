@@ -82,6 +82,14 @@ String amountText(MealEntry e) {
 
 String _num(double v) => v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(v < 10 ? 2 : 1).replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
 
+/// The width of one protein / carbs / fat box in a Wrap: 110 at normal text, growing with the
+/// text size; from about 140 % text each box takes the full width (its own row), so the label and
+/// the number are never cut off.
+double macroBoxWidth(BuildContext context) {
+  final w = MediaQuery.textScalerOf(context).scale(110);
+  return w > 150 ? double.infinity : w;
+}
+
 /// Parses what a person typed: "1,5" works as 1.5. Null when it is not a number >= 0.
 double? readNum(String s) {
   final v = double.tryParse(s.trim().replaceAll(',', '.'));
@@ -271,16 +279,22 @@ Future<void> deleteWithUndo(BuildContext context, AppState s, MealEntry e) async
 }
 
 /// Saves an edited entry, with Undo.
-Future<void> updateWithUndo(BuildContext context, AppState s, MealEntry e) async {
+Future<void> updateWithUndo(BuildContext context, AppState s, MealEntry e, {String? what}) async {
   final r = s.repo.meals;
   final before = await r.update(e);
   s.foodChanged();
   if (context.mounted && before != null) {
-    undoSnack(context, 'Changed ${e.name}', () async {
+    undoSnack(context, what ?? (before.day != e.day ? 'Moved ${e.name} to ${_dayLower(e.day)}' : 'Changed ${e.name}'), () async {
       await r.putBack(before);
       s.foodChanged();
     });
   }
+}
+
+/// "today" / "yesterday" / "tomorrow" in a sentence, else the day as [dayWords] says it.
+String _dayLower(String day) {
+  final w = dayWords(day);
+  return const {'Today', 'Yesterday', 'Tomorrow'}.contains(w) ? w.toLowerCase() : w;
 }
 
 /// Copies [fromDay] (only [slot] when given) to [toDay], with Undo. Returns how many were copied.

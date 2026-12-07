@@ -56,7 +56,7 @@ class MealPlanScreen extends StatelessWidget {
         icon: const Icon(Icons.add),
         label: const Text('Add food'),
       ),
-      body: SafeArea(child: MealDayView(s: a, day: today, header: [GaugeCard(s: a), SayItCard(s: a)])),
+      body: SafeArea(child: MealDayView(s: a, day: today, header: [GaugeCard(s: a), SayItCard(s: a), AgainRow(s: a)])),
     );
   }
 }
@@ -276,6 +276,92 @@ class _SayItCardState extends State<SayItCard> {
               ),
             ]),
           ]),
+        ),
+      );
+}
+
+/// What the "Again" row offers: the usual (saved) meals and the last few foods eaten.
+class AgainData {
+  final List<SavedMeal> meals;
+  final List<RecentFood> recent;
+  const AgainData(this.meals, this.recent);
+  bool get isEmpty => meals.isEmpty && recent.isEmpty;
+}
+
+/// The same loaders the Recent & saved tab uses: saved meals, and the [recent] newest foods.
+Future<AgainData> loadAgain(AppState s, {int recent = 5}) async {
+  final r = s.repo.meals;
+  return AgainData(await r.savedMeals(), await r.recentFoods(limit: recent));
+}
+
+/// "Again" on the Meal Plan home: the usual meals and the last few foods as one row of chips;
+/// one tap logs it to the meal for now (by the clock), with Undo. Hidden until there is something.
+class AgainRow extends StatelessWidget {
+  final AppState s;
+  const AgainRow({super.key, required this.s});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: s,
+        builder: (c, _) => CachedFuture<AgainData>(
+          cacheKey: s.foodVersion,
+          load: () => loadAgain(s),
+          builder: (c, snap) {
+            final d = snap.data;
+            if (d == null || d.isEmpty) return const SizedBox.shrink();
+            final today = todayKey();
+            final slot = slotNow();
+            final into = slotLabel[slot]!.toLowerCase();
+            Widget chip(Key key, IconData icon, String name, String tip, VoidCallback onTap) => Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ActionChip(
+                    key: key,
+                    avatar: Icon(icon, size: 18),
+                    tooltip: tip,
+                    label: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 220), child: Text(name, overflow: TextOverflow.ellipsis)),
+                    onPressed: onTap,
+                  ),
+                );
+            return Padding(
+              key: const Key('againRow'),
+              padding: const EdgeInsets.fromLTRB(12, 6, 0, 2),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, right: 12, bottom: 4),
+                  child: Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    const Text('Again', style: TextStyle(fontWeight: FontWeight.w700)),
+                    Dim('one tap adds it to $into', size: 13),
+                  ]),
+                ),
+                // a Row in a horizontal scroll: as tall as its chips, so large text is never cut off
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.only(right: 12),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    for (final m in d.meals)
+                      chip(Key('again_meal_${m.id}'), Icons.bookmark_outline, m.name, 'Add the usual meal ${m.name} to $into', () async {
+                        final got = await s.repo.meals.logSaved(m, today, slot);
+                        s.foodChanged();
+                        if (c.mounted && got.isNotEmpty) {
+                          undoSnack(c, 'Added ${m.name}', () async {
+                            await s.repo.meals.deleteBatch(got.first.batch!);
+                            s.foodChanged();
+                          });
+                        }
+                      }),
+                    for (var i = 0; i < d.recent.length; i++)
+                      chip(Key('again_recent_$i'), Icons.history, d.recent[i].name, 'Add ${d.recent[i].name} again to $into', () async {
+                        try {
+                          await logWithUndo(c, s, [d.recent[i].entry(today, slot)]);
+                        } on ArgumentError catch (err) {
+                          if (c.mounted) toast(c, 'Not added: ${err.message}');
+                        }
+                      }),
+                  ]),
+                ),
+              ]),
+            );
+          },
         ),
       );
 }

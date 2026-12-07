@@ -197,6 +197,22 @@ void main() {
       expect(mealSystemFor(local), contains('JSON only'));
       expect(mealSystemFor(claude), mealSystemPrompt);
     });
+    test('M4: each item asks for fibre (required in the schema, in the shape hint), not the totals', () {
+      final item = (((mealSchema['properties'] as Map)['items'] as Map)['items'] as Map);
+      expect((item['required'] as List), contains('fiber_g'));
+      expect((item['properties'] as Map)['fiber_g'], containsPair('type', 'number'));
+      expect(((mealSchema['properties'] as Map)['totals'] as Map)['required'], isNot(contains('fiber_g')));
+      expect(mealShapeHint, contains('"fiber_g":0'));
+      expect(jsonDecode(mealShapeHint.substring(mealShapeHint.indexOf('{'))), isA<Map>()); // the hint is still valid JSON
+    });
+    test('M4: big servings and brands: both prompts say so', () {
+      for (final p in [mealSystemPrompt, mealWordsSystemPrompt]) {
+        expect(p, contains('Large servings are often underestimated'));
+        expect(p, contains('use its published values and say so in basis'));
+      }
+      expect(mealSystemPrompt, contains('how much of the plate the food covers'));
+      expect(mealWordsSystemPrompt, contains('take the amounts they state'));
+    });
   });
 
   group('requests per service', () {
@@ -543,6 +559,29 @@ void main() {
       expect(x.p100 + x.c100 + x.f100, closeTo(100, 1e-9));
       expect(x.kcal100, lessThanOrEqualTo(900));
       expect(x.flags, contains(MealFlag.per100));
+    });
+    test('M4 fibre: read per item, follows the amount, optional for old replies', () {
+      final m = goodMeal();
+      ((m['items'] as List)[0] as Map)['fiber_g'] = 0.6; // 150 g rice
+      ((m['items'] as List)[1] as Map)['fiber_g'] = -3; // a negative becomes 0
+      final r = MealPhotoResult.parse(jsonEncode(m));
+      final rice = r.items[0];
+      expect(rice.fiber, closeTo(0.6, 1e-9));
+      expect(rice.fiber100, closeTo(0.4, 1e-9));
+      expect(rice.flags, isEmpty); // fibre is not a required field for the checks
+      expect(rice.withGrams(300).fiber, closeTo(1.2, 1e-9));
+      expect(r.items[1].fiber, 0);
+      expect(r.items[1].flags, contains(MealFlag.negative));
+      // an old reply without fibre still parses, with no fibre and no "check me"
+      final old = MealPhotoResult.parse(jsonEncode(goodMeal()));
+      expect(old.items.first.fiber, isNull);
+      expect(old.items.first.fiber100, isNull);
+      expect(old.items.first.withGrams(200).fiber, isNull);
+      expect(old.items.first.flags, isEmpty);
+      // more fibre than the portion weighs is cut to the portion
+      final m2 = goodMeal();
+      ((m2['items'] as List)[0] as Map)['fiber_g'] = 400;
+      expect(MealPhotoResult.parse(jsonEncode(m2)).items.first.fiber, closeTo(150, 1e-9));
     });
     test('questions: at most 3, biggest swing first, one-tap options', () {
       final m = goodMeal();

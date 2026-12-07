@@ -21,7 +21,8 @@ class MealAddScreen extends StatefulWidget {
   final String? day;
   final String? slot;
   final int tab;
-  const MealAddScreen({super.key, this.s, this.day, this.slot, this.tab = 0});
+  final String typed; // "Type it in" starts its name box with this (from "What did I eat?")
+  const MealAddScreen({super.key, this.s, this.day, this.slot, this.tab = 0, this.typed = ''});
   @override
   State<MealAddScreen> createState() => _MealAddScreenState();
 }
@@ -89,7 +90,7 @@ class _MealAddScreenState extends State<MealAddScreen> {
                   _SearchTab(s: s, day: day, slot: () => slot, foods: foods),
                   _RecentTab(s: s, day: day, slot: () => slot, foods: foods),
                   _CopyTab(s: s, day: day, slot: () => slot),
-                  _TypeTab(s: s, day: day, slot: () => slot),
+                  _TypeTab(s: s, day: day, slot: () => slot, typed: widget.typed),
                 ]),
               ),
             ]),
@@ -152,7 +153,22 @@ class _SearchTabState extends State<_SearchTab> with AutomaticKeepAliveClientMix
             if (list == null) return const Center(child: CircularProgressIndicator());
             final hits = list.search(q.text, limit: 40);
             if (hits.isEmpty) {
-              return Padding(padding: const EdgeInsets.all(16), child: Dim('Nothing found for "${q.text}". Try fewer words, or type it in (the last tab).', size: 14));
+              final said = q.text.trim();
+              return ListView(padding: const EdgeInsets.all(16), children: [
+                Dim('Nothing found for "${q.text}". Try fewer words, say it to the AI, or type it in (the last tab).', size: 14),
+                if (said.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.tonalIcon(
+                      key: const Key('searchSayIt'),
+                      icon: const Icon(Icons.chat_outlined),
+                      label: Text('Say it: "$said"'),
+                      onPressed: () => openMealWords(context, widget.s, day: widget.day, slot: widget.slot(), said: said),
+                    ),
+                  ),
+                ],
+              ]);
             }
             return ListView.builder(
               itemCount: hits.length + 1,
@@ -513,13 +529,14 @@ class _TypeTab extends StatefulWidget {
   final AppState s;
   final String day;
   final String Function() slot;
-  const _TypeTab({required this.s, required this.day, required this.slot});
+  final String typed;
+  const _TypeTab({required this.s, required this.day, required this.slot, this.typed = ''});
   @override
   State<_TypeTab> createState() => _TypeTabState();
 }
 
 class _TypeTabState extends State<_TypeTab> with AutomaticKeepAliveClientMixin {
-  final name = TextEditingController(), kcal = TextEditingController(), p = TextEditingController(), c = TextEditingController(), f = TextEditingController(), grams = TextEditingController();
+  late final name = TextEditingController(text: widget.typed), kcal = TextEditingController(), p = TextEditingController(), c = TextEditingController(), f = TextEditingController(), grams = TextEditingController();
   bool keep = false;
   bool numbers = false; // with hidden numbers the number fields wait behind a tap
   String? problem;
@@ -598,8 +615,9 @@ class _TypeTabState extends State<_TypeTab> with AutomaticKeepAliveClientMixin {
         Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => setState(() => numbers = true), child: const Text('Add numbers (optional)'))),
       if (showNumbers) ...[
         field(kcal, 'Calories', suffix: 'kcal', key: const Key('typeKcal')),
+        // grows with the text size, so at large text each box takes a row of its own (wave 3 E)
         Wrap(spacing: 12, children: [
-          for (final (x, l, k) in [(p, 'Protein', 'typeP'), (c, 'Carbs', 'typeC'), (f, 'Fat', 'typeF')]) SizedBox(width: 110, child: field(x, l, key: Key(k))),
+          for (final (x, l, k) in [(p, 'Protein', 'typeP'), (c, 'Carbs', 'typeC'), (f, 'Fat', 'typeF')]) SizedBox(width: macroBoxWidth(context), child: field(x, l, key: Key(k))),
         ]),
         const Dim('Leave calories empty to work them out from protein, carbs and fat. Calories alone is a quick add.', size: 12),
       ],
@@ -611,7 +629,31 @@ class _TypeTabState extends State<_TypeTab> with AutomaticKeepAliveClientMixin {
         subtitle: const Dim('Then search finds it next time (needs the amount).', size: 12),
       ),
       if (problem != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Problem([problem!])),
-      FilledButton(key: const Key('typeAdd'), onPressed: _add, child: Text('Add to ${slotLabel[widget.slot()]!.toLowerCase()}')),
+      // a name with no numbers is never logged as 0 kcal: the one button asks the AI instead
+      ListenableBuilder(
+        listenable: Listenable.merge([name, kcal, p, c, f, grams]),
+        builder: (context, _) {
+          if (!_needsAi) return FilledButton(key: const Key('typeAdd'), onPressed: _add, child: Text('Add to ${slotLabel[widget.slot()]!.toLowerCase()}'));
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            FilledButton.icon(
+              key: const Key('typeAskAi'),
+              icon: const Icon(Icons.auto_awesome),
+              label: const Text('Work it out with AI'),
+              onPressed: () => openMealWords(context, widget.s, day: widget.day, slot: widget.slot(), said: _saidText),
+            ),
+            const Padding(padding: EdgeInsets.only(top: 4), child: Dim('No calories typed. Type them (or protein, carbs and fat) to add it as it is.', size: 12)),
+          ]);
+        },
+      ),
     ]);
+  }
+
+  /// A name but no number at all: Add would log 0 kcal, so the button asks the AI.
+  bool get _needsAi => name.text.trim().isNotEmpty && [kcal, p, c, f].every((x) => x.text.trim().isEmpty);
+
+  /// What the AI gets to see first (the person still checks it on the send preview).
+  String get _saidText {
+    final n = name.text.trim(), g = grams.text.trim();
+    return g.isEmpty ? n : '$n, $g g';
   }
 }

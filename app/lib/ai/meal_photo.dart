@@ -52,7 +52,7 @@ final Map<String, dynamic> mealSchema = {
       'items': {
         'type': 'object',
         'additionalProperties': false,
-        'required': ['name', 'portion_g', 'household_measure', 'per_100g', 'kcal', 'protein_g', 'carbs_g', 'fat_g', 'confidence', 'basis', 'notes'],
+        'required': ['name', 'portion_g', 'household_measure', 'per_100g', 'kcal', 'protein_g', 'carbs_g', 'fat_g', 'fiber_g', 'confidence', 'basis', 'notes'],
         'properties': {
           'name': {'type': 'string', 'description': "Plain food name, e.g. 'white rice, boiled'"},
           'portion_g': {'type': 'number', 'description': 'Estimated edible grams on the plate'},
@@ -62,6 +62,7 @@ final Map<String, dynamic> mealSchema = {
           'protein_g': {'type': 'number'},
           'carbs_g': {'type': 'number'},
           'fat_g': {'type': 'number'},
+          'fiber_g': {'type': 'number', 'description': 'Fibre in grams for the portion; 0 if not known'},
           'confidence': {'type': 'number', 'description': '0 to 1: how sure the food AND the amount are right'},
           'basis': {'type': 'string', 'description': "One short phrase: what the per-100g values assume, e.g. 'cooked, skin off'"},
           'notes': {'type': 'string', 'description': 'Short; empty string if nothing to add'},
@@ -111,7 +112,9 @@ const mealSystemPrompt = '''You estimate what is in a meal photo for a fitness a
 For each separate food you can see:
 - Name it plainly, including how it looks cooked (fried, boiled, grilled, raw) when you can tell.
 - Estimate the edible weight in grams. Use size cues in the picture (plate ~26 cm, fork ~19 cm, hand, can, packaging) and say in household_measure what you based it on.
+- Large servings are often underestimated: check how much of the plate the food covers and how deep it is piled before you settle on the grams.
 - Give typical values per 100 g for that food as prepared (standard food-table values, e.g. USDA-style), then the amounts for the portion = per_100g x portion_g / 100.
+- If a brand or restaurant chain is shown or named, use its published values and say so in basis.
 - confidence: 0.9+ only if both the food and the amount are clear; 0.5 when the amount is a rough guess; under 0.3 when you are guessing what the food is.
 - Count what you cannot see but is very likely there (cooking oil, butter, dressing, sauce, sugar in a drink) as its own item with low confidence, or ask about it.
 
@@ -124,7 +127,7 @@ totals = the sum of the items. Use metric units.''';
 const mealShapeHint = '''
 
 Answer with JSON only, no other text, in exactly this shape:
-{"is_food":true,"items":[{"name":"","portion_g":0,"household_measure":"","per_100g":{"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0},"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0,"confidence":0.5,"basis":"","notes":""}],"totals":{"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0},"questions":[{"text":"","options":["",""],"item_name":"","kcal_swing":0}],"image_quality":{"usable":true,"issues":[],"note":""}}''';
+{"is_food":true,"items":[{"name":"","portion_g":0,"household_measure":"","per_100g":{"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0},"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0,"fiber_g":0,"confidence":0.5,"basis":"","notes":""}],"totals":{"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0},"questions":[{"text":"","options":["",""],"item_name":"","kcal_swing":0}],"image_quality":{"usable":true,"issues":[],"note":""}}''';
 
 /// The text that goes with the photo: what changes per photo stays here, not in the system prompt.
 String mealUserText({String? note, String? slot}) {
@@ -152,7 +155,9 @@ const mealWordsSystemPrompt = '''You estimate what is in a meal the person descr
 For each separate food or drink they mention:
 - Name it plainly, including how it was cooked when they say or it is usual (fried, boiled, grilled, raw).
 - Estimate the edible weight in grams. Use the amounts they give (2 eggs, a large bowl, 330 ml can, a slice); with no amount, assume one ordinary portion and say so in household_measure.
+- Large servings are often underestimated: take the amounts they state at full size and do not shrink them.
 - Give typical values per 100 g for that food as prepared (standard food-table values, e.g. USDA-style), then the amounts for the portion = per_100g x portion_g / 100.
+- If a brand or restaurant chain is named, use its published values and say so in basis.
 - confidence: 0.9+ only if both the food and the amount are clear; 0.5 when the amount is a rough guess; under 0.3 when you are guessing what the food is.
 - Count what is very likely there but not said (cooking oil, butter on toast, milk and sugar in coffee, dressing) as its own item with low confidence, or ask about it.
 
@@ -211,6 +216,7 @@ class MealPhotoItem {
   final String measure; // household measure, e.g. '1 cup'
   final double kcal100, p100, c100, f100;
   final double kcal, p, c, f; // for [grams], worked out by the app from the per-100 g values
+  final double? fiber100, fiber; // fibre per 100 g and for [grams]; null when the AI gave none
   final double confidence; // 0..1
   final String basis;
   final String notes;
@@ -228,6 +234,8 @@ class MealPhotoItem {
     required this.p,
     required this.c,
     required this.f,
+    this.fiber100,
+    this.fiber,
     required this.confidence,
     this.basis = '',
     this.notes = '',
@@ -253,6 +261,8 @@ class MealPhotoItem {
       p: p100 * x / 100,
       c: c100 * x / 100,
       f: f100 * x / 100,
+      fiber100: fiber100,
+      fiber: fiber100 == null ? null : fiber100! * x / 100,
       confidence: confidence,
       basis: basis,
       notes: notes,
@@ -456,6 +466,12 @@ MealPhotoItem? _item(Map<String, dynamic> m, List<String> repairs) {
   var grams = nonNeg(_num(m['portion_g']));
   if (grams < 1 || grams > 2000) flags.add(MealFlag.portion);
 
+  // fibre for the portion: optional (older replies and own servers may not give it), never more
+  // than the portion weighs
+  final fibRaw = _num(m['fiber_g']);
+  final fib = fibRaw == null ? null : (grams > 0 ? math.min(nonNeg(fibRaw), grams) : nonNeg(fibRaw));
+  final fib100 = fib == null || grams <= 0 ? null : fib * 100 / grams;
+
   // the model's own item numbers (only used when the per-100 g values are missing)
   final ownRaw = [_num(m['kcal']), _num(m['protein_g']), _num(m['carbs_g']), _num(m['fat_g'])];
   final own = [for (final v in ownRaw) nonNeg(v)];
@@ -482,6 +498,7 @@ MealPhotoItem? _item(Map<String, dynamic> m, List<String> repairs) {
         p: own[1],
         c: own[2],
         f: own[3],
+        fiber: fib,
         confidence: _conf(m['confidence'], flags),
         basis: _str(m['basis']).trim(),
         notes: _str(m['notes']).trim(),
@@ -542,6 +559,8 @@ MealPhotoItem? _item(Map<String, dynamic> m, List<String> repairs) {
     p: p,
     c: c,
     f: f,
+    fiber100: fib100,
+    fiber: fib100 == null ? null : fib100 * grams / 100,
     confidence: _conf(m['confidence'], flags),
     basis: _str(m['basis']).trim(),
     notes: _str(m['notes']).trim(),

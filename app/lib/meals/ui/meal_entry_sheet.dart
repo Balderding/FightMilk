@@ -35,6 +35,7 @@ class _EntrySheetState extends State<_EntrySheet> {
   late final c = TextEditingController(text: _n(widget.e.c));
   late final f = TextEditingController(text: _n(widget.e.f));
   late String slot = widget.e.slot;
+  late String day = widget.e.day; // a new day moves the entry there on Save
   String? problem;
 
   static String _n(double v) => v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(1);
@@ -78,7 +79,26 @@ class _EntrySheetState extends State<_EntrySheet> {
       return null;
     }
     final scaled = g == null ? e : e.scaledTo(g);
-    return scaled.copyWith(name: n, slot: slot, kcal: k, p: pp, c: cc, f: ff);
+    return scaled.copyWith(name: n, day: day, slot: slot, kcal: k, p: pp, c: cc, f: ff);
+  }
+
+  /// Any day from the calendar for the move.
+  Future<void> _pickDay() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(context: context, firstDate: DateTime(1990), lastDate: DateTime(now.year + 1, now.month, now.day), initialDate: parseDay(day) ?? now);
+    if (picked != null && mounted) setState(() => day = dayKey(picked));
+  }
+
+  /// "Again today": a copy of the entry as it is logged, today in the same meal, with Undo.
+  Future<void> _again() async {
+    final e = widget.e;
+    final x = e.copyWith(clearId: true, clearBatch: true, day: todayKey(), at: DateTime.now(), source: 'copy');
+    Navigator.pop(context);
+    try {
+      await logWithUndo(widget.outer, widget.s, [x], what: 'Added ${e.name} again today');
+    } on ArgumentError catch (err) {
+      if (widget.outer.mounted) toast(widget.outer, 'Not added: ${err.message}');
+    }
   }
 
   @override
@@ -86,6 +106,9 @@ class _EntrySheetState extends State<_EntrySheet> {
     final hide = widget.s.settings.mealHide;
     final e = widget.e;
     final kb = !keyboardHidden;
+    final t = todayKey();
+    // today, yesterday, the entry's own day, and a day picked from the calendar (each once)
+    final days = <String>{t, addDays(t, -1), e.day, day}.toList();
     Widget field(TextEditingController x, String label, {String suffix = 'g', ValueChanged<String>? onChanged}) => TextField(
           controller: x,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -104,14 +127,22 @@ class _EntrySheetState extends State<_EntrySheet> {
           if (e.grams != null) field(grams, e.portion.isEmpty ? 'Amount' : 'Amount (was ${amountText(e)})', onChanged: _amount),
           if (!hide) ...[
             field(kcal, 'Calories', suffix: 'kcal'),
+            // grows with the text size; at large text each box takes a row of its own
             Wrap(spacing: 12, children: [
-              for (final (x, l) in [(p, 'Protein'), (c, 'Carbs'), (f, 'Fat')]) SizedBox(width: 110, child: field(x, l)),
+              for (final (x, l) in [(p, 'Protein'), (c, 'Carbs'), (f, 'Fat')]) SizedBox(width: macroBoxWidth(context), child: field(x, l)),
             ]),
           ],
           const SizedBox(height: 10),
           const Text('Meal', style: TextStyle(fontWeight: FontWeight.w600)),
           Wrap(spacing: 8, runSpacing: 4, children: [
             for (final sl in mealSlots) ChoiceChip(label: Text(slotLabel[sl]!), selected: slot == sl, onSelected: (_) => setState(() => slot = sl)),
+          ]),
+          const SizedBox(height: 10),
+          const Text('Day', style: TextStyle(fontWeight: FontWeight.w600)),
+          Wrap(spacing: 8, runSpacing: 4, children: [
+            for (final d in days)
+              ChoiceChip(key: Key('entryDay_$d'), label: Text(dayWords(d)), selected: day == d, onSelected: (_) => setState(() => day = d)),
+            ActionChip(key: const Key('entryDayPick'), avatar: const Icon(Icons.calendar_month, size: 18), label: const Text('Another day'), onPressed: _pickDay),
           ]),
           if (problem != null) Padding(padding: const EdgeInsets.only(top: 8), child: Problem([problem!])),
           const SizedBox(height: 14),
@@ -124,6 +155,12 @@ class _EntrySheetState extends State<_EntrySheet> {
                 Navigator.pop(context);
                 await deleteWithUndo(widget.outer, widget.s, e);
               },
+            ),
+            TextButton.icon(
+              key: const Key('entryAgain'),
+              icon: const Icon(Icons.replay),
+              label: const Text('Again today'),
+              onPressed: _again,
             ),
             OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
             FilledButton(

@@ -394,6 +394,8 @@ void main() {
       await t.tap(find.text('Yes'));
       await t.pump();
       await t.scrollUntilVisible(find.byKey(const Key('photoSave')), 300, scrollable: down());
+      await t.ensureVisible(find.byKey(const Key('photoSave')));
+      await t.pump();
       await t.tap(find.byKey(const Key('photoSave')));
       await settle(t);
       final l = await logged(t, s, today);
@@ -694,6 +696,186 @@ void main() {
     });
   });
 
+  group('M4 check', () {
+    final claude = const AiConfig(kind: AiKind.claude, model: 'claude-opus-5-5');
+    final jpeg = Uint8List.fromList(img.encodeJpg(img.Image(width: 40, height: 30)..clear(img.ColorRgb8(200, 160, 90))));
+    // names and energy that match nothing in the test food list: both stay AI estimates
+    MealPhotoResult answer() => MealPhotoResult(status: MealPhotoStatus.ok, items: const [
+          MealPhotoItem(name: 'peanut butter', grams: 30, kcal100: 588, p100: 25, c100: 20, f100: 50, kcal: 176.4, p: 7.5, c: 6, f: 15, fiber100: 6, fiber: 1.8, confidence: .8, measure: '2 tbsp'),
+          MealPhotoItem(name: 'jam', grams: 20, kcal100: 250, p100: .4, c100: 60, f100: .1, kcal: 50, p: .08, c: 12, f: .02, confidence: .3),
+        ]);
+
+    Future<void> open(WidgetTester t, Widget screen) async {
+      prepareMealPhotoForSend = (b) async => jpeg;
+      analyseMealPhoto = (c, j, {note, required key, required client, slot, modelChoice = ''}) async => answer();
+      analyseMealText = (c, w, {note, required key, required client, slot, modelChoice = ''}) async => answer();
+      await t.pumpWidget(host(screen));
+      await settle(t);
+    }
+
+    Future<void> analyse(WidgetTester t) async {
+      await t.scrollUntilVisible(find.byKey(const Key('photoAnalyze')), 300, scrollable: down());
+      await t.tap(find.byKey(const Key('photoAnalyze')));
+      await settle(t);
+    }
+
+    Future<void> noSnack(WidgetTester t) async {
+      t.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger)).removeCurrentSnackBar();
+      await t.pump();
+    }
+
+    Future<void> tapSave(WidgetTester t) async {
+      await t.scrollUntilVisible(find.byKey(const Key('photoSave')), 300, scrollable: down());
+      await t.tap(find.byKey(const Key('photoSave')));
+      await settle(t);
+    }
+
+    Future<List<SavedMeal>> usual(WidgetTester t, AppState s) async {
+      late List<SavedMeal> l;
+      await t.runAsync(() async => l = await s.repo.meals.savedMeals());
+      return l;
+    }
+
+    String fieldText(WidgetTester t, String key) => t.widget<TextField>(find.byKey(Key(key))).controller!.text;
+
+    testWidgets('save as a usual meal too: the name starts from the words; one Undo takes back the log and the meal', (t) async {
+      phone(t);
+      final s = await make(t, ai: claude);
+      await open(t, MealPhotoScreen(day: today, slot: 'breakfast', words: true, said: 'peanut butter on toast'));
+      await analyse(t);
+      expect(find.text('Check the items'), findsOneWidget);
+      expect(find.byKey(const Key('photoMealName')), findsNothing); // off unless asked
+      await t.scrollUntilVisible(find.byKey(const Key('photoKeepMeal')), 300, scrollable: down());
+      await t.tap(find.byKey(const Key('photoKeepMeal')));
+      await t.pump();
+      await t.scrollUntilVisible(find.byKey(const Key('photoMealName')), 300, scrollable: down());
+      expect(fieldText(t, 'photoMealName'), 'Peanut butter on toast');
+      await t.enterText(find.byKey(const Key('photoMealName')), 'PB toast');
+      await t.pump();
+      await tapSave(t);
+      final l = await logged(t, s, today);
+      expect(l.map((e) => e.name), ['peanut butter']); // the unsure jam stayed unticked
+      expect(l.single.fiber, closeTo(1.8, 1e-9)); // the AI's fibre goes with it
+      final m = await usual(t, s);
+      expect(m.single.name, 'PB toast');
+      expect(m.single.items.single.name, 'peanut butter');
+      expect(find.textContaining('saved "PB toast" as a usual meal'), findsOneWidget);
+      await t.tap(find.text('Undo'));
+      await settle(t);
+      expect(await logged(t, s, today), isEmpty);
+      expect(await usual(t, s), isEmpty);
+      await clear(t);
+    });
+
+    testWidgets('meal and day chips: Save goes to the picked meal and day; the photo note asks for grams', (t) async {
+      phone(t);
+      final s = await make(t, ai: claude);
+      final old = addDays(today, -5);
+      await open(t, MealPhotoScreen(day: old, slot: 'lunch', original: jpeg));
+      expect(find.text('Grams or what\'s in it (optional)'), findsOneWidget);
+      await analyse(t);
+      expect(find.text('Check the items'), findsOneWidget);
+      await t.scrollUntilVisible(find.byKey(Key('photoDay_$old')), 300, scrollable: down());
+      // starts as the screen was opened: lunch on that day
+      expect(t.widget<ChoiceChip>(find.byKey(const Key('photoSlot_lunch'))).selected, isTrue);
+      expect(t.widget<ChoiceChip>(find.byKey(Key('photoDay_$old'))).selected, isTrue);
+      expect(find.byKey(Key('photoDay_$today')), findsOneWidget);
+      await t.tap(find.byKey(const Key('photoSlot_dinner')));
+      await t.pump();
+      await t.scrollUntilVisible(find.byKey(Key('photoDay_$yesterday')), 300, scrollable: down());
+      await t.tap(find.byKey(Key('photoDay_$yesterday')));
+      await t.pump();
+      expect(find.text('Save to dinner, yesterday'), findsOneWidget);
+      await tapSave(t);
+      expect(await logged(t, s, old), isEmpty);
+      final l = await logged(t, s, yesterday);
+      expect(l.single.slot, 'dinner');
+      expect(l.single.source, 'photo');
+      expect(await usual(t, s), isEmpty); // no usual meal unless asked
+      await clear(t);
+    });
+
+    testWidgets('a row added by hand that is not in the food list needs its calories; one in the list uses its numbers', (t) async {
+      phone(t);
+      final s = await make(t, ai: claude);
+      await open(t, MealPhotoScreen(day: today, slot: 'snack', words: true, said: 'peanut butter'));
+      await analyse(t);
+      await t.scrollUntilVisible(find.byKey(const Key('photoAddItem')), 300, scrollable: down());
+      await t.tap(find.byKey(const Key('photoAddItem')));
+      await t.pump();
+      await t.scrollUntilVisible(find.byKey(const Key('photoItemName2')), 300, scrollable: down());
+      await t.enterText(find.byKey(const Key('photoItemName2')), 'grandma cake');
+      await t.pump();
+      expect(find.byKey(const Key('photoItemKcal2')), findsOneWidget);
+      await tapSave(t);
+      expect(find.textContaining('grandma cake is not in the food list'), findsOneWidget);
+      expect(await logged(t, s, today), isEmpty); // never a silent 0 kcal
+      await noSnack(t);
+      await t.scrollUntilVisible(find.byKey(const Key('photoItemKcal2')), -300, scrollable: down());
+      await t.enterText(find.byKey(const Key('photoItemKcal2')), '350');
+      await t.pump();
+      await t.scrollUntilVisible(find.byKey(const Key('photoAddItem')), 300, scrollable: down());
+      await t.tap(find.byKey(const Key('photoAddItem')));
+      await t.pump();
+      await t.scrollUntilVisible(find.byKey(const Key('photoItemName3')), 300, scrollable: down());
+      await t.enterText(find.byKey(const Key('photoItemName3')), 'rice');
+      await t.pump();
+      expect(find.byKey(const Key('photoItemKcal3')), findsNothing); // in the food list: its numbers
+      await tapSave(t);
+      final l = await logged(t, s, today);
+      expect(l.map((e) => e.name), ['peanut butter', 'grandma cake', 'rice']);
+      expect(l[1].kcal, 350);
+      expect(l[1].foodId, isNull);
+      expect(l[2].foodId, 'b:2');
+      expect(l[2].kcal, closeTo(130, .01));
+      await clear(t);
+    });
+
+    testWidgets('TalkBack hears when the items are ready and when it fails; removing a row has Undo', (t) async {
+      phone(t);
+      await make(t, ai: claude);
+      final heard = <String>[];
+      final bm = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      bm.setMockDecodedMessageHandler<dynamic>(SystemChannels.accessibility, (m) async {
+        heard.add('$m');
+        return null;
+      });
+      addTearDown(() => bm.setMockDecodedMessageHandler<dynamic>(SystemChannels.accessibility, null));
+      await open(t, MealPhotoScreen(day: today, slot: 'lunch', words: true, said: 'peanut butter and jam'));
+      await analyse(t);
+      expect(heard.where((m) => m.contains('Found 2 items')), isNotEmpty);
+      await t.ensureVisible(find.byTooltip('Remove peanut butter'));
+      await t.pump();
+      await t.tap(find.byTooltip('Remove peanut butter'));
+      await t.pump();
+      expect(fieldText(t, 'photoItemName0'), 'jam');
+      expect(find.byKey(const Key('photoItemName1')), findsNothing);
+      expect(find.text('Removed peanut butter'), findsOneWidget);
+      await settle(t); // the snack slides in before its Undo can be tapped
+      await t.tap(find.text('Undo'));
+      await settle(t);
+      expect(fieldText(t, 'photoItemName0'), 'peanut butter');
+      expect(fieldText(t, 'photoItemName1'), 'jam');
+      await clear(t);
+      // a failed answer is read out too
+      await open(t, MealPhotoScreen(day: today, slot: 'lunch', words: true, said: 'soup'));
+      analyseMealText = (c, w, {note, required key, required client, slot, modelChoice = ''}) async => MealPhotoResult.failed('The AI answer could not be read. Try again.');
+      await analyse(t);
+      expect(heard.where((m) => m.contains('could not be read')), isNotEmpty);
+      await clear(t);
+    });
+
+    testWidgets('Type it in instead keeps what was said', (t) async {
+      phone(t);
+      await make(t, ai: claude);
+      await open(t, MealPhotoScreen(day: today, slot: 'lunch', words: true, said: 'two  fried\neggs', blocked: cantReadWordsText));
+      await t.tap(find.byKey(const Key('photoTypeInstead')));
+      await settle(t);
+      expect(fieldText(t, 'typeName'), 'two fried eggs');
+      await clear(t);
+    });
+  });
+
   group('large text (200 %)', () {
     Future<void> big(WidgetTester t, Widget w, {bool scaffold = false}) async {
       await t.pumpWidget(host(w, scale: 2, scaffold: scaffold));
@@ -729,6 +911,172 @@ void main() {
       await settle(t);
       expect(find.text('Check the items'), findsOneWidget);
       expect(t.takeException(), isNull);
+      await clear(t);
+    });
+  });
+
+  group('M4 home', () {
+    testWidgets('Again row: hidden with nothing yet; a recent food and a usual meal are one tap to the meal for now, with Undo', (t) async {
+      phone(t);
+      final s = await make(t);
+      await t.pumpWidget(host(const MealPlanScreen()));
+      await settle(t);
+      expect(find.byKey(const Key('againRow')), findsNothing);
+      await clear(t);
+      await log(t, s, [chicken(yesterday)]);
+      late SavedMeal m;
+      await t.runAsync(() async => m = await s.repo.meals.saveMealFrom('Lunch box', yesterday));
+      s.foodChanged();
+      await t.pumpWidget(host(const MealPlanScreen()));
+      await settle(t);
+      await t.scrollUntilVisible(find.byKey(const Key('againRow')), 300, scrollable: down());
+      expect(find.byKey(const Key('againRow')), findsOneWidget);
+      // a recent food
+      await t.ensureVisible(find.byKey(const Key('again_recent_0')));
+      await t.tap(find.byKey(const Key('again_recent_0')));
+      await settle(t);
+      var l = await logged(t, s, today);
+      expect(l.length, 1);
+      expect(l.single.source, 'recent');
+      expect(l.single.slot, slotNow());
+      await t.tap(find.text('Undo'));
+      await settle(t);
+      expect(await logged(t, s, today), isEmpty);
+      // a usual (saved) meal
+      await t.ensureVisible(find.byKey(Key('again_meal_${m.id}')));
+      await t.tap(find.byKey(Key('again_meal_${m.id}')));
+      await settle(t);
+      l = await logged(t, s, today);
+      expect(l.length, 1);
+      expect(l.single.source, 'saved');
+      await t.tap(find.text('Undo'));
+      await settle(t);
+      expect(await logged(t, s, today), isEmpty);
+      await clear(t);
+    });
+
+    testWidgets('search: nothing found offers "Say it" with the words searched for', (t) async {
+      phone(t);
+      await make(t, ai: const AiConfig(kind: AiKind.claude, model: 'claude-opus-5-5'));
+      await t.pumpWidget(host(MealAddScreen(day: today, slot: 'dinner')));
+      await settle(t);
+      await t.enterText(find.byKey(const Key('foodSearch')), 'zzqx pie');
+      await settle(t);
+      expect(find.text('Say it: "zzqx pie"'), findsOneWidget);
+      await t.tap(find.byKey(const Key('searchSayIt')));
+      await settle(t);
+      final w = t.widget<MealPhotoScreen>(find.byType(MealPhotoScreen));
+      expect(w.words, isTrue);
+      expect(w.said, 'zzqx pie');
+      expect(w.slot, 'dinner');
+      await clear(t);
+    });
+
+    testWidgets('type it in: a name with no numbers asks the AI instead of logging 0 kcal; a number brings Add back', (t) async {
+      phone(t);
+      final s = await make(t, ai: const AiConfig(kind: AiKind.claude, model: 'claude-opus-5-5'));
+      await t.pumpWidget(host(MealAddScreen(day: today, slot: 'lunch', tab: 3)));
+      await settle(t);
+      await t.enterText(find.byKey(const Key('typeName')), 'Soup');
+      await t.enterText(find.byKey(const Key('typeGrams')), '300');
+      await t.pump();
+      expect(find.byKey(const Key('typeAdd')), findsNothing);
+      expect(find.byKey(const Key('typeAskAi')), findsOneWidget);
+      // protein alone is a number: plain Add is back
+      await t.enterText(find.byKey(const Key('typeP')), '10');
+      await t.pump();
+      expect(find.byKey(const Key('typeAdd')), findsOneWidget);
+      expect(find.byKey(const Key('typeAskAi')), findsNothing);
+      await t.enterText(find.byKey(const Key('typeP')), '');
+      await t.pump();
+      await t.tap(find.byKey(const Key('typeAskAi')));
+      await settle(t);
+      final w = t.widget<MealPhotoScreen>(find.byType(MealPhotoScreen));
+      expect(w.words, isTrue);
+      expect(w.said, 'Soup, 300 g');
+      expect(w.slot, 'lunch');
+      expect(await logged(t, s, today), isEmpty); // nothing logged at 0 kcal
+      await clear(t);
+    });
+
+    testWidgets('edit sheet: Again today logs a copy today; a day chip moves the entry; both with Undo', (t) async {
+      phone(t);
+      final s = await make(t);
+      await log(t, s, [chicken(yesterday)]);
+      await t.pumpWidget(host(MealDayScreen(day: yesterday)));
+      await settle(t);
+      await t.tap(find.text('Chicken breast, roasted'));
+      await settle(t);
+      await t.ensureVisible(find.byKey(const Key('entryAgain')));
+      await t.tap(find.byKey(const Key('entryAgain')));
+      await settle(t);
+      var l = await logged(t, s, today);
+      expect(l.length, 1);
+      expect(l.single.slot, 'lunch');
+      expect(l.single.source, 'copy');
+      expect((await logged(t, s, yesterday)).length, 1);
+      await t.tap(find.text('Undo'));
+      await settle(t);
+      expect(await logged(t, s, today), isEmpty);
+      // move it to today
+      await t.tap(find.text('Chicken breast, roasted'));
+      await settle(t);
+      await t.ensureVisible(find.byKey(Key('entryDay_$today')));
+      await t.tap(find.byKey(Key('entryDay_$today')));
+      await t.pump();
+      await t.ensureVisible(find.byKey(const Key('entrySave')));
+      await t.tap(find.byKey(const Key('entrySave')));
+      await settle(t);
+      expect(await logged(t, s, yesterday), isEmpty);
+      l = await logged(t, s, today);
+      expect(l.length, 1);
+      expect(l.single.grams, 150);
+      expect(find.text('Moved Chicken breast, roasted to today'), findsOneWidget);
+      await t.tap(find.text('Undo'));
+      await settle(t);
+      expect((await logged(t, s, yesterday)).length, 1);
+      expect(await logged(t, s, today), isEmpty);
+      await clear(t);
+    });
+
+    testWidgets('each meal shows its protein next to its calories; hidden numbers hide both', (t) async {
+      phone(t);
+      final s = await make(t);
+      await log(t, s, [chicken(today)]);
+      await t.pumpWidget(host(MealDayScreen(day: today)));
+      await settle(t);
+      expect(t.widget<Text>(find.byKey(const Key('slotProtein_lunch'))).data, '47 g protein');
+      expect(find.byKey(const Key('slotProtein_dinner')), findsNothing); // nothing eaten there
+      await clear(t);
+      await t.runAsync(() => s.saveSettings(s.settings.copyWith(mealHide: true)));
+      await t.pumpWidget(host(MealDayScreen(day: today)));
+      await settle(t);
+      expect(find.byKey(const Key('slotProtein_lunch')), findsNothing);
+      expect(find.textContaining('protein'), findsNothing);
+      await clear(t);
+    });
+
+    testWidgets('large text: the protein / carbs / fat boxes take the full width (type tab and edit sheet)', (t) async {
+      phone(t);
+      final s = await make(t);
+      await t.pumpWidget(host(MealAddScreen(day: today, slot: 'lunch', tab: 3), scale: 2));
+      await settle(t);
+      expect(t.takeException(), isNull);
+      expect(t.getSize(find.byKey(const Key('typeP'))).width, t.getSize(find.byKey(const Key('typeKcal'))).width);
+      await clear(t);
+      await t.pumpWidget(host(MealAddScreen(day: today, slot: 'lunch', tab: 3)));
+      await settle(t);
+      expect(t.getSize(find.byKey(const Key('typeP'))).width, 110);
+      await clear(t);
+      await log(t, s, [chicken(today)]);
+      await t.pumpWidget(host(MealDayScreen(day: today), scale: 2));
+      await settle(t);
+      await t.scrollUntilVisible(find.text('Chicken breast, roasted'), 300, scrollable: down());
+      await settle(t);
+      await t.tap(find.text('Chicken breast, roasted'));
+      await settle(t);
+      expect(t.takeException(), isNull);
+      expect(find.byKey(const Key('entryAgain')), findsOneWidget);
       await clear(t);
     });
   });
