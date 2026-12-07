@@ -78,13 +78,29 @@ class FoodExportButton extends StatelessWidget {
       );
 }
 
+/// "Food history" from the Meal Plan home's app bar: the same list as History → Food, as a page.
+class FoodHistoryScreen extends StatelessWidget {
+  final AppState s;
+  const FoodHistoryScreen({super.key, required this.s});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Food history')),
+        body: SafeArea(child: ListenableBuilder(listenable: s, builder: (c, _) => FoodHistoryView(s: s))),
+      );
+}
+
+/// The cache key of the food History reads: a food change, and the profile (today's safety rules
+/// on stored targets read it, [effectiveBook]).
+String foodHistoryKey(AppState s, [String more = '']) => '${s.foodVersion}|${s.profile.hashCode}|$more';
+
 class FoodHistoryView extends StatelessWidget {
   final AppState s;
   const FoodHistoryView({super.key, required this.s});
 
   @override
   Widget build(BuildContext context) => CachedFuture<FoodHistoryData>(
-        cacheKey: s.foodVersion,
+        cacheKey: foodHistoryKey(s),
         load: () => loadFoodHistory(s),
         builder: (c, snap) {
           if (snap.hasError) return LoadFailed(error: snap.error, stack: snap.stackTrace, what: 'your food diary');
@@ -221,7 +237,7 @@ class _FoodCalendarScreenState extends State<FoodCalendarScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Food calendar')),
       body: CachedFuture<(Map<String, DayTotals>, TargetBook)>(
-        cacheKey: '${s.foodVersion}|$from',
+        cacheKey: foodHistoryKey(s, from),
         load: () async => (await s.repo.meals.totals(from, to), effectiveBook(s, await s.repo.meals.targetBook())),
         builder: (c, snap) {
           if (snap.hasError) return LoadFailed(error: snap.error, stack: snap.stackTrace, what: 'your food diary');

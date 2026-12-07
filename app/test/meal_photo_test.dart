@@ -693,4 +693,132 @@ void main() {
       expect(mealModelChoices(const AiConfig(kind: AiKind.openai, model: 'my-model')).single.cost, 'cost depends on the model');
     });
   });
+
+  group('M5 check', () {
+    Map<String, dynamic> one(Map<String, dynamic> item) => {
+          'is_food': true,
+          'items': [item],
+          'totals': {'kcal': 0, 'protein_g': 0, 'carbs_g': 0, 'fat_g': 0},
+          'questions': [],
+          'image_quality': {'usable': true, 'issues': [], 'note': ''},
+        };
+    Map<String, dynamic> drink(String name, {double? alcohol}) => {
+          'name': name,
+          'portion_g': 500,
+          'household_measure': '1 pint',
+          'per_100g': {'kcal': 43, 'protein_g': 0.5, 'carbs_g': 3.6, 'fat_g': 0},
+          'kcal': 215,
+          'protein_g': 2.5,
+          'carbs_g': 18,
+          'fat_g': 0,
+          if (alcohol != null) 'alcohol_g': alcohol,
+          'confidence': 0.8,
+          'basis': 'standard lager, 4 %',
+          'notes': '',
+        };
+
+    test('alcohol counts at 7 kcal/g: a 215 kcal beer stays 215 kcal (it became 82)', () {
+      final beer = MealPhotoResult.parse(jsonEncode(one(drink('lager beer', alcohol: 19.5)))).items.single;
+      expect(beer.kcal, closeTo(215, 0.01));
+      expect(beer.flags, isNot(contains(MealFlag.energy)));
+      // an older reply with no alcohol_g: a drink with alcohol keeps its kcal too
+      final old = MealPhotoResult.parse(jsonEncode(one(drink('pint of lager')))).items.single;
+      expect(old.kcal, closeTo(215, 0.01));
+      expect(old.flags, isNot(contains(MealFlag.energy)));
+      // the same numbers on a drink without alcohol are still checked and fixed
+      for (final n in ['sparkling water', 'ginger ale', 'alcohol-free beer']) {
+        final x = MealPhotoResult.parse(jsonEncode(one(drink(n)))).items.single;
+        expect(x.flags, contains(MealFlag.energy), reason: n);
+        expect(x.kcal, closeTo(82, 0.01), reason: n); // 4 x 2.5 + 4 x 18
+      }
+      // a spirit has no macros at all: its kcal come from the alcohol, unmarked
+      final gin = MealPhotoResult.parse(jsonEncode(one({
+        'name': 'gin',
+        'portion_g': 25,
+        'household_measure': '1 shot',
+        'per_100g': {'kcal': 263, 'protein_g': 0, 'carbs_g': 0, 'fat_g': 0},
+        'kcal': 66,
+        'protein_g': 0,
+        'carbs_g': 0,
+        'fat_g': 0,
+        'alcohol_g': 9.4,
+        'confidence': 0.8,
+        'basis': '',
+        'notes': '',
+      }))).items.single;
+      expect(gin.kcal, closeTo(65.75, 0.01));
+      expect(gin.flags, isNot(contains(MealFlag.energy)));
+    });
+
+    test('the schema asks every item for alcohol_g; the shape hint and both prompts say so', () {
+      final item = (((mealSchema['properties'] as Map)['items'] as Map)['items'] as Map);
+      expect(item['required'] as List, contains('alcohol_g'));
+      expect((item['properties'] as Map)['alcohol_g'], containsPair('type', 'number'));
+      expect(mealShapeHint, contains('"alcohol_g":0'));
+      expect(jsonDecode(mealShapeHint.substring(mealShapeHint.indexOf('{'))), isA<Map>());
+      expect(mealSystemPrompt, contains('alcohol_g'));
+      expect(mealWordsSystemPrompt, contains('alcohol_g'));
+    });
+
+    test('kcal with no grams and no per-100 g values: kept for any amount, then the first amount sets per-100 g', () {
+      final r = MealPhotoResult.parse(jsonEncode(one({'name': 'cafe muffin', 'kcal': 420, 'protein_g': 6, 'carbs_g': 55, 'fat_g': 20, 'confidence': 0.6})));
+      final m = r.items.single;
+      expect(m.grams, 0);
+      expect(m.portionLess, isTrue);
+      expect(m.kcalAt(110), 420);
+      expect(m.pAt(110), 6);
+      final g = m.withGrams(110);
+      expect(g.kcal, closeTo(420, 1e-9));
+      expect(g.kcal100, closeTo(420 / 1.1, 1e-9));
+      expect(g.portionLess, isFalse);
+      expect(g.withGrams(220).kcal, closeTo(840, 1e-9));
+      expect(g.flags, isNot(contains(MealFlag.portion)));
+      // an ordinary item is not portion-less
+      expect(MealPhotoResult.parse(jsonEncode(goodMeal())).items.first.portionLess, isFalse);
+    });
+
+    test('confidence 1.2 is "sure" (1.0), not 0.012; 85 is still read as 0.85', () {
+      final m = goodMeal();
+      ((m['items'] as List)[0] as Map)['confidence'] = 1.2;
+      ((m['items'] as List)[1] as Map)['confidence'] = 85;
+      final r = MealPhotoResult.parse(jsonEncode(m));
+      expect(r.items[0].confidence, 1.0);
+      expect(r.items[0].lowConfidence, isFalse);
+      expect(r.items[0].flags, contains(MealFlag.confidence));
+      expect(r.items[1].confidence, closeTo(0.85, 1e-9));
+      final ok = MealPhotoResult.parse(jsonEncode(goodMeal())).items.first;
+      expect(ok.confidence, 0.7);
+      expect(ok.flags, isEmpty);
+    });
+
+    test('up to 3 photos go in ONE request, each stripped, and the text says they are one meal', () async {
+      final f = Fake([(_) => claudeText(jsonEncode(goodMeal()))]);
+      final r = await analyseMeal(claude, photo, more: [geoJpeg(), photo, photo], key: 'k', client: f.client('api.anthropic.com'));
+      expect(r.ok, isTrue);
+      expect(f.posts, 1);
+      final content = ((f.body()['messages'] as List).single as Map)['content'] as List;
+      final images = content.where((x) => (x as Map)['type'] == 'image').toList();
+      expect(images, hasLength(3), reason: 'at most mealPhotosMax');
+      final second = base64Decode((images[1] as Map)['source']['data'] as String);
+      expect(hasBytes(second, [0xFF, 0xE1]), isFalse);
+      expect(hasBytes(header(second), ascii.encode('GPS')), isFalse);
+      expect((content.last as Map)['text'], startsWith('Meal photos (3): all of one meal'));
+      expect(mealUserText(photos: 2), contains('count only what was eaten'));
+      expect(mealUserText(), 'Meal photo. Units: metric.');
+    });
+
+    test('the cost of the whole send: per photo, and for 2 or 3 photos', () {
+      final c1 = mealPhotoCostUsd(AiKind.claude, 'claude-opus-5-5')!;
+      final c2 = mealPhotoCostUsd(AiKind.claude, 'claude-opus-5-5', photos: 2)!;
+      expect(c2, greaterThan(c1));
+      expect(c2, lessThan(2 * c1)); // the prompt goes once
+      expect(mealSendCostText(AiKind.claude, 'claude-opus-5-5', 1), 'This send (1 photo): about 3.4 US cents in all');
+      expect(mealSendCostText(AiKind.claude, 'claude-opus-5-5', 2), 'This send (2 photos): about 4.4 US cents in all');
+      expect(mealSendCostText(AiKind.claude, 'claude-opus-5-5', 3), 'This send (3 photos): about 5.5 US cents in all');
+      expect(mealSendCostText(AiKind.claude, 'claude-opus-5-5', 9), mealSendCostText(AiKind.claude, 'claude-opus-5-5', 3));
+      expect(mealSendCostText(AiKind.claude, 'claude-haiku-5-5', 1), 'This send (1 photo): under 0.1 US cents in all');
+      expect(mealSendCostText(AiKind.local, 'qwen-vl', 2), 'This send (2 photos): free, your own server');
+      expect(mealSendCostText(AiKind.openai, 'my-model', 2), 'This send (2 photos): cost depends on the model');
+    });
+  });
 }

@@ -255,6 +255,6 @@ class _PreviewState extends State<_Preview> {
   Widget _box(String t) => Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(color: const Color(0xFF0B1115), borderRadius: BorderRadius.circular(10)),
-        child: SelectableText(t, style: const TextStyle(fontFamily: 'monospace', fontSize: 12, color: Color(0xFFB9E6E0))),
+        child: SelectableText(t, style: const TextStyle(fontFamily: 'monospace', fontSize: 12, color: Color(0xFFC8EBCD)) /* pale green, no teal */),
       );
 }

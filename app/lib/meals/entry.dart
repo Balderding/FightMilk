@@ -277,6 +277,69 @@ class MealTarget {
         extra: _json(r['json']),
       );
 
+  /// The training-day / rest-day numbers kept with this target (M5, opt-in): extra 'split' =
+  /// {'days': [1 = Monday ..], 'base': kcal, 'train': {'kcal', 'carbs'}, 'rest': {'kcal', 'carbs'}}.
+  /// The plan weekdays are frozen in the row, so a day keeps its kind and its target once set
+  /// (a new plan schedule takes effect with the next target change). Null when there is none or
+  /// it is damaged (a backup's JSON is not checked), so the plain [kcal] holds.
+  ({Set<int> days, double trainKcal, double? trainCarbs, double restKcal, double? restCarbs})? get split {
+    final x = extra['split'];
+    if (x is! Map) return null;
+    final d = x['days'], tr = x['train'], re = x['rest'];
+    if (d is! List || tr is! Map || re is! Map) return null;
+    final days = <int>{for (final v in d) if (v is int && v >= 1 && v <= 7) v};
+    if (days.isEmpty || days.length > 6) return null;
+    double? k(Object? v) => v is num && v.isFinite && v >= targetMinKcal && v <= targetMaxKcal ? v.toDouble() : null;
+    double? g(Object? v) => v is num && v.isFinite && v >= 0 && v <= targetMaxGrams ? v.toDouble() : null;
+    final tk = k(tr['kcal']), rk = k(re['kcal']);
+    if (tk == null || rk == null) return null;
+    return (days: days, trainKcal: tk, trainCarbs: carbs == null ? null : g(tr['carbs']), restKcal: rk, restCarbs: carbs == null ? null : g(re['carbs']));
+  }
+
+  /// 'train' or 'rest' on [day] when this target has a training-day split, else null.
+  String? dayKind(String day) {
+    final sp = split;
+    final d = parseDay(day);
+    if (sp == null || d == null) return null;
+    return sp.days.contains(d.weekday) ? 'train' : 'rest';
+  }
+
+  /// This target as it applies on [day]: with a split, that day's kcal and carbs (protein and fat
+  /// stay); otherwise itself. [TargetBook.on] gives every screen this.
+  MealTarget forDay(String day) {
+    final sp = split;
+    final kind = dayKind(day);
+    if (sp == null || kind == null) return this;
+    final train = kind == 'train';
+    return MealTarget(
+      id: id,
+      fromDay: fromDay,
+      onlyDay: onlyDay,
+      kcal: train ? sp.trainKcal : sp.restKcal,
+      protein: protein,
+      carbs: (train ? sp.trainCarbs : sp.restCarbs) ?? carbs,
+      fat: fat,
+      goal: goal,
+      setAt: setAt,
+      extra: extra,
+    );
+  }
+
+  /// The day target before any training-day split (what the maths worked out).
+  double get baseKcal {
+    final b = (extra['split'] is Map) ? (extra['split'] as Map)['base'] : null;
+    return split != null && b is num && b.isFinite && b > 0 ? b.toDouble() : kcal;
+  }
+
+  /// Protein to aim for at each meal, g (M5): kept with the target ('meal_p'), or about a fifth
+  /// of the day's protein for older targets; null without a protein target. A plain fill only.
+  double? get mealProtein {
+    final v = extra['meal_p'];
+    if (v is num && v.isFinite && v > 0 && v <= targetMaxGrams) return v.toDouble();
+    final p = protein;
+    return p == null || p <= 0 ? null : ((p * 0.2) / 5).round() * 5.0;
+  }
+
   @override
   String toString() => 'MealTarget($fromDay${onlyDay ? ' only' : ''} ${kcal.toStringAsFixed(0)} kcal)';
 }
@@ -310,9 +373,10 @@ class TargetBook {
 
   bool get isEmpty => _from.isEmpty && _only.isEmpty;
 
-  /// The target that applies on [day], or null (no target set yet: totals without bars).
+  /// The target that applies on [day], or null (no target set yet: totals without bars). A
+  /// training-day split gives that day's numbers (see [MealTarget.forDay]).
   MealTarget? on(String day) {
-    final t = _stored(day);
+    final t = _stored(day)?.forDay(day);
     final f = _show;
     return f == null ? t : f(t);
   }
@@ -528,9 +592,10 @@ class SavedItem {
 
   /// Reads one item; throws when it is damaged (a backup check uses this too).
   factory SavedItem.fromJson(Map<String, dynamic> j) {
+    // the same limits as an entry: kcal up to mealMaxKcal, each macro up to mealMaxGrams
     double n(String k) {
       final v = (j[k] as num?)?.toDouble() ?? 0;
-      if (v.isNaN || v < 0 || v > 20000) throw FormatException('saved item $k');
+      if (v.isNaN || v < 0 || v > (k == 'kcal' ? mealMaxKcal : mealMaxGrams)) throw FormatException('saved item $k');
       return v;
     }
 

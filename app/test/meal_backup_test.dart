@@ -214,6 +214,38 @@ void main() {
       await b.close();
     });
 
+    test('M5 recipes: a recipe (src recipe, its ingredients in json) round-trips; a damaged recipe part is refused; plain foods with any json map still restore', () async {
+      final a = await diary('bk8');
+      final rec = Recipe(items: const [SavedItem(foodId: 'b:beef', name: 'Minced beef', grams: 500, kcal: 1250, p: 100, f: 90), SavedItem(name: 'Olive oil', kcal: 120, f: 14)], cookedGrams: 900, serves: 4);
+      final saved = await a.meals.saveRecipe('Chilli', rec);
+      // a plain food with something of its own in json (an older or newer app's) is not a recipe
+      await a.meals.saveFood(MyFood(id: a.meals.newFoodId(), name: 'Granola', kcal100: 450, p100: 10, c100: 60, f100: 18, extra: const {'note': 'x', 'items': 5}));
+      final want = await mealRows(a);
+      final text = await exportBackup(a);
+      for (final replace in [true, false]) {
+        final b = await fresh('bk8$replace');
+        await importBackup(b, text, replace: replace);
+        expect(await mealRows(b), want, reason: replace ? 'Replace' : 'Merge');
+        final back = Recipe.of((await b.meals.myFood(saved.id))!)!;
+        expect(back.items.map((x) => x.name), ['Minced beef', 'Olive oil']);
+        expect(back.cookedGrams, 900);
+        expect(back.serves, 4);
+        await b.close();
+      }
+      final good = jsonDecode(text) as Map<String, dynamic>;
+      final c = await fresh('bk8c');
+      for (final bad in ['{"items": 5, "cooked_g": 900, "serves": 4}', '{"items": [], "cooked_g": 0}', '{"items": [{"name": 3}], "cooked_g": 900}', '{"items": [], "cooked_g": 900, "serves": 2.5}', '{}']) {
+        final j = jsonDecode(jsonEncode(good)) as Map<String, dynamic>;
+        (j['food'] as List).firstWhere((x) => x['src'] == 'recipe')['json'] = bad;
+        j.remove('sha256');
+        j['format'] = 1;
+        await expectLater(importBackup(c, jsonEncode(j), replace: true), throwsA(isA<BackupError>()), reason: bad);
+      }
+      expect(await c.meals.myFoods(hidden: true), isEmpty, reason: 'nothing changed');
+      await a.close();
+      await c.close();
+    });
+
     test('meal photo links never leave the phone and survive a Replace', () async {
       final a = await diary('bk7');
       await a.kvSet('meal_photos', jsonEncode({'x': '/data/user/0/app/meal_photos/x.jpg'}));

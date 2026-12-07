@@ -11,7 +11,7 @@ import 'meal_setup_screen.dart';
 import 'meal_ui.dart';
 
 /// The Meal Plan on Today. With the Meal Plan on: "Food today", kcal and P/C/F against today's
-/// target, + to add (one tap), tap the card for the Meal Plan. With it off: the one "New: Meal
+/// target, + to add (one tap), tap the card for the Meals tab. With it off: the one "New: Meal
 /// Plan, turn on?" card for an install that already has workouts; a new install never sees it
 /// (it finds the Meal Plan in Settings).
 class FoodTodayCard extends StatelessWidget {
@@ -58,7 +58,8 @@ class _FoodCard extends StatelessWidget {
           margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: InkWell(
             borderRadius: BorderRadius.circular(12),
-            onTap: () => Navigator.push(c, MaterialPageRoute(builder: (_) => MealPlanScreen(s: s))),
+            // the Meals tab (no second Meal Plan page on top of Today); a page only outside Home
+            onTap: () => openMealPlan(c, s),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 6, 6, 12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

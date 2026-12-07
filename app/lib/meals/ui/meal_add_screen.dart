@@ -5,8 +5,11 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../entry.dart';
 import '../food.dart';
+import '../meal_repo.dart' show Recipe;
 import 'meal_photo_screen.dart';
 import 'meal_ui.dart';
+import 'recipe_screen.dart';
+import 'saved_meal_sheet.dart';
 
 /// Opens the add screen for [day] (today when null) and [slot] (by the clock when null).
 /// [tab]: 0 search, 1 recent and saved, 2 copy, 3 type it in.
@@ -31,7 +34,12 @@ class _MealAddScreenState extends State<MealAddScreen> {
   late final AppState s = appFor(widget.s);
   late final String day = widget.day ?? todayKey();
   late String slot = widget.slot ?? slotNow();
-  late final Future<FoodList> foods = foodListFor(s);
+  late Future<FoodList> foods = foodListFor(s);
+
+  /// Reads the food list again (a food of the person's own was made, changed or hidden here).
+  void _refreshFoods() {
+    if (mounted) setState(() { foods = foodListFor(s); }); // a block: setState may not return the Future
+  }
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
@@ -88,7 +96,7 @@ class _MealAddScreenState extends State<MealAddScreen> {
               Expanded(
                 child: TabBarView(children: [
                   _SearchTab(s: s, day: day, slot: () => slot, foods: foods),
-                  _RecentTab(s: s, day: day, slot: () => slot, foods: foods),
+                  _RecentTab(s: s, day: day, slot: () => slot, foods: foods, refresh: _refreshFoods),
                   _CopyTab(s: s, day: day, slot: () => slot),
                   _TypeTab(s: s, day: day, slot: () => slot, typed: widget.typed),
                 ]),
@@ -279,7 +287,7 @@ class _PortionSheetState extends State<_PortionSheet> {
               },
             ),
           ]),
-          Dim(f.source == 'fndds' ? 'From the food list' : 'One of my foods', size: 13),
+          Dim(f.source == 'fndds' ? 'From the food list' : (f.source == 'recipe' ? 'One of my recipes' : 'One of my foods'), size: 13),
           const SizedBox(height: 8),
           DropdownButtonFormField<int>(
             key: const Key('portionPick'),
@@ -345,7 +353,17 @@ class _RecentData {
   final List<SavedMeal> meals;
   final List<Food> favs;
   final List<RecentFood> recent;
-  const _RecentData(this.meals, this.favs, this.recent);
+  final List<MyFood> mine;
+  const _RecentData(this.meals, this.favs, this.recent, this.mine);
+}
+
+/// Logs [l] with Undo; a limit the repo refuses is said in plain words, never thrown at the tap.
+Future<void> _logSafely(BuildContext c, AppState s, List<MealEntry> l, {String? what}) async {
+  try {
+    await logWithUndo(c, s, l, what: what);
+  } on ArgumentError catch (err) {
+    if (c.mounted) toast(c, 'Not added: ${err.message}');
+  }
 }
 
 class _RecentTab extends StatelessWidget {
@@ -353,13 +371,62 @@ class _RecentTab extends StatelessWidget {
   final String day;
   final String Function() slot;
   final Future<FoodList> foods;
-  const _RecentTab({required this.s, required this.day, required this.slot, required this.foods});
+  final VoidCallback refresh; // the food list must be read again (own food made, changed, hidden)
+  const _RecentTab({required this.s, required this.day, required this.slot, required this.foods, required this.refresh});
 
   Future<_RecentData> _load() async {
     final r = s.repo.meals;
     final list = await foods;
     final favs = [for (final p in await r.favs()) foodOfEntry(list, p.foodId)].whereType<Food>().toList()..sort((a, b) => a.name.compareTo(b.name));
-    return _RecentData(await r.savedMeals(), favs, await r.recentFoods());
+    return _RecentData(await r.savedMeals(), favs, await r.recentFoods(), await r.myFoods());
+  }
+
+  Future<void> _logMeal(BuildContext c, SavedMeal m) async {
+    final List<MealEntry> got;
+    try {
+      got = await s.repo.meals.logSaved(m, day, slot());
+    } on ArgumentError catch (err) {
+      if (c.mounted) toast(c, 'Not added: ${err.message}');
+      return;
+    }
+    s.foodChanged();
+    if (c.mounted && got.isNotEmpty) {
+      undoSnack(c, 'Added ${m.name}', () async {
+        await s.repo.meals.deleteBatch(got.first.batch!);
+        s.foodChanged();
+      });
+    }
+  }
+
+  Future<void> _newRecipe(BuildContext c) async {
+    await openRecipe(c, s, day: day, slot: slot());
+    refresh();
+    s.foodChanged(); // the lists read again with the new food list
+  }
+
+  Future<void> _edit(BuildContext c, MyFood m) async {
+    if (m.src == Recipe.src) {
+      await openRecipe(c, s, food: m, day: day, slot: slot());
+    } else {
+      await editMyFood(c, s, m);
+    }
+    refresh();
+    s.foodChanged(); // the lists read again with the new food list
+  }
+
+  /// "Remove" one of my foods: hidden, never deleted (old days keep it), with Undo.
+  Future<void> _hide(BuildContext c, MyFood m) async {
+    final r = s.repo.meals;
+    await r.hideFood(m.id);
+    refresh();
+    s.foodChanged();
+    if (c.mounted) {
+      undoSnack(c, 'Hid ${m.name}. Days you logged keep it.', () async {
+        await r.hideFood(m.id, hidden: false);
+        refresh();
+        s.foodChanged();
+      });
+    }
   }
 
   @override
@@ -373,8 +440,18 @@ class _RecentTab extends StatelessWidget {
             final d = snap.data;
             if (d == null) return const Center(child: CircularProgressIndicator());
             final hide = s.settings.mealHide;
-            if (d.meals.isEmpty && d.favs.isEmpty && d.recent.isEmpty) {
-              return const Padding(padding: EdgeInsets.all(16), child: Dim('Foods you add show up here, so the next time is one tap. Save a whole meal from a day\'s meal menu (⋮).', size: 14));
+            final newRecipe = ListTile(
+              key: const Key('newRecipe'),
+              leading: Icon(Icons.soup_kitchen_outlined, color: C.green),
+              title: const Text('New recipe'),
+              subtitle: const Dim('A dish from its ingredients, logged by grams or portion', size: 13),
+              onTap: () => _newRecipe(c),
+            );
+            if (d.meals.isEmpty && d.favs.isEmpty && d.recent.isEmpty && d.mine.isEmpty) {
+              return ListView(children: [
+                const Padding(padding: EdgeInsets.all(16), child: Dim('Foods you add show up here, so the next time is one tap. Save a whole meal from a day\'s meal menu (⋮).', size: 14)),
+                newRecipe,
+              ]);
             }
             return ListView(children: [
               if (d.meals.isNotEmpty) const _Head('Usual meals'),
@@ -383,31 +460,29 @@ class _RecentTab extends StatelessWidget {
                   leading: const Icon(Icons.bookmark_outline),
                   title: Text(m.name),
                   subtitle: Dim(hide ? '${m.items.length} items' : '${m.items.length} items · ${kcalText(m.kcal)}', size: 13),
-                  onTap: () async {
-                    await s.repo.meals.logSaved(m, day, slot()).then((got) async {
-                      s.foodChanged();
-                      if (c.mounted && got.isNotEmpty) {
-                        undoSnack(c, 'Added ${m.name}', () async {
-                          await s.repo.meals.deleteBatch(got.first.batch!);
-                          s.foodChanged();
-                        });
-                      }
-                    });
-                  },
-                  trailing: IconButton(
-                    tooltip: 'Remove the saved meal ${m.name}',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () async {
-                      final gone = await s.repo.meals.deleteSavedMeal(m.id);
-                      s.foodChanged();
-                      if (c.mounted && gone != null) {
-                        undoSnack(c, 'Removed the saved meal ${m.name}', () async {
-                          await s.repo.meals.restoreSavedMeal(gone);
-                          s.foodChanged();
-                        });
-                      }
-                    },
-                  ),
+                  // the sheet: its items and amounts, a new name, which meal
+                  onTap: () => openSavedMealSheet(c, s, m, day: day, slot: slot()),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(
+                      tooltip: 'Add ${m.name} as saved',
+                      icon: Icon(Icons.add_circle_outline, color: C.green),
+                      onPressed: () => _logMeal(c, m),
+                    ),
+                    IconButton(
+                      tooltip: 'Remove the saved meal ${m.name}',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () async {
+                        final gone = await s.repo.meals.deleteSavedMeal(m.id);
+                        s.foodChanged();
+                        if (c.mounted && gone != null) {
+                          undoSnack(c, 'Removed the saved meal ${m.name}', () async {
+                            await s.repo.meals.restoreSavedMeal(gone);
+                            s.foodChanged();
+                          });
+                        }
+                      },
+                    ),
+                  ]),
                 ),
               if (d.favs.isNotEmpty) const _Head('Saved foods'),
               for (final f in d.favs)
@@ -430,17 +505,167 @@ class _RecentTab extends StatelessWidget {
                     if (x.portion.isNotEmpty) x.qty == null || (x.qty! - 1).abs() < 1e-6 ? x.portion : '${x.qty!.toStringAsFixed(x.qty! % 1 == 0 ? 0 : 1)} x ${x.portion}' else if (x.grams != null) gramsText(x.grams!),
                     if (!hide) kcalText(x.kcal),
                   ].join(' · '), size: 13),
-                  onTap: () => logWithUndo(c, s, [x.entry(day, slot())]),
+                  onTap: () => _logSafely(c, s, [x.entry(day, slot())]),
                   trailing: IconButton(
                     tooltip: 'Add ${x.name} again',
                     icon: Icon(Icons.add_circle_outline, color: C.teal),
-                    onPressed: () => logWithUndo(c, s, [x.entry(day, slot())]),
+                    onPressed: () => _logSafely(c, s, [x.entry(day, slot())]),
+                  ),
+                ),
+              const _Head('My foods'),
+              newRecipe,
+              for (final m in d.mine)
+                ListTile(
+                  key: Key('myFood_${m.id}'),
+                  leading: Icon(m.src == Recipe.src ? Icons.soup_kitchen_outlined : Icons.restaurant_outlined),
+                  title: Text(m.name),
+                  subtitle: Dim(_mineWords(m, hide), size: 13),
+                  onTap: () => portionSheet(c, s, foodOfMine(m), day: day, slot: slot()),
+                  trailing: PopupMenuButton<String>(
+                    tooltip: 'More for ${m.name}',
+                    onSelected: (v) => v == 'edit' ? _edit(c, m) : _hide(c, m),
+                    itemBuilder: (_) => [
+                      PopupMenuItem(value: 'edit', child: Text(m.src == Recipe.src ? 'Change the recipe' : 'Edit')),
+                      const PopupMenuItem(value: 'hide', child: Text('Hide')),
+                    ],
                   ),
                 ),
             ]);
           },
         ),
       );
+
+  /// "Recipe · 4 portions · 450 kcal a portion" / "My food · 250 kcal per 100 g" (no numbers when
+  /// they are hidden).
+  static String _mineWords(MyFood m, bool hide) {
+    final r = Recipe.of(m);
+    if (r != null) {
+      final what = r.serves == 1 ? 'Recipe' : 'Recipe · ${r.serves} portions';
+      return hide ? what : '$what · ${kcalText(m.kcal100 * r.portionGrams / 100)}${r.serves == 1 ? '' : ' a portion'}';
+    }
+    return hide ? 'My food' : 'My food · ${kcalText(m.kcal100)} per 100 g';
+  }
+}
+
+/// Edit one of my foods (not a recipe): name, brand, numbers per 100 g, one portion. Old days keep
+/// their numbers; Undo puts the food back as it was.
+Future<void> editMyFood(BuildContext context, AppState s, MyFood m) => showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: C.card,
+      builder: (c) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(c).bottom),
+        child: _MyFoodSheet(s: s, m: m, outer: context),
+      ),
+    );
+
+class _MyFoodSheet extends StatefulWidget {
+  final AppState s;
+  final MyFood m;
+  final BuildContext outer;
+  const _MyFoodSheet({required this.s, required this.m, required this.outer});
+  @override
+  State<_MyFoodSheet> createState() => _MyFoodSheetState();
+}
+
+class _MyFoodSheetState extends State<_MyFoodSheet> {
+  static String _n(double v) {
+    final r = (v * 10).round() / 10;
+    return r == r.roundToDouble() ? r.round().toString() : r.toStringAsFixed(1);
+  }
+
+  late final MyFood m = widget.m;
+  late final name = TextEditingController(text: m.name), brand = TextEditingController(text: m.brand);
+  late final kcal = TextEditingController(text: _n(m.kcal100)), p = TextEditingController(text: _n(m.p100)), c = TextEditingController(text: _n(m.c100)), f = TextEditingController(text: _n(m.f100));
+  late final fiber = TextEditingController(text: m.fiber100 == null ? '' : _n(m.fiber100!));
+  late final pName = TextEditingController(text: m.portions.isEmpty ? '' : m.portions.first.name), pGrams = TextEditingController(text: m.portions.isEmpty ? '' : _n(m.portions.first.grams));
+  late bool numbers = !widget.s.settings.mealHide; // hidden numbers wait behind a tap
+  String? problem;
+
+  @override
+  void dispose() {
+    for (final x in [name, brand, kcal, p, c, f, fiber, pName, pGrams]) {
+      x.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final n = name.text.trim();
+    final k = readNum(kcal.text), pp = readNum(p.text.isEmpty ? '0' : p.text), cc = readNum(c.text.isEmpty ? '0' : c.text), ff = readNum(f.text.isEmpty ? '0' : f.text);
+    final fi = fiber.text.trim().isEmpty ? null : readNum(fiber.text);
+    final pn = pName.text.trim(), pg = pGrams.text.trim().isEmpty ? null : readNum(pGrams.text);
+    String? bad;
+    if (n.isEmpty) bad = 'Type a name.';
+    if (k == null || k > 900 || [pp, cc, ff].any((v) => v == null || v > 100) || (fiber.text.trim().isNotEmpty && (fi == null || fi > 100))) {
+      bad ??= 'Per 100 g: calories up to 900, each macro up to 100 g.';
+    }
+    if (pn.isEmpty != (pg == null) || (pg != null && (pg <= 0 || pg > mealMaxAmount))) bad ??= 'A portion needs its name and its grams (1 to 20,000 g), or leave both empty.';
+    if (bad != null) {
+      setState(() => problem = bad);
+      return;
+    }
+    final portions = [if (pn.isNotEmpty && pg != null) FoodPortion(pn, pg), ...m.portions.skip(1)];
+    final x = MyFood(id: m.id, src: m.src, name: n, brand: brand.text.trim(), kcal100: k!, p100: pp!, c100: cc!, f100: ff!, fiber100: fi, portions: portions, created: m.created, hidden: m.hidden, extra: m.extra);
+    final r = widget.s.repo.meals;
+    try {
+      await r.saveFood(x);
+    } on ArgumentError catch (err) {
+      if (mounted) setState(() => problem = 'Not saved: ${err.message}');
+      return;
+    }
+    widget.s.foodChanged();
+    if (mounted) Navigator.pop(context);
+    final outer = widget.outer;
+    if (outer.mounted) {
+      undoSnack(outer, 'Changed $n. Days you logged keep their numbers.', () async {
+        await r.saveFood(m);
+        widget.s.foodChanged();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = !keyboardHidden;
+    final box = macroBoxWidth(context);
+    Widget field(TextEditingController x, String label, {String suffix = 'g', Key? key}) => TextField(
+          key: key,
+          controller: x,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          enableIMEPersonalizedLearning: kb,
+          decoration: InputDecoration(labelText: label, suffixText: suffix),
+        );
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('Edit my food', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+          TextField(key: const Key('myFoodName'), controller: name, enableIMEPersonalizedLearning: kb, decoration: const InputDecoration(labelText: 'Name')),
+          TextField(key: const Key('myFoodBrand'), controller: brand, enableIMEPersonalizedLearning: kb, decoration: const InputDecoration(labelText: 'Brand (optional)')),
+          if (!numbers) Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => setState(() => numbers = true), child: const Text('Show the numbers'))),
+          if (numbers) ...[
+            const SizedBox(height: 6),
+            const Dim('Per 100 g', size: 13),
+            field(kcal, 'Calories', suffix: 'kcal', key: const Key('myFoodKcal')),
+            Wrap(spacing: 12, children: [
+              for (final (x, l, k) in [(p, 'Protein', 'myFoodP'), (c, 'Carbs', 'myFoodC'), (f, 'Fat', 'myFoodF'), (fiber, 'Fibre', 'myFoodFiber')]) SizedBox(width: box, child: field(x, l, key: Key(k))),
+            ]),
+          ],
+          const SizedBox(height: 6),
+          Wrap(spacing: 12, children: [
+            SizedBox(width: box == double.infinity ? double.infinity : box * 1.6, child: TextField(key: const Key('myFoodPortion'), controller: pName, enableIMEPersonalizedLearning: kb, decoration: const InputDecoration(labelText: 'Portion', hintText: '1 slice'))),
+            SizedBox(width: box, child: field(pGrams, 'Its grams', key: const Key('myFoodPortionGrams'))),
+          ]),
+          if (problem != null) Padding(padding: const EdgeInsets.only(top: 8), child: Problem([problem!])),
+          const SizedBox(height: 12),
+          FilledButton(key: const Key('myFoodSave'), onPressed: _save, child: const Text('Save')),
+          const SizedBox(height: 4),
+          const Dim('Days you already logged keep their numbers.', size: 12),
+        ]),
+      ),
+    );
+  }
 }
 
 class _Head extends StatelessWidget {

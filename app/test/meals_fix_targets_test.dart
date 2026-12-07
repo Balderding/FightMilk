@@ -25,8 +25,8 @@ import 'package:workout/ui/settings_screen.dart';
 import 'package:workout/ui/theme.dart';
 
 /// Meal Plan M3 fixes (fix-targets): one target computation for Settings, the AI and the Meal
-/// Plan screen (careful answers kept); stored targets through today's safety rules; under 13 not
-/// offered; Settings opens the setup; rate pills from the allowed range; the setup with no profile
+/// Plan screen (careful answers kept); stored targets through today's safety rules; everyone
+/// gets targets; Settings opens the setup; rate pills from the allowed range; the setup with no profile
 /// and with hidden numbers; one own-food helper.
 void main() {
   sqfliteFfiInit();

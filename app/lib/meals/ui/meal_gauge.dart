@@ -2,6 +2,7 @@ import '../../domain/units.dart';
 import '../../ui/app_state.dart';
 import '../entry.dart';
 import '../nutrition.dart';
+import 'meal_ui.dart' show partlyDays;
 
 /// Everything the gain/lose gauge and the setup screen need, read from the app in one go: the
 /// person's body data, life activity, training from the log, the estimate learnt from the logs,
@@ -17,13 +18,16 @@ class MealPlanState {
   final BodyUnit bodyUnit;
   const MealPlanState({required this.inputs, required this.goal, required this.ratePct, required this.targets, required this.track, required this.current, required this.bodyUnit, this.hidden});
 
-  /// "Lose weight, about 0.4 kg a week" (no figures with hidden numbers).
-  String goalWords({bool hide = false}) {
+  /// "Lose weight, about 0.4 kg a week" (no figures with hidden numbers); with the training-day
+  /// split on, " · today is a training day, 2,950 kcal" after it (M5).
+  String goalWords({bool hide = false, DateTime? now}) {
     final g = targets.ok ? targets.goal : goal;
     final label = mealGoalLabel[g]!;
+    final kind = current?.dayKind(dayKey(now ?? DateTime.now()));
+    final day = kind == null ? '' : ' · today is ${dayKindWords(kind)}${hide ? '' : ', ${fmtKcal(current!.kcal.round())} kcal'}';
     // no worked-out targets yet (age or height missing): the rate would read "about 0 lb a week"
-    if (g == MealGoal.keep || hide || inputs.kg == null || !targets.ok) return label;
-    return '$label, about ${rateWords(targets.ratePct, inputs.kg!, bodyUnit)}';
+    if (g == MealGoal.keep || hide || inputs.kg == null || !targets.ok) return '$label$day';
+    return '$label, about ${rateWords(targets.ratePct, inputs.kg!, bodyUnit)}$day';
   }
 }
 
@@ -58,6 +62,16 @@ Future<NutritionInputs> inputsFor(AppState s, {String? activity, int? trimester,
       adaptive = replayMaintenance(intake, weighs, today: today, formulaKcal: formula, restingKcal: resting)?.kcal;
     } catch (_) {}
   }
+  // the newest logged body fat % from the last 90 days: the lean-mass protein while losing (M5)
+  double? fat;
+  try {
+    for (final b in await s.repo.bodyLog()) {
+      final f = b.$4;
+      if (f == null) continue;
+      if (!b.$2.isAfter(today.add(const Duration(days: 1))) && today.difference(b.$2).inDays <= 90) fat = f;
+      break;
+    }
+  } catch (_) {}
   return NutritionInputs(
     kg: kg,
     heightCm: pre.heightCm,
@@ -71,6 +85,7 @@ Future<NutritionInputs> inputsFor(AppState s, {String? activity, int? trimester,
     trimester: trimester,
     breastfeeding: breastfeeding,
     monthsSinceBirth: monthsSinceBirth,
+    loggedFatPct: fat,
   );
 }
 
@@ -78,7 +93,8 @@ Future<NutritionInputs> inputsFor(AppState s, {String? activity, int? trimester,
 Future<(List<DayIntake>, List<WeighIn>)> _logs(AppState s, DateTime today) async {
   final to = dayKey(today), from = addDays(to, -120);
   final totals = await s.repo.meals.totals(from, to);
-  final intake = [for (final t in totals.values) DayIntake.ymd(t.day, t.kcal)];
+  final partly = await partlyDays(s, from, to); // "Partly logged" days: not counted as full days
+  final intake = [for (final t in totals.values) DayIntake.ymd(t.day, t.kcal, complete: !partly.contains(t.day))];
   final weighs = [for (final (at, kg) in await s.bodySeries()) WeighIn(at, kg)];
   return (intake, weighs);
 }
@@ -96,10 +112,26 @@ Future<(List<DayIntake>, List<WeighIn>)> _logs(AppState s, DateTime today) async
   return (kg: (x['kg'] as num?)?.toDouble(), cm: (x['cm'] as num?)?.toDouble(), age: (x['age'] as num?)?.toInt(), sex: sex is String && sex.isNotEmpty ? sex : null);
 }
 
-/// The answers a new target row carries over from [t]: careful mode and any typed body data.
+/// The answers a new target row carries over from [t]: careful mode, any typed body data and the
+/// training-day split switch ('split_on': the plan weekdays when it was set; its numbers are
+/// worked out again by [targetRow]).
 Map<String, dynamic> carriedOf(MealTarget? t) {
   final x = t?.extra ?? const <String, dynamic>{};
-  return {for (final k in const ['trimester', 'breastfeeding', 'months', 'kg', 'cm', 'age', 'sex']) if (x[k] != null) k: x[k]};
+  return {for (final k in const ['trimester', 'breastfeeding', 'months', 'kg', 'cm', 'age', 'sex', 'split_on']) if (x[k] != null) k: x[k]};
+}
+
+/// The plan weekdays (1 = Monday) for a training-day split: the profile's, sorted, or empty when
+/// the plan runs as a loop (any day).
+List<int> planWeekdays(AppState s) => [...{for (final d in s.profile?.weekdays ?? const <int>[]) if (d >= 1 && d <= 7) d}]..sort();
+
+/// Whether [t] has the training-day / rest-day split switched on (off by default).
+bool splitOnOf(MealTarget? t) => t?.extra['split_on'] is List;
+
+/// The weekdays [t]'s split was switched on with.
+List<int> _splitDaysOf(Object? v) {
+  if (v is! List) return const [];
+  final days = <int>{for (final d in v) if (d is int && d >= 1 && d <= 7) d}.toList()..sort();
+  return days;
 }
 
 /// The inputs for today with the careful-mode answers (and typed body data) of today's target,
@@ -125,28 +157,47 @@ Future<MealPlanState> loadPlanState(AppState s, {DateTime? now}) async {
     final (intake, weighs) = await _logs(s, today);
     w = energyWindow(intake, weighs, today: today);
   } catch (_) {}
-  final track = onTrack(targets: t, trainingAge: i.trainingAge, window: w, currentKcal: cur?.kcal.round(), hideNumbers: s.settings.mealHide);
+  final track = onTrack(targets: t, trainingAge: i.trainingAge, window: w, currentKcal: cur?.baseKcal.round(), hideNumbers: s.settings.mealHide);
   return MealPlanState(inputs: i, goal: goal, ratePct: rate, targets: t, track: track, current: cur, bodyUnit: s.bodyUnit, hidden: targetHiddenWhy(s, raw));
 }
 
 /// The target row for [t] from [day] on, with the careful-mode answers kept. [more] goes into
 /// the extra JSON first (e.g. [carriedOf] the old row, or 'by': 'ai'); [id] replaces that row.
-MealTarget targetRow(NutritionTargets t, String day, {String? id, int? trimester, bool breastfeeding = false, int? months, Map<String, dynamic> more = const {}}) => MealTarget(
-      id: id,
-      fromDay: day,
-      kcal: t.kcal!.toDouble(),
-      protein: t.proteinG?.toDouble(),
-      carbs: t.carbsG?.toDouble(),
-      fat: t.fatG?.toDouble(),
-      goal: t.goal.name,
-      extra: {
-        ...more,
-        if (trimester != null) 'trimester': trimester,
-        if (breastfeeding) 'breastfeeding': true,
-        if (months != null) 'months': months,
-        if (t.adaptive) 'adaptive': true,
-      },
-    );
+/// Training-day split (M5): [splitOn] switches it on or off (null = as carried in [more]);
+/// [splitDays] are the plan weekdays to use (null = the ones carried). Its numbers are worked
+/// out from [t] each time, so they never go stale. The row also keeps the protein per meal.
+MealTarget targetRow(NutritionTargets t, String day, {String? id, int? trimester, bool breastfeeding = false, int? months, Map<String, dynamic> more = const {}, bool? splitOn, List<int>? splitDays}) {
+  final on = splitOn ?? (more['split_on'] is List);
+  final days = on ? (splitDays != null ? _splitDaysOf(splitDays) : _splitDaysOf(more['split_on'])) : const <int>[];
+  final sp = on ? daySplitFor(t, days.length) : null;
+  final mp = t.mealProteinG;
+  return MealTarget(
+    id: id,
+    fromDay: day,
+    kcal: t.kcal!.toDouble(),
+    protein: t.proteinG?.toDouble(),
+    carbs: t.carbsG?.toDouble(),
+    fat: t.fatG?.toDouble(),
+    goal: t.goal.name,
+    extra: {
+      for (final e in more.entries)
+        if (e.key != 'split_on' && e.key != 'split') e.key: e.value,
+      if (trimester != null) 'trimester': trimester,
+      if (breastfeeding) 'breastfeeding': true,
+      if (months != null) 'months': months,
+      if (t.adaptive) 'adaptive': true,
+      if (mp != null) 'meal_p': mp,
+      if (on) 'split_on': days,
+      if (sp != null)
+        'split': {
+          'days': days,
+          'base': t.kcal,
+          'train': {'kcal': sp.trainKcal, 'carbs': sp.trainCarbs},
+          'rest': {'kcal': sp.restKcal, 'carbs': sp.restCarbs},
+        },
+    },
+  );
+}
 
 // ---------------------------------------------------------------- one goal change
 
@@ -177,7 +228,7 @@ class GoalChange {
 
   /// "Lose weight (0.5 % a week), 2,100 kcal a day from today"; "Keep my weight, 2,600 kcal a day
   /// from today. This app doesn't set goals in that range. ..."; "Gain weight, target unchanged
-  /// until your height is in the Meal Plan setup"; "Gain weight, no calorie targets. ...".
+  /// until your height is in the Meal Plan setup".
   String words({bool hide = false}) {
     final t = targets;
     final b = StringBuffer(mealGoalLabel[saved]!);
@@ -188,17 +239,16 @@ class GoalChange {
       case TargetStatus.needMore:
         final what = '${t.missing.join(' and ')} ${t.missing.length == 1 ? 'is' : 'are'} in the Meal Plan setup';
         b.write(hadTarget ? ', target unchanged until your $what' : ', no target until your $what');
-      case TargetStatus.under18:
-      case TargetStatus.tooYoung:
-        b.write(', no calorie targets');
     }
     // the safety words carry no calorie numbers, so they stay with hidden numbers too
-    if ((changed || t.status == TargetStatus.under18 || t.status == TargetStatus.tooYoung) && t.notes.isNotEmpty) b.write('. ${t.notes.first}');
+    if ((changed || t.limit == TargetLimit.noDeficit) && t.notes.isNotEmpty) b.write('. ${t.notes.first}');
     return b.toString();
   }
 
-  /// The row to save from [day], carrying the careful answers and typed body data of [cur].
-  MealTarget row(String day, MealTarget? cur, {String? id, String? by}) => targetRow(targets, day, id: id, more: {...carriedOf(cur), if (by != null) 'by': by});
+  /// The row to save from [day], carrying the careful answers, typed body data and training-day
+  /// split switch of [cur]; [splitDays] = today's plan weekdays for a carried split.
+  MealTarget row(String day, MealTarget? cur, {String? id, String? by, List<int>? splitDays}) =>
+      targetRow(targets, day, id: id, more: {...carriedOf(cur), if (by != null) 'by': by}, splitDays: splitDays);
 }
 
 /// The change to [goal] at [rate] (hundredths of a % a week, 0 = usual) for [i].
@@ -220,7 +270,7 @@ Future<GoalChange> saveMealGoal(AppState s, {MealGoal? goal, int? rate, String? 
   if (ch.writesTarget) {
     final today = dayKey(at);
     final same = cur != null && cur.fromDay == today && !cur.onlyDay && cur.extra['by'] != 'ai';
-    await s.repo.meals.setTarget(ch.row(today, cur, id: same ? cur.id : null));
+    await s.repo.meals.setTarget(ch.row(today, cur, id: same ? cur.id : null, splitDays: planWeekdays(s)));
   }
   s.foodChanged();
   return ch;
@@ -230,9 +280,6 @@ Future<GoalChange> saveMealGoal(AppState s, {MealGoal? goal, int? rate, String? 
 
 /// Why a stored target is not shown now.
 enum TargetHidden {
-  /// Not used any more: every age gets targets (kept so older code paths still compile).
-  young,
-
   /// A 'lose' target that is refused now (careful mode, or BMI under 18.5).
   loseRefused,
 }

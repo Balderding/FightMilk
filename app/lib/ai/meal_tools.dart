@@ -3,7 +3,7 @@ import 'package:uuid/uuid.dart';
 import '../meals/entry.dart';
 import '../meals/food.dart';
 import '../meals/nutrition.dart';
-import '../meals/ui/meal_gauge.dart' show TargetHidden, effectiveBook, effectiveTarget, goalChange, inputsNow, targetHiddenWhy;
+import '../meals/ui/meal_gauge.dart' show TargetHidden, effectiveBook, effectiveTarget, goalChange, inputsNow, planWeekdays, targetHiddenWhy;
 import '../ui/app_state.dart';
 import 'log_query.dart' show LogAnswer, LogPeriod, logDay, periodById;
 
@@ -117,8 +117,9 @@ String _slotOf(String w) {
   return x;
 }
 
-/// The meal slot for a time of day (quick commands with no meal named).
-String slotAt(DateTime t) => t.hour < 11 ? 'breakfast' : t.hour < 15 ? 'lunch' : t.hour < 21 ? 'dinner' : 'snack';
+/// The meal slot for a time of day (quick commands with no meal named): the same rule as the
+/// screens' slotNow (meal_ui.dart): before 11 breakfast, before 16 lunch, before 21 dinner.
+String slotAt(DateTime t) => t.hour < 11 ? 'breakfast' : t.hour < 16 ? 'lunch' : t.hour < 21 ? 'dinner' : 'snack';
 
 double? _num(String v) => double.tryParse(v.replaceAll(',', '.'));
 
@@ -286,19 +287,17 @@ MealChange _copy(List<String> low, AppState s, DateTime at) {
 
 /// "food goal ...": the same change as Settings → Meal Plan (saveMealGoal in meal_gauge.dart): a
 /// refused lose saves keep and says so; no targets worked out = the target in use stays as it is
-/// and the words say "target unchanged" (or "no calorie targets").
+/// and the words say "target unchanged".
 MealChange _goal(List<String> low, AppState s, DateTime at) {
   final (g, rate) = _goalWords(low);
   final seen = _seen[s];
   final inputs = seen?.inputs ?? const NutritionInputs();
   final cur = seen?.current;
   final ch = goalChange(inputs, g, rate, hadTarget: effectiveTarget(s, cur) != null);
-  final t = ch.targets;
-  if (t.status == TargetStatus.tooYoung) throw MealToolError(t.notes.join(' '));
   final id = _uuid.v4();
   return MealChange('Meal Plan goal ${ch.words(hide: s.settings.mealHide)}', (s) async {
     await s.saveSettings(s.settings.copyWith(mealGoal: ch.saved.name, mealRate: ch.savedRate));
-    if (ch.writesTarget) await s.repo.meals.setTarget(ch.row(dayKey(DateTime.now()), cur, id: id, by: 'ai'));
+    if (ch.writesTarget) await s.repo.meals.setTarget(ch.row(dayKey(DateTime.now()), cur, id: id, by: 'ai', splitDays: planWeekdays(s)));
     s.foodChanged();
   }, target: ch.writesTarget ? id : null);
 }
@@ -463,7 +462,8 @@ Future<LogAnswer> foodLookUp(AppState s, FoodQuery q, {DateTime? now}) async {
       final parts = q.what == 'all'
           ? [_kcal(t.kcal), if (t.protein != null) 'protein ${_r(t.protein!)} g', if (t.carbs != null) 'carbs ${_r(t.carbs!)} g', if (t.fat != null) 'fat ${_r(t.fat!)} g'].join(', ')
           : nums;
-      return LogAnswer('Target ${dayWords(q.day, at)}: $parts${goal.isEmpty ? '' : ' (goal: $goal)'}.', look);
+      final kind = t.dayKind(q.day);
+      return LogAnswer('Target ${dayWords(q.day, at)}${kind == null ? '' : ' (${dayKindWords(kind)})'}: $parts${goal.isEmpty ? '' : ' (goal: $goal)'}.', look);
   }
 }
 

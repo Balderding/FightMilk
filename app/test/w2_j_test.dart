@@ -63,10 +63,10 @@ void main() {
   tearDown(() => useTheme('dark'));
 
   group('C15 themes', () {
-    test('the dark theme keeps the colours it always had', () {
+    test('the dark theme keeps its colours (accent green since 0.14.4)', () {
       const d = darkPalette;
       expect([d.bg, d.card, d.card2, d.line, d.grid, d.text, d.dim, d.teal, d.onTeal, d.gold, d.green, d.navy, d.sky].map((c) => c.toARGB32()).toList(),
-          [0xFF0F1418, 0xFF182129, 0xFF202C36, 0xFF667C8E, 0xFF2C3A46, 0xFFE8EEF2, 0xFF93A4B1, 0xFF2EC4B6, 0xFF062A27, 0xFFF2C14E, 0xFF7BD389, 0xFF1D3557, 0xFF8ECAE6]);
+          [0xFF0F1418, 0xFF182129, 0xFF202C36, 0xFF667C8E, 0xFF2C3A46, 0xFFE8EEF2, 0xFF93A4B1, 0xFF3FB950, 0xFF06240F, 0xFFF2C14E, 0xFF7BD389, 0xFF1D3557, 0xFF8ECAE6]);
       expect(const Settings().theme, 'dark');
       expect(C.p, same(darkPalette));
     });
@@ -93,8 +93,8 @@ void main() {
       });
     }
 
-    test('only the dark theme has the teal accent', () {
-      for (final p in [lightPalette, contrastPalette]) {
+    test('no theme has a teal accent (owner: no teal in FightMilk; dark is green since 0.14.4)', () {
+      for (final p in [darkPalette, lightPalette, contrastPalette]) {
         for (final c in [p.teal, p.green, p.sky]) {
           final h = hue(c);
           expect(h >= 160 && h <= 190, isFalse, reason: '${p.id}: ${c.toARGB32().toRadixString(16)} is teal ($h)');

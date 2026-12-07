@@ -52,7 +52,7 @@ final Map<String, dynamic> mealSchema = {
       'items': {
         'type': 'object',
         'additionalProperties': false,
-        'required': ['name', 'portion_g', 'household_measure', 'per_100g', 'kcal', 'protein_g', 'carbs_g', 'fat_g', 'fiber_g', 'confidence', 'basis', 'notes'],
+        'required': ['name', 'portion_g', 'household_measure', 'per_100g', 'kcal', 'protein_g', 'carbs_g', 'fat_g', 'fiber_g', 'alcohol_g', 'confidence', 'basis', 'notes'],
         'properties': {
           'name': {'type': 'string', 'description': "Plain food name, e.g. 'white rice, boiled'"},
           'portion_g': {'type': 'number', 'description': 'Estimated edible grams on the plate'},
@@ -63,6 +63,7 @@ final Map<String, dynamic> mealSchema = {
           'carbs_g': {'type': 'number'},
           'fat_g': {'type': 'number'},
           'fiber_g': {'type': 'number', 'description': 'Fibre in grams for the portion; 0 if not known'},
+          'alcohol_g': {'type': 'number', 'description': 'Alcohol in grams for the portion (7 kcal per gram); 0 if none'},
           'confidence': {'type': 'number', 'description': '0 to 1: how sure the food AND the amount are right'},
           'basis': {'type': 'string', 'description': "One short phrase: what the per-100g values assume, e.g. 'cooked, skin off'"},
           'notes': {'type': 'string', 'description': 'Short; empty string if nothing to add'},
@@ -117,6 +118,7 @@ For each separate food you can see:
 - If a brand or restaurant chain is shown or named, use its published values and say so in basis.
 - confidence: 0.9+ only if both the food and the amount are clear; 0.5 when the amount is a rough guess; under 0.3 when you are guessing what the food is.
 - Count what you cannot see but is very likely there (cooking oil, butter, dressing, sauce, sugar in a drink) as its own item with low confidence, or ask about it.
+- For a drink with alcohol give its alcohol in alcohol_g (7 kcal per gram, counted in kcal); 0 for everything else.
 
 Ask at most 3 questions, only ones whose answer changes the total by a meaningful amount (cooking oil, portion eaten, sauce, drink contents). Give 2-4 short answer options for each.
 
@@ -127,11 +129,18 @@ totals = the sum of the items. Use metric units.''';
 const mealShapeHint = '''
 
 Answer with JSON only, no other text, in exactly this shape:
-{"is_food":true,"items":[{"name":"","portion_g":0,"household_measure":"","per_100g":{"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0},"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0,"fiber_g":0,"confidence":0.5,"basis":"","notes":""}],"totals":{"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0},"questions":[{"text":"","options":["",""],"item_name":"","kcal_swing":0}],"image_quality":{"usable":true,"issues":[],"note":""}}''';
+{"is_food":true,"items":[{"name":"","portion_g":0,"household_measure":"","per_100g":{"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0},"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0,"fiber_g":0,"alcohol_g":0,"confidence":0.5,"basis":"","notes":""}],"totals":{"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0},"questions":[{"text":"","options":["",""],"item_name":"","kcal_swing":0}],"image_quality":{"usable":true,"issues":[],"note":""}}''';
+
+/// The most photos in one send (plate + label, or before and after).
+const mealPhotosMax = 3;
 
 /// The text that goes with the photo: what changes per photo stays here, not in the system prompt.
-String mealUserText({String? note, String? slot}) {
-  final b = StringBuffer('Meal photo.');
+/// [photos] > 1: several photos of ONE meal (the words say how to count them).
+String mealUserText({String? note, String? slot, int photos = 1}) {
+  final b = StringBuffer(photos > 1
+      ? 'Meal photos ($photos): all of one meal, e.g. the plate and its label, or before and after. '
+          'Count each food once; if a photo shows what was left over, count only what was eaten.'
+      : 'Meal photo.');
   if (slot != null && slot.trim().isNotEmpty) b.write(' Meal: ${slot.trim()}.');
   final n = (note ?? '').replaceAll(RegExp(r'\s+'), ' ').replaceAll('"', "'").trim();
   if (n.isNotEmpty) b.write(' Note from the person: "${n.length > 300 ? n.substring(0, 300) : n}".');
@@ -160,6 +169,7 @@ For each separate food or drink they mention:
 - If a brand or restaurant chain is named, use its published values and say so in basis.
 - confidence: 0.9+ only if both the food and the amount are clear; 0.5 when the amount is a rough guess; under 0.3 when you are guessing what the food is.
 - Count what is very likely there but not said (cooking oil, butter on toast, milk and sugar in coffee, dressing) as its own item with low confidence, or ask about it.
+- For a drink with alcohol give its alcohol in alcohol_g (7 kcal per gram, counted in kcal); 0 for everything else.
 
 Ask at most 3 questions, only ones whose answer changes the total by a meaningful amount (portion size, cooking oil, sauce, drink contents). Give 2-4 short answer options for each.
 
@@ -246,9 +256,44 @@ class MealPhotoItem {
   bool get lowConfidence => confidence < 0.4;
   bool get checkMe => flags.isNotEmpty;
 
-  /// The same food, another portion: every number follows from the per-100 g values.
+  /// The AI gave numbers for the item but no grams and no per-100 g values: its numbers are for
+  /// the whole portion and stay as they are whatever amount is typed (never a silent 0 kcal).
+  bool get portionLess => kcal100 == 0 && p100 == 0 && c100 == 0 && f100 == 0 && (kcal > 0 || p > 0 || c > 0 || f > 0);
+
+  /// The numbers for [g] grams: from the per-100 g values, or the item's own for [portionLess].
+  double kcalAt(double g) => portionLess ? kcal : kcal100 * g / 100;
+  double pAt(double g) => portionLess ? p : p100 * g / 100;
+  double cAt(double g) => portionLess ? c : c100 * g / 100;
+  double fAt(double g) => portionLess ? f : f100 * g / 100;
+  double? fiberAt(double g) => portionLess ? fiber : (fiber100 == null ? null : fiber100! * g / 100);
+
+  /// The same food, another portion: every number follows from the per-100 g values. A
+  /// [portionLess] item keeps its own numbers, and the first amount given sets its per-100 g values.
   MealPhotoItem withGrams(double g) {
     final x = g < 0 ? 0.0 : g;
+    if (portionLess) {
+      if (x <= 0) return this;
+      final k = 100 / x;
+      return MealPhotoItem(
+        name: name,
+        grams: x,
+        measure: measure,
+        kcal100: kcal * k,
+        p100: p * k,
+        c100: c * k,
+        f100: f * k,
+        kcal: kcal,
+        p: p,
+        c: c,
+        f: f,
+        fiber100: fiber == null ? null : fiber! * k,
+        fiber: fiber,
+        confidence: confidence,
+        basis: basis,
+        notes: notes,
+        flags: flags.difference({MealFlag.portion}),
+      );
+    }
     return MealPhotoItem(
       name: name,
       grams: x,
@@ -472,6 +517,14 @@ MealPhotoItem? _item(Map<String, dynamic> m, List<String> repairs) {
   final fib = fibRaw == null ? null : (grams > 0 ? math.min(nonNeg(fibRaw), grams) : nonNeg(fibRaw));
   final fib100 = fib == null || grams <= 0 ? null : fib * 100 / grams;
 
+  // alcohol for the portion (7 kcal/g): optional too (older replies, own servers). A beer's kcal
+  // is mostly alcohol, so the energy check counts it; with no alcohol_g at all, an alcoholic
+  // drink's kcal above its macros is left as the AI said (never cut to the macros alone).
+  final alcRaw = _num(m['alcohol_g']);
+  final alc = alcRaw == null ? null : (grams > 0 ? math.min(nonNeg(alcRaw), grams) : nonNeg(alcRaw));
+  var a100 = alc == null || grams <= 0 ? 0.0 : alc * 100 / grams;
+  final drinkGuess = alcRaw == null && alcoholicDrink.hasMatch(name) && !_noAlcohol.hasMatch(name);
+
   // the model's own item numbers (only used when the per-100 g values are missing)
   final ownRaw = [_num(m['kcal']), _num(m['protein_g']), _num(m['carbs_g']), _num(m['fat_g'])];
   final own = [for (final v in ownRaw) nonNeg(v)];
@@ -509,29 +562,32 @@ MealPhotoItem? _item(Map<String, dynamic> m, List<String> repairs) {
   var k100 = p100[0], pr100 = p100[1], c100 = p100[2], f100 = p100[3];
 
   // impossible per-100 g values
-  final sum = pr100 + c100 + f100;
+  final sum = pr100 + c100 + f100 + a100;
   if (sum > 100) {
     flags.add(MealFlag.per100);
     final s = 100 / sum;
     pr100 *= s;
     c100 *= s;
     f100 *= s;
-    k100 = math.min(_atwater(pr100, c100, f100), 900);
+    a100 *= s;
+    k100 = math.min(_atwater(pr100, c100, f100) + 7 * a100, 900);
   }
   if (k100 > 900) {
     flags.add(MealFlag.per100);
-    k100 = math.min(_atwater(pr100, c100, f100), 900);
+    k100 = math.min(_atwater(pr100, c100, f100) + 7 * a100, 900);
   }
 
-  // energy check (Atwater) at the portion; fibre and label factors move real kcal ~10 %
-  final atw100 = _atwater(pr100, c100, f100);
+  // energy check (Atwater, alcohol at 7 kcal/g) at the portion; fibre and label factors move
+  // real kcal ~10 %
+  final atw100 = _atwater(pr100, c100, f100) + 7 * a100;
   if (atw100 > 0) {
     final k = k100 * grams / 100, a = atw100 * grams / 100;
-    if ((k - a).abs() > math.max(0.15 * k, 25)) {
+    // an alcoholic drink with no alcohol_g: more kcal than its macros is the alcohol, not a mistake
+    if ((k - a).abs() > math.max(0.15 * k, 25) && !(drinkGuess && k > a)) {
       flags.add(MealFlag.energy);
       k100 = math.min(atw100, 900);
     }
-  } else if (k100 * grams / 100 > 25) {
+  } else if (k100 * grams / 100 > 25 && !drinkGuess) {
     flags.add(MealFlag.energy); // kcal with no macros at all: left as it is, but marked
   }
 
@@ -568,13 +624,22 @@ MealPhotoItem? _item(Map<String, dynamic> m, List<String> repairs) {
   );
 }
 
+/// Names of drinks with alcohol (for replies without alcohol_g).
+final alcoholicDrink = RegExp(
+    r'\b(beers?|lagers?|ales?|stouts?|porters?|ipa|pilsners?|ciders?|wines?|prosecco|champagne|cava|vodka|gin|rum|whiske?y|bourbon|scotch|tequila|brandy|cognac|liqueurs?|sake|cocktails?|margaritas?|mojitos?|spritz|sangria|sherry|mead|martinis?|alcohol|alcoholic)\b',
+    caseSensitive: false);
+final _noAlcohol = RegExp(r'ginger ale|root beer|alcohol[- ]free|non[- ]?alcoholic|zero alcohol|0[.,]0', caseSensitive: false);
+
 double _conf(Object? v, Set<String> flags) {
   var c = _num(v);
   if (c == null) {
     flags.add(MealFlag.missing);
     return 0.3;
   }
-  if (c > 1) {
+  if (c > 1 && c < 2) {
+    c = 1.0; // a small overshoot (1.2) means "sure", not 1.2 % (it was read as 0.012)
+    flags.add(MealFlag.confidence);
+  } else if (c >= 2) {
     c = c / 100; // a 0-100 scale
     flags.add(MealFlag.confidence);
   }
@@ -714,17 +779,19 @@ const _prices = <String, (double, double)>{
 };
 
 /// Rough cost of one 1280 x 960 photo (est.: ~900 prompt tokens, ~600 JSON tokens plus thinking).
-/// Null when the model's price is not known to the app.
-double? mealPhotoCostUsd(AiKind kind, String model, {String effort = mealPhotoEffort}) {
+/// [photos] > 1: the whole send of that many photos (each photo's image tokens, the prompt once,
+/// est. ~200 more answer tokens per extra photo). Null when the model's price is not known to the app.
+double? mealPhotoCostUsd(AiKind kind, String model, {String effort = mealPhotoEffort, int photos = 1}) {
   final pr = _prices[model];
   if (pr == null) return null;
+  final n = photos.clamp(1, mealPhotosMax).toInt();
   final (int image, int out) = switch (kind) {
     AiKind.claude => (claudeImageTokens(1280, 960), switch (effort) { 'low' => 1200, 'medium' => 2400, _ => 4600 }),
     AiKind.openai => (1440, 1600), // 40 x 30 patches x 1.2; ~1000 reasoning tokens at low
     AiKind.gemini => model.startsWith('gemini-2') ? (1032, 600) : (1120, 1400),
     _ => (0, 0),
   };
-  return ((image + 900) * pr.$1 + out * pr.$2) / 1e6;
+  return ((image * n + 900) * pr.$1 + (out + 200 * (n - 1)) * pr.$2) / 1e6;
 }
 
 /// Rough cost of one described meal (~800 prompt tokens, JSON + low thinking out). Null when unknown.
@@ -753,6 +820,19 @@ String mealPhotoCostText(AiKind kind, String model, {String effort = mealPhotoEf
   final cents = usd * 100;
   if (cents < 0.1) return 'under 0.1 US cents per photo';
   return 'about ${cents < 10 ? cents.toStringAsFixed(1) : cents.round()} US cents per photo';
+}
+
+/// The cost of the WHOLE send of [photos] photos, shown on the send preview before anything
+/// goes: "This send (2 photos): about 6.9 US cents in all".
+String mealSendCostText(AiKind kind, String model, int photos, {String effort = mealPhotoEffort}) {
+  final n = photos.clamp(1, mealPhotosMax).toInt();
+  final what = n == 1 ? '1 photo' : '$n photos';
+  if (kind == AiKind.local) return 'This send ($what): free, your own server';
+  final usd = mealPhotoCostUsd(kind, model, effort: effort, photos: n);
+  if (usd == null) return 'This send ($what): cost depends on the model';
+  final cents = usd * 100;
+  if (cents < 0.1) return 'This send ($what): under 0.1 US cents in all';
+  return 'This send ($what): about ${cents < 10 ? cents.toStringAsFixed(1) : cents.round()} US cents in all';
 }
 
 class MealModelChoice {
@@ -865,10 +945,12 @@ Future<bool> serverSeesImages(AiConfig c, http.Client client, {String key = ''})
 // ---------------------------------------------------------------------------------------------
 // The request
 
-/// Sends one cleaned photo to the person's AI and reads the answer. Only call this from the
-/// person's own Analyze tap (after the send preview). [jpeg] should come from
-/// [prepareMealPhoto]; any metadata left is stripped again here. [modelChoice] is the stored
-/// per-feature choice ('' = the Ask AI model). Never throws: problems come back as a result.
+/// Sends one cleaned photo (and up to [mealPhotosMax] - 1 [more] of the same meal, all in ONE
+/// request) to the person's AI and reads the answer. Only call this from the person's own
+/// Analyze tap (after the send preview, which shows every photo and the cost of the whole send).
+/// [jpeg] should come from [prepareMealPhoto]; any metadata left is stripped again here.
+/// [modelChoice] is the stored per-feature choice ('' = the Ask AI model). Never throws:
+/// problems come back as a result.
 Future<MealPhotoResult> analyseMeal(
   AiConfig c,
   Uint8List jpeg, {
@@ -877,11 +959,12 @@ Future<MealPhotoResult> analyseMeal(
   required http.Client client,
   String? slot,
   String modelChoice = '',
+  List<Uint8List> more = const [],
 }) async {
   if (c.isOnDevice || c.isHandoff) return MealPhotoResult.cantSee(cantSeeText);
   final cfg = mealPhotoConfig(c, modelChoice);
   try {
-    final clean = stripJpegMetadata(jpeg);
+    final clean = [stripJpegMetadata(jpeg), for (final m in more.take(mealPhotosMax - 1)) stripJpegMetadata(m)];
     if (cfg.kind == AiKind.local && !await serverSeesImages(cfg, client, key: key)) {
       return MealPhotoResult.cantSee(serverCantSeeText);
     }
@@ -895,9 +978,9 @@ Future<MealPhotoResult> analyseMeal(
       try {
         text = await p.complete(
           mealSystemFor(cfg),
-          mealUserText(note: note, slot: slot),
+          mealUserText(note: note, slot: slot, photos: clean.length),
           schema: mealSchema,
-          images: [AiImage(clean)],
+          images: [for (final b in clean) AiImage(b)],
           effort: mealPhotoEffort,
           maxTokens: maxTokens,
           schemaName: 'meal',

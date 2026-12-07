@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../domain/plan.dart' show weekdayShort;
 import '../../domain/units.dart';
 import '../../ui/app_state.dart';
 import '../../ui/theme.dart';
@@ -12,8 +13,9 @@ import 'meal_ui.dart';
 /// data (asked once, saved to the profile), careful mode, and the disclaimer. Saving turns the
 /// Meal Plan on and sets the targets from today (older days keep theirs).
 ///
-/// Every age gets targets; "lose" is refused below BMI 18.5 and in careful mode (pregnancy, after a birth),
-/// which also adds the extra the maths gives by trimester or breastfeeding.
+/// Everyone gets targets; "lose" is refused below BMI 18.5 and in careful mode (pregnancy, after a birth),
+/// which also adds the extra the maths gives by trimester or breastfeeding. Training-day / rest-day
+/// targets are one switch (off by default, kept with the target).
 class MealSetupScreen extends StatefulWidget {
   final AppState? s;
   const MealSetupScreen({super.key, this.s});
@@ -31,6 +33,7 @@ class _MealSetupScreenState extends State<MealSetupScreen> {
   String? sex; // asked when the profile has none: 'm' | 'f' | '' (rather not say)
   int? trimester;
   bool breastfeeding = false;
+  bool split = false; // training-day / rest-day targets (off by default)
   final months = TextEditingController();
   // while the age box has focus a lone first digit ("3" of "34") is not judged yet
   final ageFocus = FocusNode();
@@ -62,6 +65,7 @@ class _MealSetupScreenState extends State<MealSetupScreen> {
       base = i;
       trimester = c.trimester;
       breastfeeding = c.breastfeeding;
+      split = splitOnOf(cur);
       if (c.months != null) months.text = '${c.months}';
     });
   }
@@ -107,6 +111,7 @@ class _MealSetupScreenState extends State<MealSetupScreen> {
       trimester: trimester,
       breastfeeding: breastfeeding,
       monthsSinceBirth: int.tryParse(months.text.trim()),
+      loggedFatPct: b.loggedFatPct,
     );
   }
 
@@ -137,7 +142,7 @@ class _MealSetupScreenState extends State<MealSetupScreen> {
     ));
     if (t.ok) {
       try {
-        await s.repo.meals.setTarget(targetRow(t, todayKey(), trimester: trimester, breastfeeding: breastfeeding, months: int.tryParse(months.text.trim()), more: typed));
+        await s.repo.meals.setTarget(targetRow(t, todayKey(), trimester: trimester, breastfeeding: breastfeeding, months: int.tryParse(months.text.trim()), more: typed, splitOn: split, splitDays: planWeekdays(s)));
       } on ArgumentError catch (e) {
         if (mounted) toast(context, 'Target not saved: ${e.message}');
       }
@@ -175,10 +180,7 @@ class _MealSetupScreenState extends State<MealSetupScreen> {
                       Expanded(child: Dim(mealDisclaimer, size: 13)),
                     ]),
                   ),
-                  if (t.status == TargetStatus.tooYoung) ...[
-                    const SizedBox(height: 16),
-                    Problem(t.notes),
-                  ] else ...[
+                  ...[
                     if (missing.isNotEmpty || (s.profile?.sex == null)) ...[
                       const Q('About you (asked once, stays on your phone)'),
                       if (missing.contains('weight'))
@@ -290,6 +292,7 @@ class _MealSetupScreenState extends State<MealSetupScreen> {
                     ],
                     const Q('Your targets'),
                     _targets(t, hide),
+                    if (t.ok) _split(t, hide),
                     const SizedBox(height: 16),
                     FilledButton(
                       key: const Key('setupSave'),
@@ -306,11 +309,44 @@ class _MealSetupScreenState extends State<MealSetupScreen> {
     );
   }
 
+  /// The training-day / rest-day switch (off by default) and that split's numbers.
+  Widget _split(NutritionTargets t, bool hide) {
+    final days = planWeekdays(s);
+    final sp = split ? daySplitFor(t, days.length) : null;
+    final note = !split
+        ? null
+        : t.careful
+            ? 'Careful mode keeps every day the same.'
+            : days.isEmpty
+                ? 'This uses your plan weekdays. Pick them in your plan setup ("Train on set weekdays?") and the split starts.'
+                : days.length == 7
+                    ? 'Every day is a plan day, so every day gets the same target.'
+                    : sp == null
+                        ? 'No room for a split at these targets, so every day gets the same target.'
+                        : null;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const SizedBox(height: 8),
+      SwitchListTile(
+        key: const Key('setupSplit'),
+        contentPadding: EdgeInsets.zero,
+        value: split,
+        onChanged: (v) => setState(() => split = v),
+        title: const Text('More on training days, less on rest days'),
+        subtitle: const Dim('Plan days get more calories, all of it carbs; the other days a little less. The week\'s total stays the same.', size: 12),
+      ),
+      if (sp != null)
+        Text(
+          hide
+              ? 'Training days: ${days.map((d) => weekdayShort[d - 1]).join(', ')}. Numbers are hidden.'
+              : 'Training days (${days.map((d) => weekdayShort[d - 1]).join(', ')}): ${fmtKcal(sp.trainKcal)} kcal, carbs ${sp.trainCarbs} g · rest days: ${fmtKcal(sp.restKcal)} kcal, carbs ${sp.restCarbs} g',
+          key: const Key('setupSplitNumbers'),
+        ),
+      if (note != null) Dim(note, size: 12),
+    ]);
+  }
+
   Widget _targets(NutritionTargets t, bool hide) {
     switch (t.status) {
-      case TargetStatus.under18:
-      case TargetStatus.tooYoung:
-        return Problem(t.notes);
       case TargetStatus.needMore:
         return Dim('Targets show here once your ${t.missing.join(', ')} ${t.missing.length == 1 ? 'is' : 'are'} filled in.', size: 14);
       case TargetStatus.ok:

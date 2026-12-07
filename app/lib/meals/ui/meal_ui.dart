@@ -1,4 +1,7 @@
+import 'dart:convert' show jsonEncode;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 
 import '../../ui/app_state.dart';
 import '../../ui/theme.dart';
@@ -22,8 +25,15 @@ export '../food.dart' show entryFoodId, foodOfMine;
 /// open them without passing the app around; tests pass `s:` instead.
 AppState? mealApp;
 
-/// Called by Home once the app is loaded.
-void bindMealApp(AppState s) => mealApp = s;
+/// Home's way to show its Meals tab: the Food today card and the tablet rail switch to the tab
+/// instead of pushing a second Meal Plan page. Null before Home (and in tests): they push a page.
+void Function()? showMealsTab;
+
+/// Called by Home once the app is loaded (with [showTab], its Meals tab switch).
+void bindMealApp(AppState s, {void Function()? showTab}) {
+  mealApp = s;
+  showMealsTab = showTab;
+}
 
 /// The app for a Meal Plan widget: its own [s], else the bound one.
 AppState appFor(AppState? s) {
@@ -46,6 +56,14 @@ const slotIcon = {'breakfast': Icons.free_breakfast_outlined, 'lunch': Icons.lun
 String slotNow([DateTime? now]) {
   final h = (now ?? DateTime.now()).hour;
   return h < 11 ? 'breakfast' : (h < 16 ? 'lunch' : (h < 21 ? 'dinner' : 'snack'));
+}
+
+/// The slot the home's one-tap adds (Again row, Quick add) go to: [slotNow], except a late
+/// dinner: from 21:00 to midnight with today's dinner still empty, it is dinner, not a snack.
+String homeSlot({required bool dinnerLogged, DateTime? now}) {
+  final n = now ?? DateTime.now();
+  final s = slotNow(n);
+  return s == 'snack' && n.hour >= 21 && !dinnerLogged ? 'dinner' : s;
 }
 
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -142,7 +160,8 @@ class TargetBar extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Wrap(spacing: 8, alignment: WrapAlignment.spaceBetween, children: [
             Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
-            Text(words, style: TextStyle(color: over ? C.text : C.dim)),
+            // the same dim colour above target as below it: plain words, never a highlight
+            Text(words, style: TextStyle(color: C.dim)),
           ]),
           if (part != null) ...[
             const SizedBox(height: 3),
@@ -185,6 +204,8 @@ class TotalsBlock extends StatelessWidget {
         TargetBar(label: 'Protein', value: totals.p, target: t?.protein),
         TargetBar(label: 'Carbs', value: totals.c, target: t?.carbs),
         TargetBar(label: 'Fat', value: totals.f, target: t?.fat),
+        // fibre: the amount only, no target and no bar
+        TargetBar(key: const Key('totalsFibre'), label: 'Fibre', value: totals.fiber),
       ],
     ]);
   }
@@ -233,16 +254,28 @@ String portionLabel(Portion p) => p.label == 'typical portion' ? 'usual portion 
 // ---------------------------------------------------------------------------------------------
 // Writes with Undo
 
-/// Shows "<msg>" with an Undo button for a few seconds.
+/// Shows "<msg>" with an Undo button for a few seconds. The bar is read out by TalkBack as it
+/// comes; after Undo, "Undone: <msg>" is read out too (nothing happens without a screen reader).
 void undoSnack(BuildContext context, String msg, Future<void> Function() undo) {
   final m = ScaffoldMessenger.of(context);
+  final view = View.maybeOf(context);
+  final dir = Directionality.maybeOf(context) ?? TextDirection.ltr;
   m.hideCurrentSnackBar();
   m.showSnackBar(SnackBar(
-    content: Text(msg),
+    content: Text(msg), // a SnackBar is a live region: TalkBack reads it as it comes
     duration: const Duration(seconds: 6),
-    action: SnackBarAction(label: 'Undo', onPressed: () => undo()),
+    action: SnackBarAction(
+      label: 'Undo',
+      onPressed: () async {
+        await undo();
+        if (view != null) SemanticsService.sendAnnouncement(view, undoneWords(msg), dir).ignore();
+      },
+    ),
   ));
 }
+
+/// What TalkBack says after an Undo.
+String undoneWords(String msg) => 'Undone: $msg';
 
 /// Logs [l] (one batch when more than one), tells the app and offers Undo.
 Future<List<MealEntry>> logWithUndo(BuildContext context, AppState s, List<MealEntry> l, {String? what}) async {
@@ -337,4 +370,60 @@ Future<String?> pickDay(BuildContext context, {String? exclude, String title = '
       ]),
     ),
   );
+}
+
+/// The meal a person picks for [what] (a long press on an Again chip): one tap on a meal.
+Future<String?> pickSlot(BuildContext context, String what, {String? current}) => showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: C.card,
+      builder: (c) => SafeArea(
+        child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(12), children: [
+          Padding(padding: const EdgeInsets.all(4), child: Text('Add $what to which meal?', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+          for (final sl in mealSlots)
+            ListTile(
+              key: Key('pickSlot_$sl'),
+              leading: Icon(slotIcon[sl]),
+              title: Text(slotLabel[sl]!),
+              selected: sl == current,
+              onTap: () => Navigator.pop(c, sl),
+            ),
+        ]),
+      ),
+    );
+
+// ---------------------------------------------------------------------------------------------
+// "Partly logged" days (left out of the estimate)
+
+/// The mark on a day's entries (the entry's `json` overflow): its value is the day it was set
+/// for, so a copy or a move to another day does not carry it there. No schema change; it goes
+/// into backups with the entries.
+const partlyMark = 'partly';
+
+/// True when [entries] (one day's) are marked "Partly logged".
+bool dayPartly(String day, List<MealEntry> entries) => entries.any((e) => e.extra[partlyMark] == day);
+
+/// Marks (or unmarks) every entry of [day] as "Partly logged", in one transaction.
+Future<void> setDayPartly(AppState s, String day, bool on) async {
+  final entries = await s.repo.meals.day(day);
+  await s.repo.db.transaction((t) async {
+    for (final e in entries) {
+      final x = Map<String, dynamic>.from(e.extra);
+      if (on) {
+        x[partlyMark] = day;
+      } else {
+        x.remove(partlyMark);
+      }
+      await t.update('meal_entry', {'json': x.isEmpty ? '{}' : jsonEncode(x)}, where: 'id = ?', whereArgs: [e.id]);
+    }
+  });
+  s.foodChanged();
+}
+
+/// The days from [from] to [to] marked "Partly logged" (the estimate leaves them out:
+/// `DayIntake(..., complete: false)`).
+Future<Set<String>> partlyDays(AppState s, String from, String to) async {
+  // the mark's value is the row's own day: {"partly":"2026-12-07"}
+  final rows = await s.repo.db.rawQuery(
+      "SELECT DISTINCT day FROM meal_entry WHERE day BETWEEN ? AND ? AND json LIKE '%\"$partlyMark\":\"' || day || '\"%'", [from, to]);
+  return {for (final r in rows) r['day'] as String};
 }

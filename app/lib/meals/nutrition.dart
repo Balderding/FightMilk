@@ -13,7 +13,7 @@
 /// Life outside the gym (research 1.3, 1.4): 1.2 sedentary, 1.375 lightly active, 1.55 moderately
 ///    active (the usual multipliers, capped at 1.55 because training is added on its own).
 /// Training (research 1.4): net kcal = (MET - 1) x kg x hours, the last 7 days summed and / 7.
-///    MET, 2024 Adult Compendium: 3.5 lifting (02054, default), 5.0 heavy squat/deadlift day
+///    MET, 2024 Compendium of Physical Activities: 3.5 lifting (02054, default), 5.0 heavy squat/deadlift day
 ///    (02052), 5.8 circuit or supersets (02055), 6.0 vigorous (02050), 3.0 bodyweight (02056).
 /// Estimate from the logs (research 2.2, 2.3)
 ///  - 7700 kcal per kg of weight change (Hall & Chow 2013: fine for recent, modest changes).
@@ -49,8 +49,19 @@
 ///    meant to change). Added kcal (National Academies): trimester 1 +0, 2 +340, 3 +452;
 ///    breastfeeding +330 (months 0-6), +400 (months 7-12). Protein at most 2.0 g/kg.
 ///  - "Lose" is refused under BMI 18.5.
-///  - Under 18: no calorie or macro targets, plain guidance only. Under 13: the meal part is
-///    not offered (est.).
+///  - "Lose" when the floor is at or above maintenance: no calorie gap is possible, so the target
+///    is maintenance (never under the resting estimate) and the words say so (M5).
+/// M5 evidence tweaks (work/PLAN-MEALS-M5-2026-12-07.md)
+///  - Losing with a body fat % known: protein ~2.6 g per kg of lean mass (Helms et al. 2014:
+///    2.3-3.1 g/kg lean for lean lifters cutting), never under the goal's own g/kg rule and at
+///    most 2.4 g/kg of the protein weight (est.). Not in careful mode, not over the person's pick.
+///  - A loss rate above 0.7 %/week adds a plain line: a slower pace keeps more muscle.
+///  - Carb floor: about 2 g/kg of the protein weight when the kcal allow it (fat gives way to its
+///    minimum first), never under 50 g; with too few kcal it is the old 50 g.
+///  - Training-day / rest-day targets (opt-in, kept with the target, see [daySplitFor]): plan
+///    weekdays get more kcal (all of it carbs), the other days less, the week's total the same.
+///  - Protein per meal: about 0.4 g/kg of the protein weight (Schoenfeld & Aragon 2018), a plain
+///    fill only, never a "too much".
 /// On track (research 4): the trend's rate against the plan, band +-0.15 %/week (+-0.1 for an
 ///    advanced gain and for keep); "logs and weight disagree" when the weight is on plan while
 ///    logged food is more than 15 % from the target (est., this file).
@@ -76,12 +87,17 @@ const loseBmiFloor = 18.5;
 const proteinMin = 1.6, proteinMax = 2.2;
 const fatMinPerKg = 0.6, fatMinPart = 0.20, fatDefaultPart = 0.25;
 const minCarbsG = 50.0;
+const carbFloorPerKg = 2.0; // M5: the carb floor when the kcal allow it
+const leanProteinPerKg = 2.6, leanProteinCapPerKg = 2.4; // M5: losing with a body fat % known
+const fastLossPct = 0.7; // M5: above this loss rate a plain "slower keeps more muscle" line
+const mealProteinPerKg = 0.4; // M5: protein per meal, g per kg of the protein weight
+const splitGapPart = 0.15; // M5: training day minus rest day, part of the day's kcal (est.)
 
 /// Shown under every screen with these numbers (research 4).
 const estimateFooter = 'Estimates from your logs, not medical advice.';
 
 /// Shown once when the Meal Plan is turned on, and in Settings (research 5.4).
-const mealDisclaimer = 'This is a general estimate for healthy adults. It isn\'t medical advice. If you have diabetes '
+const mealDisclaimer = 'This is a general estimate for healthy people. It isn\'t medical advice. If you have diabetes '
     '(especially using insulin, as carb numbers here are not for dosing), kidney disease (high-protein targets may not '
     'suit you), heart or liver disease, a past eating disorder, or take medicines that affect weight or appetite '
     '(including GLP-1 medicines), check targets with your doctor.';
@@ -533,6 +549,10 @@ class NutritionInputs {
   /// The person's own protein pick in g/kg; held to the allowed range.
   final double? proteinPerKg;
 
+  /// The newest logged body fat % (M5): only for the lean-mass protein while losing; the resting
+  /// estimate stays as it is unless [fatPct] is fed in.
+  final double? loggedFatPct;
+
   const NutritionInputs({
     this.kg,
     this.heightCm,
@@ -548,6 +568,7 @@ class NutritionInputs {
     this.breastfeeding = false,
     this.monthsSinceBirth,
     this.proteinPerKg,
+    this.loggedFatPct,
   });
 
   /// From what the person typed in their own units: [weight] in [bodyUnit] (stone as a decimal,
@@ -593,6 +614,15 @@ class NutritionInputs {
   bool get _ageOk => age != null && age! > 0 && age! <= 120;
   bool get _fatOk => fatPct != null && fatPct!.isFinite && fatPct! >= 3 && fatPct! <= 60;
 
+  /// The body fat % for the lean-mass protein: [fatPct], else [loggedFatPct]; null when neither
+  /// is a body fat % (3-60).
+  double? get leanFatPct {
+    for (final v in [fatPct, loggedFatPct]) {
+      if (v != null && v.isFinite && v >= 3 && v <= 60) return v;
+    }
+    return null;
+  }
+
   /// What is still to ask for: 'weight', 'height', 'age'.
   List<String> get missing => [if (!_kgOk) 'weight', if (!_heightOk) 'height', if (!_ageOk) 'age'];
 
@@ -629,16 +659,11 @@ enum TargetStatus {
 
   /// Something to ask first: see [NutritionTargets.missing].
   needMore,
-
-  /// Under 18: no calorie or macro targets; logging stays.
-  under18,
-
-  /// Under 13: the meal part is not offered.
-  tooYoung,
 }
 
-/// Which rule held the target back.
-enum TargetLimit { none, floor, deficitCap, surplusCap }
+/// Which rule held the target back. [noDeficit]: "lose" with the floor at or above maintenance,
+/// so the target is maintenance (no calorie gap is possible).
+enum TargetLimit { none, floor, deficitCap, surplusCap, noDeficit }
 
 class NutritionTargets {
   final TargetStatus status;
@@ -651,6 +676,16 @@ class NutritionTargets {
   /// kcal a day, rounded to 10; grams rounded to 5. Null unless [status] is ok.
   final int? kcal, proteinG, carbsG, fatG;
   final int? maintenanceKcal, restingKcal;
+
+  /// The lowest day target the app sets ([kcalFloor], rounded up to 10): a rest day of a
+  /// training-day split never goes under it.
+  final int? floorKcal;
+
+  /// The weight protein is counted on (see [proteinKg]), kg: the per-meal protein uses it.
+  final double? proteinKgRef;
+
+  /// The carb floor the macros kept, g (see [carbFloorG]): a rest day's carbs never go under it.
+  final int? carbFloor;
 
   /// The maintenance figure came from the logs, not the formula.
   final bool adaptive;
@@ -680,6 +715,9 @@ class NutritionTargets {
     this.fatG,
     this.maintenanceKcal,
     this.restingKcal,
+    this.floorKcal,
+    this.proteinKgRef,
+    this.carbFloor,
     this.adaptive = false,
     this.limit = TargetLimit.none,
     this.plannedPctPerWeek = 0,
@@ -690,7 +728,15 @@ class NutritionTargets {
   });
 
   bool get ok => status == TargetStatus.ok;
+
+  /// Protein to aim for at each meal, g (rounded to 5), or null without targets. A plain fill on
+  /// each meal header; never a "too much".
+  int? get mealProteinG => ok && proteinKgRef != null ? mealProteinFor(proteinKgRef!) : null;
 }
+
+/// Protein per meal for a protein weight of [refKg] (see [proteinKg]): 0.4 g/kg, rounded to 5, at
+/// least 10 g.
+int mealProteinFor(double refKg) => refKg.isFinite && refKg > 0 ? math.max(10, _round5(mealProteinPerKg * refKg)) : 10;
 
 int roundKcal(double v) => (v / 10).round() * 10;
 int _round5(double v) => (v / 5).round() * 5;
@@ -722,16 +768,26 @@ double proteinPerKgFor(MealGoal goal, double ratePct, {bool careful = false, dou
 /// The weight protein is counted on: body weight, or the weight at BMI 25 when BMI is over 30.
 double proteinKg(double kg, double heightCm) => bmiOf(kg, heightCm) > 30 ? 25 * math.pow(heightCm / 100, 2).toDouble() : kg;
 
+/// The carb floor, g: 2 g/kg of the protein weight [ref] when [kcal] leave that much after
+/// [proteinG] and the fat minimum [fatMinG]; less when they don't, never under 50 g (M5).
+double carbFloorG(int kcal, double ref, double proteinG, double fatMinG) {
+  final room = (kcal - 4 * proteinG - 9 * fatMinG) / 4;
+  return math.max(minCarbsG, math.min(carbFloorPerKg * ref, room));
+}
+
 /// Grams for a kcal target: protein by body weight, fat 25 % of kcal (never under 0.6 g/kg nor
 /// 20 % of kcal), carbs the rest. Grams are rounded to 5, so 4P + 4C + 9F is within 10 of [kcal].
-({int proteinG, int carbsG, int fatG}) macrosFor(int kcal, {required double kg, required double heightCm, required double proteinPerKg}) {
+/// [proteinG] (grams) replaces the g/kg rule when given (the lean-mass rule; still at least
+/// 1.6 g/kg).
+({int proteinG, int carbsG, int fatG}) macrosFor(int kcal, {required double kg, required double heightCm, required double proteinPerKg, double? proteinG}) {
   final ref = proteinKg(kg, heightCm);
   final pMin = proteinMin * ref;
   final fMin = math.max(fatMinPerKg * kg, fatMinPart * kcal / 9);
-  var p = math.max(proteinPerKg * ref, pMin);
+  var p = math.max(proteinG ?? proteinPerKg * ref, pMin);
   var f = math.max(fatDefaultPart * kcal / 9, fMin);
   // too little left for carbs: fat gives way first, down to its minimum, then protein down to 1.6 g/kg
-  if (kcal - 4 * p - 9 * f < 4 * minCarbsG) f = math.max(fMin, (kcal - 4 * p - 4 * minCarbsG) / 9);
+  final cMin = carbFloorG(kcal, ref, p, fMin);
+  if (kcal - 4 * p - 9 * f < 4 * cMin) f = math.max(fMin, (kcal - 4 * p - 4 * cMin) / 9);
   if (kcal - 4 * p - 9 * f < 0) p = math.max(pMin, (kcal - 9 * f) / 4);
   var pg = _round5(p), fg = _round5(f);
   if (pg < pMin - 1e-9) pg += 5;
@@ -745,6 +801,10 @@ const _carefulWords = 'General guide; your midwife or doctor may advise differen
 const _carefulLoseWords = 'Gradual weight change after birth is common; ask your health visitor or doctor before aiming to lose.';
 const _carefulGoalWords = 'While careful mode is on, the target stays at keeping your weight steady.';
 const _noSexWords = 'No sex is set, so the estimate uses the middle of the two equations.';
+const _noDeficitWords = 'No calorie gap is possible here: the lowest target this app sets is not below your maintenance estimate, so your target is set to maintenance.';
+
+/// The plain line for a loss rate above 0.7 % a week (M5).
+const fastLossWords = 'At this pace some muscle may go with the fat; a slower pace keeps more of it.';
 
 /// The day's targets for [i] and a goal. [ratePct] is % of body weight a week (null = the usual
 /// rate for the goal and training age); it is held inside the goal's range.
@@ -792,15 +852,27 @@ NutritionTargets targetsFor(NutritionInputs i, MealGoal goal, {double? ratePct})
     target = tdee * (1 + maxSurplusPart);
     limit = TargetLimit.surplusCap;
   }
-  if (target < floor) {
-    target = floor;
-    limit = TargetLimit.floor;
+  // "lose" with the floor at or above maintenance: the floor would be a surplus, so no gap is
+  // possible and the target is maintenance (never under the resting estimate)
+  final noDeficit = g == MealGoal.lose && floor >= tdee;
+  int kcal;
+  if (noDeficit) {
+    limit = TargetLimit.noDeficit;
+    kcal = roundKcal(math.max(tdee, resting));
+    if (kcal < resting - 1e-9) kcal += 10;
+  } else {
+    if (target < floor) {
+      target = floor;
+      limit = TargetLimit.floor;
+    }
+    kcal = roundKcal(target);
+    if (kcal < floor - 1e-9) kcal += 10; // rounding never takes it under the floor
   }
-  var kcal = roundKcal(target);
-  if (kcal < floor - 1e-9) kcal += 10; // rounding never takes it under the floor
   if (careful && kcal < roundKcal(tdee)) kcal = roundKcal(tdee); // nor into a deficit in careful mode
 
   switch (limit) {
+    case TargetLimit.noDeficit:
+      notes.add(_noDeficitWords);
     case TargetLimit.floor:
       notes.add('We set your target to ${fmtKcal(kcal)} because going lower isn\'t something this app supports.${g == MealGoal.lose ? ' Your rate will be slower.' : ''}');
     case TargetLimit.deficitCap:
@@ -809,10 +881,22 @@ NutritionTargets targetsFor(NutritionInputs i, MealGoal goal, {double? ratePct})
       notes.add('We set your target to ${fmtKcal(kcal)}: this app keeps the extra to a fifth of your maintenance estimate. Your rate will be slower.');
     case TargetLimit.none:
   }
+  if (g == MealGoal.lose && rate > fastLossPct + 1e-9) notes.add(fastLossWords);
   if (careful) notes.add(_carefulWords);
   if (sex == SexEq.average && !(i._fatOk)) notes.add(_noSexWords);
 
-  final m = macrosFor(kcal, kg: kg, heightCm: cm, proteinPerKg: proteinPerKgFor(g, rate, careful: careful, own: i.proteinPerKg));
+  final ppk = proteinPerKgFor(g, rate, careful: careful, own: i.proteinPerKg);
+  final ref = proteinKg(kg, cm);
+  // losing with a body fat % known (not careful, no own pick): ~2.6 g per kg of lean mass, never
+  // under the goal's rule, at most 2.4 g/kg of the protein weight
+  final fat = i.leanFatPct;
+  final lean = g == MealGoal.lose && !careful && i.proteinPerKg == null && fat != null
+      ? math.min(leanProteinCapPerKg * ref, math.max(ppk * ref, leanProteinPerKg * kg * (1 - fat / 100)))
+      : null;
+  final m = macrosFor(kcal, kg: kg, heightCm: cm, proteinPerKg: ppk, proteinG: lean);
+  final fMin = math.max(fatMinPerKg * kg, fatMinPart * kcal / 9);
+  var floorKcal = roundKcal(floor);
+  if (floorKcal < floor - 1e-9) floorKcal += 10;
   return NutritionTargets(
     status: TargetStatus.ok,
     goal: g,
@@ -823,6 +907,9 @@ NutritionTargets targetsFor(NutritionInputs i, MealGoal goal, {double? ratePct})
     fatG: m.fatG,
     maintenanceKcal: roundKcal(tdee),
     restingKcal: roundKcal(resting),
+    floorKcal: floorKcal,
+    proteinKgRef: ref,
+    carbFloor: carbFloorG(kcal, ref, m.proteinG.toDouble(), fMin).ceil(),
     adaptive: useAdaptive,
     limit: limit,
     plannedPctPerWeek: g == MealGoal.keep ? 0 : (kcal - extra - tdee) * 7 / kcalPerKg / kg * 100,
@@ -832,6 +919,35 @@ NutritionTargets targetsFor(NutritionInputs i, MealGoal goal, {double? ratePct})
     notes: notes,
   );
 }
+
+// ---------- training-day / rest-day targets (M5) ----------
+
+/// The training-day and rest-day numbers for targets [t] with [trainDays] plan days a week, or null
+/// (no targets, careful mode, no plan days or every day one, or no room for a split).
+/// Training days get [splitGapPart] of the day's kcal more than rest days, all of it carbs;
+/// protein and fat stay. The week's total stays the day target x 7 (within rounding), so the
+/// estimate from the logs stays valid. A rest day never goes under [NutritionTargets.floorKcal]
+/// nor its carbs under [NutritionTargets.carbFloor]; a training day's carbs stay within the
+/// target limit (1,000 g).
+({int trainKcal, int trainCarbs, int restKcal, int restCarbs})? daySplitFor(NutritionTargets t, int trainDays) {
+  if (!t.ok || t.careful || trainDays < 1 || trainDays > 6) return null;
+  final base = t.kcal!, carbs = t.carbsG!;
+  final n = trainDays, r = 7 - n;
+  final floorKcal = t.floorKcal ?? 0, carbFloor = t.carbFloor ?? minCarbsG.ceil();
+  // the rest-day drop: its share of the gap, held by the floor, the carb floor and the 1,000 g limit
+  final drop = [splitGapPart * base * n / 7, (base - floorKcal).toDouble(), 4.0 * (carbs - carbFloor), 4.0 * (1000 - carbs) * n / r].reduce(math.min);
+  final restDrop = (drop / 10).floor() * 10; // to 10, rounded down: never under the floors
+  if (restDrop < 10) return null;
+  final trainAdd = roundKcal(restDrop * r / n); // n x add = r x drop: the week stays the same
+  if (trainAdd < 10) return null;
+  var restCarbs = _round5(carbs - restDrop / 4);
+  if (restCarbs < carbFloor) restCarbs += 5;
+  final trainCarbs = math.min(1000, _round5(carbs + trainAdd / 4));
+  return (trainKcal: base + trainAdd, trainCarbs: trainCarbs, restKcal: base - restDrop, restCarbs: restCarbs);
+}
+
+/// Words for a day's kind: "a training day" / "a rest day".
+String dayKindWords(String? kind) => switch (kind) { 'train' => 'a training day', 'rest' => 'a rest day', _ => '' };
 
 // ---------- on track ----------
 

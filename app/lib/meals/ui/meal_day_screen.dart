@@ -4,6 +4,7 @@ import '../../ui/app_state.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../entry.dart';
+import 'meal_protein_fill.dart';
 import '../nutrition.dart' show estimateFooter;
 import 'meal_add_screen.dart';
 import 'meal_entry_sheet.dart';
@@ -118,7 +119,8 @@ class MealDayView extends StatelessWidget {
   final AppState s;
   final String day;
   final List<Widget> header;
-  const MealDayView({super.key, required this.s, required this.day, this.header = const []});
+  final bool partlySwitch; // the "Partly logged" switch (the day screen; not the home)
+  const MealDayView({super.key, required this.s, required this.day, this.header = const [], this.partlySwitch = true});
 
   Future<_DayData> _load() async {
     final r = s.repo.meals;
@@ -155,10 +157,20 @@ class MealDayView extends StatelessWidget {
                       const Padding(padding: EdgeInsets.only(top: 4), child: Dim(updateGoalWords, size: 12, key: Key('updateGoalNote')))
                     else if (target == null && !hide)
                       const Padding(padding: EdgeInsets.only(top: 4), child: Dim('No target for this day.', size: 12)),
+                    // a day not fully logged: the estimate of what you burn leaves it out
+                    if (partlySwitch && d.entries.isNotEmpty)
+                      SwitchListTile(
+                        key: const Key('dayPartly'),
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Partly logged'),
+                        subtitle: const Dim('Not everything eaten is here. The estimate leaves this day out.', size: 12),
+                        value: dayPartly(day, d.entries),
+                        onChanged: (v) => setDayPartly(s, day, v),
+                      ),
                   ]),
                 ),
               ),
-              for (final sl in mealSlots) _Slot(s: s, day: day, slot: sl, entries: [for (final e in d.entries) if (e.slot == sl) e], hide: hide),
+              for (final sl in mealSlots) _Slot(s: s, day: day, slot: sl, entries: [for (final e in d.entries) if (e.slot == sl) e], hide: hide, target: target),
               if (!hide) const Padding(padding: EdgeInsets.fromLTRB(16, 12, 16, 0), child: Dim(estimateFooter, size: 12)),
             ]);
           },
@@ -171,7 +183,8 @@ class _Slot extends StatelessWidget {
   final String day, slot;
   final List<MealEntry> entries;
   final bool hide;
-  const _Slot({required this.s, required this.day, required this.slot, required this.entries, required this.hide});
+  final MealTarget? target; // for the protein-per-meal fill
+  const _Slot({required this.s, required this.day, required this.slot, required this.entries, required this.hide, this.target});
 
   @override
   Widget build(BuildContext context) {
@@ -190,6 +203,7 @@ class _Slot extends StatelessWidget {
               if (!hide && entries.isNotEmpty) Text(kcalText(kcal), style: TextStyle(color: C.dim)),
               // protein per meal (spread over the day's meals helps more than one big one)
               if (!hide && entries.isNotEmpty) Text('${gramsText(protein)} protein', key: Key('slotProtein_$slot'), style: TextStyle(color: C.dim)),
+              if (!hide && entries.isNotEmpty && target?.mealProtein != null) MealProteinFill(protein: protein, goal: target!.mealProtein!),
             ]),
           ),
           IconButton(

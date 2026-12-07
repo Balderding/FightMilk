@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import '../../ai/ai.dart';
 import '../../ai/meal_photo.dart';
 import '../../ui/app_state.dart';
+import '../../ui/settings_screen.dart' show SettingsScreen;
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../entry.dart';
@@ -23,9 +24,18 @@ import 'meal_ui.dart';
 /// How a photo is made ready to send (tests swap it: the real one runs on a background isolate).
 Future<Uint8List> Function(Uint8List) prepareMealPhotoForSend = prepareMealPhotoInBackground;
 
-/// The analysis call (tests swap it).
-Future<MealPhotoResult> Function(AiConfig c, Uint8List jpeg, {String? note, required String key, required http.Client client, String? slot, String modelChoice}) analyseMealPhoto =
-    (c, jpeg, {note, required key, required client, slot, modelChoice = ''}) => analyseMeal(c, jpeg, note: note, key: key, client: client, slot: slot, modelChoice: modelChoice);
+/// The analysis call (tests swap it). [photos]: 1 to [mealPhotosMax] cleaned photos of one meal,
+/// sent together in one request.
+Future<MealPhotoResult> Function(AiConfig c, List<Uint8List> photos, {String? note, required String key, required http.Client client, String? slot, String modelChoice}) analyseMealPhoto =
+    (c, photos, {note, required key, required client, slot, modelChoice = ''}) =>
+        analyseMeal(c, photos.first, more: photos.skip(1).toList(), note: note, key: key, client: client, slot: slot, modelChoice: modelChoice);
+
+/// Opens the Ask AI settings from the "not set up" screen (tests swap it). The screen checks
+/// again when the person comes back.
+Future<void> Function(BuildContext context, AppState s) openAskAiSettings = (context, s) => Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => Scaffold(appBar: AppBar(title: const Text('Settings')), body: SettingsScreen(s: s))),
+    );
 
 /// The analysis call for a meal in words (tests swap it).
 Future<MealPhotoResult> Function(AiConfig c, String words, {String? note, required String key, required http.Client client, String? slot, String modelChoice}) analyseMealText =
@@ -131,11 +141,19 @@ class _Row {
   /// Added by hand and not in the food list: its calories have to be typed (never a silent 0).
   bool get typed => ai == null && !fromList;
   bool get needsKcal => typed && readNum(kcalBox.text) == null;
-  double get kcal => fromList ? match!.kcalFor(g) : (ai == null ? (readNum(kcalBox.text) ?? 0) : ai!.kcal100 * g / 100);
-  double get p => fromList ? match!.proteinFor(g) : (ai == null ? 0 : ai!.p100 * g / 100);
-  double get c => fromList ? match!.carbsFor(g) : (ai == null ? 0 : ai!.c100 * g / 100);
-  double get f => fromList ? match!.fatFor(g) : (ai == null ? 0 : ai!.f100 * g / 100);
-  double? get fiber => fromList ? match!.fiberFor(g) : (ai?.fiber100 == null ? null : ai!.fiber100! * g / 100);
+  // an AI item with no per-100 g values keeps its own numbers (kcalAt), never 0 kcal on the quiet
+  double get kcal => fromList ? match!.kcalFor(g) : (ai == null ? (readNum(kcalBox.text) ?? 0) : ai!.kcalAt(g));
+  double get p => fromList ? match!.proteinFor(g) : (ai == null ? 0 : ai!.pAt(g));
+  double get c => fromList ? match!.carbsFor(g) : (ai == null ? 0 : ai!.cAt(g));
+  double get f => fromList ? match!.fatFor(g) : (ai == null ? 0 : ai!.fAt(g));
+  double? get fiber => fromList ? match!.fiberFor(g) : ai?.fiberAt(g);
+
+  /// What the AI said its numbers assume, kept with the entry when its numbers are used.
+  Map<String, dynamic> get extra {
+    if (ai == null || fromList) return const {};
+    String cut(String x) => x.length > 200 ? x.substring(0, 200) : x;
+    return {if (ai!.basis.isNotEmpty) 'ai_basis': cut(ai!.basis), if (ai!.notes.isNotEmpty) 'ai_notes': cut(ai!.notes)};
+  }
   double get spread => ai?.spread ?? 0.3;
 
   void dispose() {
@@ -157,7 +175,9 @@ Food? matchFood(FoodList list, String name, {double? kcal100}) {
 class _MealPhotoScreenState extends State<MealPhotoScreen> {
   late final AppState s = appFor(widget.s);
   late _Stage stage = widget.blocked != null ? _Stage.blocked : (widget.words ? _Stage.preview : _Stage.preparing);
-  Uint8List? jpeg;
+  late String? blockedWhy = widget.blocked; // null after the person set up Ask AI from here
+  final photos = <Uint8List>[]; // cleaned, in the order they are sent (at most mealPhotosMax)
+  bool adding = false; // a photo being taken or made ready
   late final said = TextEditingController(text: widget.said);
   String problem = '';
   final note = TextEditingController();
@@ -194,7 +214,7 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
       final b = await prepareMealPhotoForSend(widget.original!);
       if (!mounted) return;
       setState(() {
-        jpeg = b;
+        photos.add(b);
         stage = _Stage.preview;
       });
     } catch (e) {
@@ -204,6 +224,42 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
         stage = _Stage.problem;
       });
     }
+  }
+
+  /// Another photo of the same meal (a label, the leftovers): taken or picked, then cleaned like
+  /// the first. Nothing is sent: it only joins the send preview.
+  Future<void> _addPhoto(bool camera) async {
+    if (adding || photos.length >= mealPhotosMax) return;
+    setState(() => adding = true);
+    try {
+      final got = await (camera ? takeMealPhoto() : pickMealPhoto());
+      if (got == null || !mounted) return;
+      final b = await prepareMealPhotoForSend(got.bytes);
+      if (!mounted) return;
+      setState(() {
+        if (photos.length < mealPhotosMax) photos.add(b);
+        if (stage == _Stage.blocked) stage = _Stage.preview;
+      });
+      final n = photos.length;
+      _announce(n == 1 ? 'Photo ready. Check what will be sent, then tap Analyze.' : 'Photo $n added. $n photos will be sent together.');
+    } catch (e) {
+      if (mounted) toast(context, e is MealPhotoError ? e.message : (camera ? 'The camera app could not be opened. Try a photo from the gallery.' : 'The photo could not be opened.'));
+    } finally {
+      if (mounted) setState(() => adding = false);
+    }
+  }
+
+  /// "Open Ask AI settings" on the not-set-up screen; checks again on the way back.
+  Future<void> _openSettings() async {
+    await openAskAiSettings(context, s);
+    if (!mounted) return;
+    final why = widget.words ? await wordsBlocker(s) : await photoBlocker(s);
+    if (!mounted) return;
+    setState(() {
+      blockedWhy = why;
+      if (why == null && widget.words) stage = _Stage.preview;
+    });
+    if (why == null) _announce(widget.words ? 'Ask AI is ready. Say what you ate.' : 'Ask AI is ready. Take or pick the photo.');
   }
 
   String get _noteSent {
@@ -241,8 +297,9 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
   /// non-AI error such as a bad server address) ends on the problem stage, never an endless spinner.
   Future<void> _analyse() async {
     if (stage == _Stage.analysing) return;
-    if (widget.words ? said.text.trim().isEmpty : jpeg == null) return;
+    if (widget.words ? said.text.trim().isEmpty : photos.isEmpty) return;
     setState(() => stage = _Stage.analysing);
+    _announce('Asking ${s.settings.ai.host ?? 'your AI'}…');
     try {
       final ai = s.settings.ai;
       final key = await s.secrets.key(ai.kind) ?? '';
@@ -250,7 +307,7 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
       final noteSent = _noteSent.isEmpty ? null : _noteSent;
       final r = widget.words
           ? await analyseMealText(ai, said.text, note: noteSent, key: key, client: s.client, slot: slot, modelChoice: s.settings.mealPhotoModel)
-          : await analyseMealPhoto(ai, jpeg!, note: noteSent, key: key, client: s.client, slot: slot, modelChoice: s.settings.mealPhotoModel);
+          : await analyseMealPhoto(ai, List.of(photos), note: noteSent, key: key, client: s.client, slot: slot, modelChoice: s.settings.mealPhotoModel);
       if (!mounted) return;
       if (!r.ok || r.items.isEmpty) {
         _problem(r.message.isNotEmpty
@@ -269,7 +326,9 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
         rows
           ..clear()
           ..addAll([
-            for (final it in r.items) _Row(ai: it, name: it.name, grams: it.grams, match: list == null ? null : matchFood(list, it.name, kcal100: it.kcal100), on: !it.lowConfidence),
+            // an item with only whole-portion numbers keeps them (its kcal100 of 0 would match the wrong food)
+            for (final it in r.items)
+              _Row(ai: it, name: it.name, grams: it.grams, match: list == null || it.portionLess ? null : matchFood(list, it.name, kcal100: it.kcal100), on: !it.lowConfidence),
           ]);
         if (mealName.text.trim().isEmpty) mealName.text = _mealNameGuess();
         stage = _Stage.review;
@@ -320,6 +379,7 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
           source: widget.words ? 'ai' : 'photo',
           confidence: r.ai?.confidence.clamp(0.0, 1.0).toDouble(),
           note: n.length > 500 ? n.substring(0, 500) : n,
+          extra: r.extra,
         ),
     ];
     final what = 'Added ${l.length} ${l.length == 1 ? 'item' : 'items'} from ${widget.words ? 'what you ate' : 'the photo'}';
@@ -338,8 +398,8 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
         s.foodChanged();
         if (mounted) {
           final k = kept;
-          if (k == null) toast(context, 'Logged, but the usual meal could not be saved. Save it later from the day\'s meal menu.');
-          undoSnack(context, k == null ? what : '$what and saved "$name" as a usual meal', () async {
+          // one snack says both (a toast before it was wiped by the Undo snack at once)
+          undoSnack(context, k == null ? '$what. The usual meal could not be saved: save it later from the day\'s meal menu.' : '$what and saved "$name" as a usual meal', () async {
             if (got.length > 1 && got.first.batch != null) {
               await repo.deleteBatch(got.first.batch!);
             } else {
@@ -380,7 +440,26 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
   Widget _body() {
     switch (stage) {
       case _Stage.blocked:
-        return ListView(padding: const EdgeInsets.all(16), children: [Problem([widget.blocked!]), const SizedBox(height: 16), _typeInstead()]);
+        final why = blockedWhy;
+        if (why == null) {
+          // set up from here just now: take or pick the photo without going back first
+          return ListView(padding: const EdgeInsets.all(16), children: [
+            const Text('Ask AI is ready.', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 12),
+            Wrap(spacing: 10, runSpacing: 8, children: [
+              FilledButton.icon(key: const Key('photoTakeNow'), icon: const Icon(Icons.photo_camera_outlined), label: const Text('Take the photo'), onPressed: adding ? null : () => _addPhoto(true)),
+              OutlinedButton.icon(key: const Key('photoPickNow'), icon: const Icon(Icons.photo_library_outlined), label: const Text('Pick from the gallery'), onPressed: adding ? null : () => _addPhoto(false)),
+            ]),
+          ]);
+        }
+        return ListView(padding: const EdgeInsets.all(16), children: [
+          Problem([why]),
+          const SizedBox(height: 16),
+          Wrap(spacing: 10, runSpacing: 8, children: [
+            FilledButton.icon(key: const Key('photoOpenAiSettings'), icon: const Icon(Icons.settings_outlined), label: const Text('Open Ask AI settings'), onPressed: _openSettings),
+            _typeInstead(),
+          ]),
+        ]);
       case _Stage.preparing:
         return const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [CircularProgressIndicator(), SizedBox(height: 12), Dim('Making the photo smaller and taking out its location and camera data…')]));
       case _Stage.analysing:
@@ -390,7 +469,7 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
           Problem([problem]),
           const SizedBox(height: 16),
           Wrap(spacing: 10, runSpacing: 8, children: [
-            if (jpeg != null || widget.words) FilledButton(key: const Key('photoTryAgain'), onPressed: () => setState(() => stage = _Stage.preview), child: const Text('Try again')),
+            if (photos.isNotEmpty || widget.words) FilledButton(key: const Key('photoTryAgain'), onPressed: () => setState(() => stage = _Stage.preview), child: const Text('Try again')),
             _typeInstead(),
           ]),
         ]);
@@ -401,25 +480,83 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
     }
   }
 
+  /// A stage's list with its main buttons fixed at the bottom: never scrolled away, and a few
+  /// TalkBack swipes from anywhere.
+  Widget _withBar(List<Widget> children, List<Widget> bar, {EdgeInsets padding = const EdgeInsets.all(16)}) => Column(children: [
+        Expanded(child: ListView(padding: padding, children: children)),
+        Material(
+          key: const Key('photoBar'),
+          color: Theme.of(context).colorScheme.surface,
+          elevation: 3,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: bar),
+          ),
+        ),
+      ]);
+
+  /// Cancel (or back to the items) and Analyze: the only send.
+  Widget _sendButtons({required bool ready}) => Wrap(spacing: 10, runSpacing: 8, alignment: WrapAlignment.end, children: [
+        if (result != null && rows.isNotEmpty)
+          OutlinedButton(key: const Key('photoBackToItems'), onPressed: () => setState(() => stage = _Stage.review), child: const Text('Back to the items'))
+        else
+          OutlinedButton(onPressed: () => Navigator.maybePop(context), child: const Text('Cancel')),
+        FilledButton.icon(key: const Key('photoAnalyze'), icon: const Icon(Icons.auto_awesome), label: const Text('Analyze'), onPressed: ready ? _analyse : null),
+      ]);
+
+  /// One photo as it will be sent, with its size and its own cost; more than one can be taken out.
+  Widget _photoTile(int i, String perPhoto) {
+    final b = photos[i];
+    final size = jpegSize(b);
+    final many = photos.length > 1;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Semantics(
+            label: many ? 'Meal photo ${i + 1} of ${photos.length} as it will be sent' : 'The meal photo as it will be sent',
+            image: true,
+            child: ConstrainedBox(constraints: BoxConstraints(maxHeight: many ? 200 : 320), child: Image.memory(b, key: Key('photoShown$i'), fit: BoxFit.contain, gaplessPlayback: true)),
+          ),
+        ),
+        Row(children: [
+          Expanded(child: Dim('${many ? 'Photo ${i + 1}' : 'The photo'}${size == null ? '' : ', ${size.$1} x ${size.$2} px'} · $perPhoto', size: 13)),
+          if (many)
+            IconButton(
+              key: Key('photoRemove$i'),
+              tooltip: 'Take photo ${i + 1} out of this send',
+              icon: const Icon(Icons.close),
+              onPressed: () {
+                setState(() => photos.removeAt(i));
+                _announce('Photo ${i + 1} taken out. ${photos.length} ${photos.length == 1 ? 'photo' : 'photos'} will be sent.');
+              },
+            ),
+        ]),
+      ]),
+    );
+  }
+
   Widget _preview() {
     if (widget.words) return _wordsPreview();
     final ai = s.settings.ai;
     final cfg = mealPhotoConfig(ai, s.settings.mealPhotoModel);
-    final size = jpegSize(jpeg!);
-    return ListView(padding: const EdgeInsets.all(16), children: [
+    final perPhoto = mealPhotoCostText(cfg.kind, cfg.model);
+    final n = photos.length;
+    return _withBar([
       const Text('This is exactly what will be sent', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-      Dim('To: ${cfg.host ?? 'your AI'} · ${cfg.model} · ${mealPhotoCostText(cfg.kind, cfg.model)}', size: 13),
+      Dim('To: ${cfg.host ?? 'your AI'} · ${cfg.model} · $perPhoto', size: 13),
       const SizedBox(height: 8),
-      ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: Semantics(
-          label: 'The meal photo as it will be sent',
-          image: true,
-          child: ConstrainedBox(constraints: const BoxConstraints(maxHeight: 320), child: Image.memory(jpeg!, fit: BoxFit.contain, gaplessPlayback: true)),
-        ),
-      ),
-      const SizedBox(height: 6),
-      Dim('${size == null ? 'The photo' : 'The photo, ${size.$1} x ${size.$2} px'}: no location, no camera data, no name, no phone ID. FightMilk does not keep it.', size: 13),
+      for (var i = 0; i < n; i++) _photoTile(i, perPhoto),
+      Dim('${n == 1 ? 'The photo has' : 'The photos have'} no location, no camera data, no name, no phone ID. FightMilk does not keep ${n == 1 ? 'it' : 'them'}.', size: 13),
+      if (n < mealPhotosMax) ...[
+        const SizedBox(height: 6),
+        Wrap(spacing: 8, runSpacing: 4, children: [
+          OutlinedButton.icon(key: const Key('photoAddCamera'), icon: const Icon(Icons.photo_camera_outlined), label: const Text('Add a photo'), onPressed: adding ? null : () => _addPhoto(true)),
+          OutlinedButton.icon(key: const Key('photoAddGallery'), icon: const Icon(Icons.photo_library_outlined), label: const Text('Add from gallery'), onPressed: adding ? null : () => _addPhoto(false)),
+        ]),
+        Dim('Up to $mealPhotosMax photos of one meal go in one send, e.g. the plate and its label, or before and after.', size: 12),
+      ],
       const SizedBox(height: 8),
       TextField(
         key: const Key('photoNote'),
@@ -430,9 +567,10 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
         decoration: const InputDecoration(labelText: 'Grams or what\'s in it (optional)', hintText: 'e.g. 200 g rice, fried in butter'),
       ),
       Container(
+        key: const Key('photoSent'),
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(color: C.card2, borderRadius: BorderRadius.circular(8)),
-        child: Text(mealUserText(note: _noteSent.isEmpty ? null : _noteSent, slot: slot), style: const TextStyle(fontFamily: 'monospace')),
+        child: Text(mealUserText(note: _noteSent.isEmpty ? null : _noteSent, slot: slot, photos: n), style: const TextStyle(fontFamily: 'monospace')),
       ),
       InkWell(
         onTap: () => setState(() => showSystem = !showSystem),
@@ -457,14 +595,11 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
         const SizedBox(width: 8),
         Expanded(child: Dim(photoPrivacyLine(cfg.kind), size: 13)),
       ]),
-      const SizedBox(height: 14),
-      Wrap(spacing: 10, runSpacing: 8, alignment: WrapAlignment.end, children: [
-        if (result != null && rows.isNotEmpty)
-          OutlinedButton(key: const Key('photoBackToItems'), onPressed: () => setState(() => stage = _Stage.review), child: const Text('Back to the items'))
-        else
-          OutlinedButton(onPressed: () => Navigator.maybePop(context), child: const Text('Cancel')),
-        FilledButton.icon(key: const Key('photoAnalyze'), icon: const Icon(Icons.auto_awesome), label: const Text('Analyze'), onPressed: _analyse),
-      ]),
+    ], [
+      // the cost of the WHOLE send, right above the only button that sends
+      Dim(mealSendCostText(cfg.kind, cfg.model, n), key: const Key('photoSendCost'), size: 13),
+      const SizedBox(height: 6),
+      _sendButtons(ready: n > 0 && !adding),
     ]);
   }
 
@@ -473,7 +608,7 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
   Widget _wordsPreview() {
     final cfg = mealPhotoConfig(s.settings.ai, s.settings.mealPhotoModel);
     final ready = said.text.trim().isNotEmpty;
-    return ListView(padding: const EdgeInsets.all(16), children: [
+    return _withBar([
       TextField(
         key: const Key('wordsText'),
         controller: said,
@@ -529,14 +664,8 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
         const SizedBox(width: 8),
         Expanded(child: Dim(wordsPrivacyLine(cfg.kind), size: 13)),
       ]),
-      const SizedBox(height: 14),
-      Wrap(spacing: 10, runSpacing: 8, alignment: WrapAlignment.end, children: [
-        if (result != null && rows.isNotEmpty)
-          OutlinedButton(key: const Key('photoBackToItems'), onPressed: () => setState(() => stage = _Stage.review), child: const Text('Back to the items'))
-        else
-          OutlinedButton(onPressed: () => Navigator.maybePop(context), child: const Text('Cancel')),
-        FilledButton.icon(key: const Key('photoAnalyze'), icon: const Icon(Icons.auto_awesome), label: const Text('Analyze'), onPressed: ready ? _analyse : null),
-      ]),
+    ], [
+      _sendButtons(ready: ready),
     ]);
   }
 
@@ -553,7 +682,7 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
       fa += x.f;
     }
     final range = '${kcalText(((lo / 10).floor() * 10).toDouble()).replaceAll(' kcal', '')} to ${kcalText(((hi / 10).ceil() * 10).toDouble())}';
-    return ListView(padding: const EdgeInsets.fromLTRB(12, 8, 12, 24), children: [
+    return _withBar(padding: const EdgeInsets.fromLTRB(12, 8, 12, 24), [
       Card(
         child: Padding(
           padding: const EdgeInsets.all(12),
@@ -572,7 +701,7 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
           child: TextButton.icon(
             key: const Key('photoAskAgain'),
             icon: const Icon(Icons.refresh),
-            label: Text(widget.words ? 'Ask again with my answers (sends your words once more)' : 'Ask again with my answers (sends the photo once more)'),
+            label: Text(widget.words ? 'Ask again with my answers (sends your words once more)' : (photos.length > 1 ? 'Ask again with my answers (sends the photos once more)' : 'Ask again with my answers (sends the photo once more)')),
             // back to the send preview: it shows the note with the answers, and Analyze sends
             onPressed: () => setState(() => stage = _Stage.preview),
           ),
@@ -609,7 +738,7 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
           textCapitalization: TextCapitalization.sentences,
           decoration: const InputDecoration(labelText: 'Name of the usual meal'),
         ),
-      const SizedBox(height: 8),
+    ], [
       FilledButton(
         key: const Key('photoSave'),
         onPressed: saving ? null : _save,
@@ -738,6 +867,7 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
             child: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
               Tag(tag, ai: !x.fromList),
               if (!hide) Text('${kcalText(x.kcal)} · P ${gramsText(x.p)} · C ${gramsText(x.c)} · F ${gramsText(x.f)}', style: TextStyle(color: C.dim)),
+              if (x.ai?.portionLess == true && !x.fromList) const Dim('The AI gave numbers for the whole portion: type its grams; the numbers stay as the AI said.', size: 12),
               if (x.ai?.lowConfidence == true) const Dim('The AI is unsure about this one.', size: 12),
               if (x.ai?.checkMe == true) const Dim('Check this one: its numbers needed fixing.', size: 12),
               if (x.ai != null && x.match != null)
@@ -752,6 +882,16 @@ class _MealPhotoScreenState extends State<MealPhotoScreen> {
               ),
             ]),
           ),
+          // what the AI's numbers assume (brand values are named here), and its note
+          if (x.ai != null && (x.ai!.basis.isNotEmpty || x.ai!.notes.isNotEmpty))
+            Padding(
+              key: Key('photoItemBasis$i'),
+              padding: const EdgeInsets.only(left: 12, top: 2),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                if (x.ai!.basis.isNotEmpty) Dim('The AI assumed: ${x.ai!.basis}', size: 12),
+                if (x.ai!.notes.isNotEmpty) Dim('AI note: ${x.ai!.notes}', size: 12),
+              ]),
+            ),
         ]),
       ),
     );

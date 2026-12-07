@@ -98,4 +98,39 @@ void main() {
       expect(f.body(1)['max_tokens'], 16000);
     });
   });
+
+  group('M5 check', () {
+    test('a described beer: alcohol_g counts at 7 kcal/g, its basis and notes come back', () async {
+      final reply = {
+        ...goodMeal(),
+        'items': [
+          {
+            'name': 'lager',
+            'portion_g': 568,
+            'household_measure': '1 pint',
+            'per_100g': {'kcal': 43, 'protein_g': 0.5, 'carbs_g': 3.6, 'fat_g': 0},
+            'kcal': 244,
+            'protein_g': 2.8,
+            'carbs_g': 20.4,
+            'fat_g': 0,
+            'fiber_g': 0,
+            'alcohol_g': 22.2,
+            'confidence': 0.8,
+            'basis': 'Brand X lager, 4 % (published values)',
+            'notes': 'Pint as said',
+          }
+        ],
+      };
+      final f = Fake([(_) => claudeText(jsonEncode(reply))]);
+      final r = await analyseMealWords(claude, 'a pint of Brand X lager', key: 'k', client: f.client('api.anthropic.com'));
+      final beer = r.items.single;
+      expect(beer.kcal, closeTo(244.24, 0.01));
+      expect(beer.flags, isEmpty);
+      expect(beer.basis, 'Brand X lager, 4 % (published values)');
+      expect(beer.notes, 'Pint as said');
+      // the schema sent asks for alcohol_g
+      expect(jsonEncode(f.body()['output_config']), contains('alcohol_g'));
+      expect(mealWordsSystemFor(local), contains('"alcohol_g":0'));
+    });
+  });
 }

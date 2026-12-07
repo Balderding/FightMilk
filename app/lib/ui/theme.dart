@@ -46,8 +46,8 @@ const darkPalette = Palette(
   grid: Color(0xFF2C3A46),
   text: Color(0xFFE8EEF2),
   dim: Color(0xFF93A4B1),
-  teal: Color(0xFF2EC4B6),
-  onTeal: Color(0xFF062A27),
+  teal: Color(0xFF3FB950), // the accent: green, not teal (owner: no teal in FightMilk)
+  onTeal: Color(0xFF06240F),
   gold: Color(0xFFF2C14E),
   onGold: Color(0xFF2A1F00),
   green: Color(0xFF7BD389),

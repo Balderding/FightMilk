@@ -9,7 +9,7 @@ import 'package:workout/meals/nutrition.dart';
 final day0 = DateTime(2026, 3, 1);
 DateTime dayN(int n) => DateTime(2026, 3, 1 + n);
 
-/// A plain adult: 80 kg, 180 cm, 30, man; resting 1780.
+/// A plain example: 80 kg, 180 cm, 30, man; resting 1780.
 NutritionInputs man({double kg = 80, double cm = 180, int age = 30, String? sex = 'm', LifeActivity activity = LifeActivity.moderate, double training = 200, double? adaptive, TrainingAge ta = TrainingAge.intermediate, String? pregnancy, int? trimester, bool breastfeeding = false, int? months, double? fat, double? protein}) =>
     NutritionInputs(kg: kg, heightCm: cm, age: age, sex: sex, activity: activity, trainingKcalPerDay: training, adaptiveKcal: adaptive, trainingAge: ta, pregnancy: pregnancy, trimester: trimester, breastfeeding: breastfeeding, monthsSinceBirth: months, fatPct: fat, proteinPerKg: protein);
 
@@ -213,7 +213,8 @@ void main() {
       expect(lose.limit, TargetLimit.deficitCap);
       expect(lose.kcal, 2220);
       expect(lose.plannedPctPerWeek, closeTo(-0.84, 0.01));
-      expect(lose.notes.single, contains('2,220'));
+      expect(lose.notes.first, contains('2,220'));
+      expect(lose.notes, contains(fastLossWords), reason: 'M5: 1 % a week is above 0.7 %');
       // 150 kg beginner at 0.5 %: +825 asked; maintenance 2805 x 1.2 = 3366, 20 % = 673
       final big = man(kg: 150, cm: 190, activity: LifeActivity.sedentary, training: 0, ta: TrainingAge.beginner);
       final gain = targetsFor(big, MealGoal.gain, ratePct: 0.5);
@@ -230,14 +231,18 @@ void main() {
       expect(t.plannedPctPerWeek, closeTo(-(2136 - 1780) * 7 / 7700 / 80 * 100, 1e-6));
       // a small woman: resting 10x45 + 6.25x150 - 5x60 - 161 = 926.5: the 1200 floor holds
       final w = man(kg: 45, cm: 150, age: 60, sex: 'f', activity: LifeActivity.sedentary, training: 0);
-      expect(targetsFor(w, MealGoal.lose).kcal, 1200);
+      // M5: lose with the floor at or above maintenance (1112): no gap possible, maintenance
+      expect(targetsFor(w, MealGoal.lose).kcal, 1110);
+      expect(targetsFor(w, MealGoal.lose).limit, TargetLimit.noDeficit);
       expect(targetsFor(w, MealGoal.keep).kcal, 1200); // 1112 maintenance: still the floor
       // a small man: 1500; no sex set: 1350
       final m = man(kg: 50, cm: 155, age: 70, activity: LifeActivity.sedentary, training: 0);
       expect(m.restingKcal, 500 + 968.75 - 350 + 5);
-      expect(targetsFor(m, MealGoal.lose).kcal, 1500);
+      expect(targetsFor(m, MealGoal.lose).kcal, 1350); // M5: maintenance 1348.5, under the 1500 floor
+      expect(targetsFor(m, MealGoal.keep).kcal, 1500);
       final n = man(kg: 50, cm: 155, age: 70, sex: null, activity: LifeActivity.sedentary, training: 0);
-      expect(targetsFor(n, MealGoal.lose).kcal, 1350);
+      expect(targetsFor(n, MealGoal.lose).kcal, 1250); // M5: maintenance 1248.9, under the 1350 floor
+      expect(targetsFor(n, MealGoal.keep).kcal, 1350);
       expect(kcalFloor(1780, SexEq.male), 1780);
       expect(kcalFloor(1100, SexEq.female), 1200);
       // a floor that is no multiple of 10 is rounded up, never down
@@ -306,7 +311,7 @@ void main() {
       expect(m.proteinG, 160);
       expect(m.fatG, 80); // max(25 % = 69, 0.6 x 130 = 78)
     });
-    test('rules hold for any adult (sweep)', () {
+    test('rules hold for anyone (sweep)', () {
       final r = Random(7);
       for (var n = 0; n < 4000; n++) {
         final kg = 40 + r.nextDouble() * 160, cm = 145 + r.nextDouble() * 60;
@@ -330,9 +335,17 @@ void main() {
         final floor = kcalFloor(i.restingKcal!, sexEqOf(i.sex));
         expect(kcal % 10, 0, reason: why);
         expect(t.proteinG! % 5 + t.carbsG! % 5 + t.fatG! % 5, 0, reason: why);
-        expect(kcal >= floor - 1e-9, true, reason: 'floor: $why');
+        if (t.limit == TargetLimit.noDeficit) {
+          // M5: lose with the floor at or above maintenance: maintenance, never under resting
+          expect(t.goal, MealGoal.lose, reason: why);
+          expect(floor >= tdee, true, reason: why);
+          expect(kcal >= i.restingKcal! - 1e-9, true, reason: 'resting: $why');
+          expect(kcal <= max(tdee, i.restingKcal!) + 10, true, reason: 'no gap: $why');
+        } else {
+          expect(kcal >= floor - 1e-9, true, reason: 'floor: $why');
+        }
         // a floor may lift the target above these, a cap never lets it past them
-        if (t.limit != TargetLimit.floor) {
+        if (t.limit != TargetLimit.floor && t.limit != TargetLimit.noDeficit) {
           expect(kcal >= tdee * 0.75 - 5, true, reason: 'deficit: $why');
           expect(kcal <= tdee * 1.2 + 5, true, reason: 'surplus: $why');
           if (t.goal == MealGoal.lose) expect(kcal <= tdee + 5, true, reason: why);
@@ -342,7 +355,9 @@ void main() {
         if (bmiOf(kg, cm) < 18.5) expect(t.goal == MealGoal.lose, false, reason: why);
         final ref = proteinKg(kg, cm);
         expect(t.proteinG! >= 1.6 * ref - 1e-6, true, reason: 'protein low: $why');
-        expect(t.proteinG! <= 2.2 * ref + 5, true, reason: 'protein high: $why');
+        // M5: losing with a body fat % known, up to 2.4 g/kg (2.6 g per kg of lean mass)
+        final lean = t.goal == MealGoal.lose && i.proteinPerKg == null && i.fatPct != null;
+        expect(t.proteinG! <= (lean ? 2.4 : 2.2) * ref + 5, true, reason: 'protein high: $why');
         expect(t.fatG! >= 0.6 * kg - 1e-6, true, reason: 'fat g/kg: $why');
         expect(t.fatG! * 9 >= 0.2 * kcal - 1e-6, true, reason: 'fat 20 %: $why');
         if (t.carbsG! > 0) expect((4 * t.proteinG! + 4 * t.carbsG! + 9 * t.fatG! - kcal).abs() <= 10, true, reason: 'sum: $why');
@@ -763,8 +778,8 @@ void main() {
     });
     test('the words never judge, alarm or make a health claim', () {
       final texts = <String>[estimateFooter, adaptiveHelp, lifeActivityNote, ...lifeActivityLabel.values, ...lifeActivityHelp.values, ...mealGoalLabel.values];
-      final adults = [man(), man(sex: null), man(activity: LifeActivity.sedentary, training: 0), man(kg: 55), man(kg: 150, cm: 190, ta: TrainingAge.beginner), man(sex: 'f', pregnancy: 'pregnant', trimester: 3), man(sex: 'f', pregnancy: 'postpartum', breastfeeding: true), man(age: 16), man(age: 10)];
-      for (final i in adults) {
+      final people = [man(), man(sex: null), man(activity: LifeActivity.sedentary, training: 0), man(kg: 55), man(kg: 150, cm: 190, ta: TrainingAge.beginner), man(sex: 'f', pregnancy: 'pregnant', trimester: 3), man(sex: 'f', pregnancy: 'postpartum', breastfeeding: true), man(age: 16), man(age: 10)];
+      for (final i in people) {
         for (final g in MealGoal.values) {
           for (final rate in [null, 0.1, 1.0]) {
             final t = targetsFor(i, g, ratePct: rate);

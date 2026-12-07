@@ -279,12 +279,43 @@ class MealRepo {
 
   Future<void> restoreSavedMeal(SavedMeal m) => db.insert('saved_meal', m.toRow(), conflictAlgorithm: ConflictAlgorithm.replace);
 
-  /// Logs a saved meal on [toDay] in [slot]: one batch, source 'saved'.
-  Future<List<MealEntry>> logSaved(SavedMeal m, String toDay, String slot, {DateTime? at}) {
+  /// Gives the saved meal [id] a new name (its items, date and extra stay). Returns the meal as it
+  /// was (Undo: [restoreSavedMeal]), or null when it is not there.
+  Future<SavedMeal?> renameSavedMeal(String id, String name) async {
+    final n = name.trim();
+    if (n.isEmpty) throw ArgumentError.value(name, 'name', 'must not be empty');
+    return db.transaction((t) async {
+      final r = await t.query('saved_meal', where: 'id = ?', whereArgs: [id]);
+      if (r.isEmpty) return null;
+      final before = SavedMeal.fromRow(r.first);
+      await t.update('saved_meal', {'name': n}, where: 'id = ?', whereArgs: [id]);
+      return before;
+    });
+  }
+
+  /// Logs a saved meal on [toDay] in [slot]: one batch, source 'saved'. [items] (the sheet's
+  /// edited amounts) replaces the meal's own items; [scale] multiplies every item (½, 1.5x, 2x).
+  /// Throws ArgumentError when an amount goes past the limits (nothing is logged then).
+  Future<List<MealEntry>> logSaved(SavedMeal m, String toDay, String slot, {DateTime? at, double scale = 1, List<SavedItem>? items}) {
+    if (scale.isNaN || scale <= 0 || scale > mealMaxQty) throw ArgumentError.value(scale, 'scale', 'must be above 0');
     final when = at ?? DateTime.now();
+    final l = [for (final x in items ?? m.items) scaleSavedItem(x, scale)];
     return logAll([
-      for (final x in m.items) MealEntry(day: toDay, slot: slot, at: when, foodId: x.foodId, name: x.name, grams: x.grams, portion: x.portion, qty: x.qty, kcal: x.kcal, p: x.p, c: x.c, f: x.f, fiber: x.fiber, source: 'saved'),
+      for (final x in l)
+        MealEntry(day: toDay, slot: slot, at: when, foodId: x.foodId, name: x.name, grams: x.grams, portion: x.portion, qty: x.qty, kcal: x.kcal, p: x.p, c: x.c, f: x.f, fiber: x.fiber, source: 'saved'),
     ], batch: newBatch());
+  }
+
+  // ---- recipes (a food of the person's own with src 'recipe', no schema change) ----
+
+  /// Saves [r] as the recipe [name] (a new one, or the food [id] changed). Its per-100 g numbers
+  /// come from the ingredients and the cooked weight; one portion is the cooked weight / serves.
+  /// Old entries of it keep their numbers. Throws ArgumentError when the numbers are not possible
+  /// (a cooked weight too low for what went in).
+  Future<MyFood> saveRecipe(String name, Recipe r, {String? id, DateTime? created}) {
+    final n = name.trim();
+    if (n.isEmpty) throw ArgumentError.value(name, 'name', 'must not be empty');
+    return saveFood(r.toFood(id: id ?? newFoodId(), name: n, created: created));
   }
 
   // ---- my foods and food choices ----
@@ -337,4 +368,111 @@ class MealRepo {
 
   /// The saved (favourite) foods' prefs.
   Future<List<FoodPref>> favs() async => [for (final r in await db.query('food_pref', where: 'fav = 1')) FoodPref.fromRow(r)];
+}
+
+/// [x] times [k]: grams, portions and every number (a quick add without grams too).
+SavedItem scaleSavedItem(SavedItem x, double k) => k == 1
+    ? x
+    : SavedItem(
+        foodId: x.foodId,
+        name: x.name,
+        grams: x.grams == null ? null : x.grams! * k,
+        portion: x.portion,
+        qty: x.qty == null ? null : x.qty! * k,
+        kcal: x.kcal * k,
+        p: x.p * k,
+        c: x.c * k,
+        f: x.f * k,
+        fiber: x.fiber == null ? null : x.fiber! * k,
+      );
+
+/// A dish made from ingredients: a [MyFood] with src [Recipe.src] whose `json` holds
+/// `{"items": [<saved item>...], "cooked_g": 900, "serves": 4}`. The food's own per-100 g numbers
+/// are what is logged; the items are kept so the recipe can be changed later. The backup check
+/// reads every recipe with [Recipe.fromExtra], so a restored one always opens.
+class Recipe {
+  static const src = 'recipe';
+  static const maxItems = 200, maxServes = 1000;
+
+  final List<SavedItem> items;
+  final double cookedGrams; // the whole dish once cooked
+  final int serves; // how many portions it makes
+
+  Recipe({required this.items, required this.cookedGrams, this.serves = 1});
+
+  double get kcal => items.fold(0.0, (a, x) => a + x.kcal);
+  double get p => items.fold(0.0, (a, x) => a + x.p);
+  double get c => items.fold(0.0, (a, x) => a + x.c);
+  double get f => items.fold(0.0, (a, x) => a + x.f);
+
+  /// The fibre of the dish, when every ingredient has a number for it (else null: not known).
+  double? get fiber => items.isEmpty || items.any((x) => x.fiber == null) ? null : items.fold<double>(0, (a, x) => a + x.fiber!);
+
+  /// The grams that went in (ingredients without grams count 0).
+  double get rawGrams => items.fold(0.0, (a, x) => a + (x.grams ?? 0));
+
+  /// One portion's grams of the cooked dish.
+  double get portionGrams => cookedGrams / serves;
+
+  /// Null when this recipe can be saved, else the problem in plain words.
+  String? get problem {
+    if (items.isEmpty) return 'Add at least one ingredient.';
+    if (items.length > maxItems) return 'A recipe takes up to $maxItems ingredients.';
+    if (items.any((x) => [x.kcal, x.p, x.c, x.f, x.fiber ?? 0].any((v) => v.isNaN || v < 0 || v > mealMaxAmount))) return 'Check the ingredients: each one up to 20,000 kcal.';
+    if (cookedGrams.isNaN || cookedGrams <= 0 || cookedGrams > mealMaxAmount) return 'The cooked weight should be 1 to 20,000 g.';
+    if (serves < 1 || serves > maxServes) return 'Portions should be 1 to $maxServes.';
+    final k = 100 / cookedGrams;
+    if (kcal * k > 900 || p * k > 100 || c * k > 100 || f * k > 100 || (fiber ?? 0) * k > 100) {
+      return 'That is more than 100 g of food can hold: check the cooked weight (the whole pot, once cooked).';
+    }
+    return null;
+  }
+
+  Map<String, dynamic> toExtra() => {'items': [for (final x in items) x.toJson()], 'cooked_g': cookedGrams, 'serves': serves};
+
+  /// Reads a recipe food's `json`; throws when it is damaged (the backup check uses this too).
+  factory Recipe.fromExtra(Map<String, dynamic> j) {
+    final l = j['items'];
+    if (l is! List || l.length > maxItems) throw const FormatException('recipe items');
+    final items = [for (final x in l) SavedItem.fromJson((x as Map).cast<String, dynamic>())];
+    final g = (j['cooked_g'] as num?)?.toDouble();
+    if (g == null || g.isNaN || g <= 0 || g > mealMaxAmount) throw const FormatException('recipe cooked weight');
+    final n = (j['serves'] as num?) ?? 1;
+    if (n is! int && n != n.roundToDouble()) throw const FormatException('recipe portions');
+    final s = n.toInt();
+    if (s < 1 || s > maxServes) throw const FormatException('recipe portions');
+    return Recipe(items: items, cookedGrams: g, serves: s);
+  }
+
+  /// The recipe of [m], or null when [m] is not a recipe (or its recipe part is damaged: it still
+  /// logs as a plain food of its own).
+  static Recipe? of(MyFood m) {
+    if (m.src != src) return null;
+    try {
+      return Recipe.fromExtra(m.extra);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The food to save: per-100 g numbers of the cooked dish, one portion = [portionGrams].
+  MyFood toFood({required String id, required String name, DateTime? created}) {
+    final bad = problem;
+    if (bad != null) throw ArgumentError(bad);
+    final k = 100 / cookedGrams;
+    final fi = fiber;
+    return MyFood(
+      id: id,
+      src: src,
+      name: name,
+      kcal100: kcal * k,
+      p100: p * k,
+      c100: c * k,
+      f100: f * k,
+      fiber100: fi == null ? null : fi * k,
+      portions: [FoodPortion(serves == 1 ? 'the whole dish' : '1 portion', portionGrams)],
+      created: created,
+      extra: toExtra(),
+    );
+  }
 }

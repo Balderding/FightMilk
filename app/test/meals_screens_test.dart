@@ -15,6 +15,7 @@ import 'package:workout/domain/plan.dart';
 import 'package:workout/domain/units.dart';
 import 'package:workout/meals/entry.dart';
 import 'package:workout/meals/food.dart';
+import 'package:workout/meals/meal_camera.dart';
 import 'package:workout/meals/ui/food_today_card.dart';
 import 'package:workout/meals/ui/meal_add_screen.dart';
 import 'package:workout/meals/ui/meal_day_screen.dart';
@@ -377,7 +378,9 @@ void main() {
       await settle(t);
       expect(sent, 0); // nothing leaves before the tap
       expect(find.text('This is exactly what will be sent'), findsOneWidget);
+      await t.scrollUntilVisible(find.textContaining('not used for training'), 300, scrollable: down()); // below the photo rows
       expect(find.textContaining('not used for training'), findsOneWidget);
+      await t.scrollUntilVisible(find.byKey(const Key('photoNote')), -300, scrollable: down());
       await t.enterText(find.byKey(const Key('photoNote')), 'large plate');
       await t.scrollUntilVisible(find.byKey(const Key('photoAnalyze')), 300, scrollable: down());
       await t.tap(find.byKey(const Key('photoAnalyze')));
@@ -772,6 +775,7 @@ void main() {
       final s = await make(t, ai: claude);
       final old = addDays(today, -5);
       await open(t, MealPhotoScreen(day: old, slot: 'lunch', original: jpeg));
+      await t.scrollUntilVisible(find.byKey(const Key('photoNote')), 300, scrollable: down());
       expect(find.text('Grams or what\'s in it (optional)'), findsOneWidget);
       await analyse(t);
       expect(find.text('Check the items'), findsOneWidget);
@@ -872,6 +876,69 @@ void main() {
       await t.tap(find.byKey(const Key('photoTypeInstead')));
       await settle(t);
       expect(fieldText(t, 'typeName'), 'two fried eggs');
+      await clear(t);
+    });
+  });
+
+  group('M5 check', () {
+    const local = AiConfig(kind: AiKind.local, model: 'qwen-vl', baseUrl: 'http://192.168.1.20:8081');
+
+    testWidgets('not set up: "Open Ask AI settings" opens them; back with a usable AI, the words screen is ready (nothing sent)', (t) async {
+      phone(t);
+      final s = await make(t, ai: const AiConfig(kind: AiKind.onDevice, model: 'lfm2.5-1.2b-instruct'));
+      var opened = 0, sent = 0;
+      openAskAiSettings = (c, st) async {
+        opened++;
+      };
+      analyseMealText = (c, w, {note, required key, required client, slot, modelChoice = ''}) async {
+        sent++;
+        return MealPhotoResult.failed('x');
+      };
+      await t.pumpWidget(host(MealPhotoScreen(day: today, slot: 'lunch', words: true, said: 'two eggs', blocked: cantReadWordsText)));
+      await settle(t);
+      expect(find.byKey(const Key('photoTypeInstead')), findsOneWidget);
+      await t.tap(find.byKey(const Key('photoOpenAiSettings')));
+      await settle(t);
+      expect(opened, 1);
+      // nothing changed in Settings: still says why, button still there
+      expect(find.text(cantReadWordsText), findsOneWidget);
+      expect(find.byKey(const Key('photoOpenAiSettings')), findsOneWidget);
+      // set up an own server, come back
+      await t.runAsync(() => s.saveSettings(s.settings.copyWith(aiOn: true, ai: local)));
+      await t.tap(find.byKey(const Key('photoOpenAiSettings')));
+      await settle(t);
+      expect(opened, 2);
+      expect(find.byKey(const Key('wordsText')), findsOneWidget);
+      expect(find.text('This is exactly what will be sent'), findsOneWidget);
+      expect(sent, 0, reason: 'only the Analyze tap sends');
+      await clear(t);
+    });
+
+    testWidgets('photo not set up: after Settings, the photo is taken from here and goes to the send preview with its whole-send cost', (t) async {
+      phone(t);
+      final s = await make(t);
+      final jpeg = Uint8List.fromList(img.encodeJpg(img.Image(width: 40, height: 30)..clear(img.ColorRgb8(200, 160, 90))));
+      var sent = 0;
+      openAskAiSettings = (c, st) async {};
+      prepareMealPhotoForSend = (b) async => b;
+      pickMealPhoto = () async => PickedMealPhoto(jpeg, null);
+      analyseMealPhoto = (c, j, {note, required key, required client, slot, modelChoice = ''}) async {
+        sent++;
+        return MealPhotoResult.failed('x');
+      };
+      final why = await photoBlocker(s);
+      expect(why, contains('need Ask AI'));
+      await t.pumpWidget(host(MealPhotoScreen(day: today, slot: 'lunch', blocked: why)));
+      await settle(t);
+      await t.runAsync(() => s.saveSettings(s.settings.copyWith(aiOn: true, ai: local)));
+      await t.tap(find.byKey(const Key('photoOpenAiSettings')));
+      await settle(t);
+      expect(find.text('Ask AI is ready.'), findsOneWidget);
+      await t.tap(find.byKey(const Key('photoPickNow')));
+      await settle(t);
+      expect(find.text('This is exactly what will be sent'), findsOneWidget);
+      expect(find.text('This send (1 photo): free, your own server'), findsOneWidget);
+      expect(sent, 0);
       await clear(t);
     });
   });

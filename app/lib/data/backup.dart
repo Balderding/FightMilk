@@ -399,6 +399,9 @@ String? _checkRows(Map<String, dynamic> j) {
         case 'food':
           if (row['portions'] is String && !_parses(row['portions'] as String, (_) => readPortions(row['portions'] as String))) return damaged;
           if (row['json'] is String && !_parses(row['json'] as String, (x) => _map(x))) return damaged;
+          // a recipe (M5) keeps its ingredients in json: they must read as the recipe screen reads
+          // them. Other foods (and every older backup) have no recipe part to check.
+          if (row['src'] == Recipe.src && !_parses(row['json'] is String ? row['json'] as String : '{}', (x) => Recipe.fromExtra(_map(x)))) return damaged;
         case 'saved_meal':
           if (!_parses(row['items'] as String, (_) => readSavedItems(row['items'] as String))) return damaged;
           if (row['json'] is String && !_parses(row['json'] as String, (x) => _map(x))) return damaged;

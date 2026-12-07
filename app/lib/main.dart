@@ -12,7 +12,7 @@ import 'package:sqflite/sqflite.dart' show getDatabasesPath;
 import 'data/recovery.dart';
 import 'meals/food.dart' show FoodList;
 import 'meals/ui/meal_plan_screen.dart' show MealRailItem, MealsTab;
-import 'meals/ui/meal_ui.dart' show bindMealApp;
+import 'meals/ui/meal_ui.dart' show bindMealApp, showMealsTab;
 import 'services/crash_log.dart';
 import 'ui/recovery_screen.dart';
 
@@ -161,7 +161,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    bindMealApp(widget.s); // the Meal Plan screens open without passing the app around
+    // the Meal Plan screens open without passing the app around; the Food today card and the
+    // tablet rail switch to the Meals tab instead of pushing a second Meal Plan page
+    bindMealApp(widget.s, showTab: _showMeals);
     _restTick; // start it
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -228,8 +230,14 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     }
   }
 
+  /// The Meals tab (from the Food today card or the tablet rail).
+  void _showMeals() {
+    if (mounted) setState(() => tab = mealsTabId);
+  }
+
   @override
   void dispose() {
+    if (showMealsTab == _showMeals) showMealsTab = null;
     _restTick.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -256,16 +264,18 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           Widget page(int i) => switch (i) { 0 => TodayScreen(s: s), 1 => PlanScreen(s: s), 2 => HistoryScreen(s: s), 3 => ProgressScreen(s: s), 5 => MealsTab(s: s), _ => SettingsScreen(s: s) };
           // C19: tablets and unfolded phones get a rail and, wide enough, a second page
           if (MediaQuery.sizeOf(c).width >= railWidth) {
-            // the rail has the five tabs; Meals sits below them (MealRailItem) and opens as a page
+            // the rail has the five tabs; Meals sits below them (MealRailItem) and shows in the
+            // first pane in place of the rail's tab (the rail's own index stays 0-4)
+            final meals = tab == mealsTabId && s.settings.mealsOn;
             final wideTab = tab == mealsTabId ? 0 : tab;
             return WideHome(
               tab: wideTab,
               beside: besideFor(wideTab, beside),
               twoPanes: s.settings.twoPane,
-              page: page,
+              page: (i) => meals && i == wideTab ? MealsTab(s: s) : page(i),
               onTab: (i) => setState(() => tab = i),
               onBeside: (i) => setState(() => beside = i),
-              railTrailing: s.settings.mealsOn ? MealRailItem(s: s) : null,
+              railTrailing: s.settings.mealsOn ? MealRailItem(s: s, selected: meals) : null,
             );
           }
           return Scaffold(

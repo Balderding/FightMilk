@@ -24,7 +24,7 @@ class Portion {
 }
 
 /// One food with its numbers per 100 g. [source] is 'fndds' (bundled list), 'custom' (made by the
-/// user) or 'ai' (an AI estimate the user kept).
+/// user), 'recipe' (a dish the user built from ingredients) or 'ai' (an AI estimate the user kept).
 class Food {
   final String id;
   final String name;
@@ -50,6 +50,9 @@ class Food {
     this.source = 'custom',
     this.rank = 0,
   });
+
+  /// One of the person's own foods (search gives these a small boost).
+  bool get isMine => source == 'custom' || source == 'recipe';
 
   /// The portion to offer first: the typical one, else 100 g.
   Portion get defaultPortion => portions.isNotEmpty ? portions.first : const Portion('100 g', 100);
@@ -103,7 +106,8 @@ class Food {
 /// The person's own food as the food list knows it (one helper for the screens and the AI).
 /// Own foods get no staple rank: search gives them a small boost of its own (see
 /// [_Indexed.score]), so "chicken" still finds the everyday list food first unless the own food's
-/// name matches the words closely; with no words typed, own foods lead the list.
+/// name matches the words closely; with no words typed, own foods lead the list. A recipe (src
+/// 'recipe') keeps that source, so screens can say "one of my recipes"; it searches as an own food.
 Food foodOfMine(MyFood m) => Food(
       id: m.id,
       name: m.name,
@@ -113,7 +117,7 @@ Food foodOfMine(MyFood m) => Food(
       f100: m.f100,
       fiber100: m.fiber100,
       portions: [for (final p in m.portions) Portion(p.name, p.grams)],
-      source: 'custom',
+      source: m.src == 'recipe' ? 'recipe' : 'custom',
     );
 
 /// The id a diary entry keeps for [f]: 'b:<id>' for the bundled list, the own food's id else.
@@ -204,7 +208,7 @@ class _Indexed {
       if (!_has(t)) return null;
     }
     var s = food.rank * 4;
-    if (food.source == 'custom') {
+    if (food.isMine) {
       s += 150; // a small boost for the person's own foods
       // the own food's name is what was typed ("chicken" for an own food called "Chicken"): it
       // wins over the everyday list food of that name
@@ -310,7 +314,7 @@ class FoodList {
     final scored = <(int, _Indexed)>[];
     if (qt.isEmpty) {
       for (final x in _index) {
-        if (x.food.rank > 0 || x.food.source == 'custom') scored.add((x.food.rank + (x.food.source == 'custom' ? 1000 : 0), x));
+        if (x.food.rank > 0 || x.food.isMine) scored.add((x.food.rank + (x.food.isMine ? 1000 : 0), x));
       }
     } else {
       final qp = qt.join(' ');

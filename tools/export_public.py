@@ -23,7 +23,7 @@ def git(*a, cwd=ROOT):
 if git("status", "--porcelain").strip():
     sys.exit("uncommitted changes - commit first")
 
-BAD_NAMES = re.compile(r"\.(jks|keystore|p12|gguf|exe|dll|so|apk|zip)$|(^|/)(keys|work|release|\.superpowers)/|key\.properties|local\.properties", re.I)
+BAD_NAMES = re.compile(r"\.(jks|keystore|p12|gguf|exe|dll|so|apk|zip)$|(^|/)(keys|work|release|\.superpowers)/|(^|/)test/failures/|key\.properties|local\.properties", re.I)
 NOTES = re.compile(r"(^|/)HANDOFF[^/]*\.md$")  # session notes (case-sensitive: "handoff.dart" is the feature)
 BAD_TEXT = [
     (re.compile(r"[A-Za-z0-9._%+-]+@(gmail|yahoo|hotmail|outlook)\.[a-z]+", re.I), "e-mail address"),
